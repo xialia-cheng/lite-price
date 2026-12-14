@@ -1,0 +1,283 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.example.ui.screens.profile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.draw.clip
+import com.example.ui.components.glassBorder
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import com.example.data.model.LocalRelayKey
+import com.example.ui.theme.AppThemeTokens
+
+@Composable
+fun ChangePasswordDialog(
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (oldPassword: String, newPassword: String) -> Unit,
+) {
+    val tokens = AppThemeTokens.colors
+    var oldPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        containerColor = tokens.elevatedSurface,
+        title = {
+            Text(
+                text = "修改登录密码",
+                style = MaterialTheme.typography.titleLarge,
+                color = tokens.primaryText,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "新密码长度不少于 8 位，修改后当前单令牌会话保持有效。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.secondaryText,
+                )
+                DialogSoftField(
+                    value = oldPassword,
+                    onValueChange = { oldPassword = it },
+                    label = "当前密码",
+                    isPassword = true,
+                    passwordVisible = visible,
+                    onTogglePassword = { visible = !visible },
+                )
+                DialogSoftField(
+                    value = newPassword,
+                    onValueChange = { newPassword = it },
+                    label = "新密码（至少 8 位）",
+                    isPassword = true,
+                    passwordVisible = visible,
+                    onTogglePassword = { visible = !visible },
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSubmit(oldPassword, newPassword) },
+                enabled = !isSubmitting,
+                colors = ButtonDefaults.buttonColors(containerColor = tokens.brandPrimary),
+                modifier = Modifier.testTag("dialog_change_pwd_confirm"),
+            ) {
+                Text(if (isSubmitting) "提交中..." else "确认修改", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) {
+                Text("取消", color = tokens.secondaryText)
+            }
+        },
+    )
+}
+
+@Composable
+fun LocalRelayKeyDialog(
+    editingKey: LocalRelayKey?,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (siteName: String, rawKey: String) -> Unit,
+) {
+    val tokens = AppThemeTokens.colors
+    var siteName by remember(editingKey) { mutableStateOf(editingKey?.siteName ?: "") }
+    var rawKey by remember(editingKey) { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        containerColor = tokens.elevatedSurface,
+        title = {
+            Text(
+                text = if (editingKey == null) "新增本地中转 API Key" else "编辑本地中转 API Key",
+                style = MaterialTheme.typography.titleLarge,
+                color = tokens.primaryText,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "明文 Key 保存后将立即脱敏为「前6位••••后4位」展示，仅保存在本机加密容器，绝不上传服务器。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.secondaryText,
+                )
+                DialogSoftField(
+                    value = siteName,
+                    onValueChange = { siteName = it },
+                    label = "中转站名称",
+                )
+                DialogSoftField(
+                    value = rawKey,
+                    onValueChange = { rawKey = it },
+                    label = if (editingKey == null) "明文 API Key (如 sk-xxxx)" else "新 API Key（留空则保持原密钥）",
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(siteName, rawKey) },
+                enabled = !isSaving,
+                colors = ButtonDefaults.buttonColors(containerColor = tokens.brandPrimary),
+                modifier = Modifier.testTag("dialog_save_key_confirm"),
+            ) {
+                Text(if (isSaving) "加密保存中..." else "本地保存", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
+                Text("取消", color = tokens.secondaryText)
+            }
+        },
+    )
+}
+
+@Composable
+fun DeleteAccountConfirmDialog(
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmDelete: () -> Unit,
+) {
+    val dialogShape = RoundedCornerShape(24.dp)
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(dialogShape)
+                .background(Color(0xFF141822).copy(alpha = 0.96f))
+                .glassBorder(cornerRadius = 24.dp)
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = "确认永久注销账号？",
+                style = MaterialTheme.typography.titleLarge,
+                color = Color(0xFFF5F7FC),
+            )
+            Text(
+                text = "此操作将调用 DELETE /v1/auth/me 永久清空云端账号与个人收藏记录，且不可撤销。注销完成后将立即退出并返回登录页。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFF9EA6B8),
+            )
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TextButton(
+                    onClick = onConfirmDelete,
+                    enabled = !isSubmitting,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dialog_delete_account_confirm"),
+                ) {
+                    Text(
+                        text = if (isSubmitting) "正在注销..." else "确认注销",
+                        color = Color(0xFFF28B82).copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                Button(
+                    onClick = onDismiss,
+                    enabled = !isSubmitting,
+                    shape = RoundedCornerShape(percent = 50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF4285F4),
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dialog_delete_account_cancel"),
+                ) {
+                    Text(
+                        text = "取消",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogSoftField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    isPassword: Boolean = false,
+    passwordVisible: Boolean = false,
+    onTogglePassword: (() -> Unit)? = null,
+) {
+    val tokens = AppThemeTokens.colors
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        label = { Text(label) },
+        trailingIcon = if (isPassword && onTogglePassword != null) {
+            {
+                IconButton(onClick = onTogglePassword) {
+                    Icon(
+                        imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = "切换密码可见性",
+                        tint = tokens.secondaryText,
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        visualTransformation = if (isPassword && !passwordVisible) {
+            PasswordVisualTransformation()
+        } else {
+            VisualTransformation.None
+        },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Text,
+        ),
+        shape = RoundedCornerShape(14.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = tokens.segmentSurface,
+            unfocusedContainerColor = tokens.segmentSurface,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            focusedTextColor = tokens.primaryText,
+            unfocusedTextColor = tokens.primaryText,
+            focusedLabelColor = tokens.brandPrimary,
+            unfocusedLabelColor = tokens.secondaryText,
+            cursorColor = tokens.brandPrimary,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}

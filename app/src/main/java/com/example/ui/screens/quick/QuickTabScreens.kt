@@ -1,0 +1,651 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.example.ui.screens.quick
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.TrendingDown
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.OfficialPriceBenchmark
+import com.example.data.model.PurchasedOrderItem
+import com.example.data.model.SourceLatencyItem
+import com.example.ui.components.AmbientBackground
+import com.example.ui.components.CapsuleTone
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.FinancialCard
+import com.example.ui.components.GoogleBlue
+import com.example.ui.components.GoogleGreen
+import com.example.ui.components.GoogleRed
+import com.example.ui.components.GoogleYellow
+import com.example.ui.components.IconBadgeCircle
+import com.example.ui.components.PriceNumberText
+import com.example.ui.components.StatusCapsule
+import com.example.ui.screens.compare.PriceCardItem
+import com.example.ui.screens.compare.RelayCalculatorCard
+import com.example.ui.screens.compare.RelaySiteCard
+import com.example.viewmodel.CompareViewModel
+import com.example.viewmodel.QuickTabViewModel
+import java.util.Locale
+import kotlin.math.abs
+
+@Composable
+private fun QuickTabScaffold(
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    onBack: (() -> Unit)? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
+    content: LazyListScope.() -> Unit,
+) {
+    AmbientBackground {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = 112.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "quick_header", contentType = "header") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (onBack != null) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .testTag("subpage_back_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowBack,
+                                    contentDescription = "返回",
+                                    tint = Color(0xFFF5F7FC),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = Color(0xFFF5F7FC),
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF9EA6B8),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (trailingAction != null) {
+                            trailingAction()
+                        } else {
+                            StatusCapsule(text = badgeText, tone = CapsuleTone.BRAND)
+                        }
+                    }
+                }
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+fun WatchlistQuickScreen(
+    viewModel: QuickTabViewModel,
+    onOfferClick: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    QuickTabScaffold(
+        title = "关注清单",
+        subtitle = "已收藏商品实时价差与涨跌追踪",
+        badgeText = "共 ${uiState.favorites.size} 项",
+        onBack = onBack,
+    ) {
+        if (uiState.favorites.isEmpty()) {
+            item(key = "watch_empty", contentType = "empty") {
+                EmptyStateCard(
+                    title = "暂未关注商品",
+                    subtitle = "在比价列表点击卡片星标 ★ 即可加入实时涨跌关注",
+                )
+            }
+        } else {
+            items(
+                items = uiState.favorites,
+                key = { it.summary.spuId },
+                contentType = { "watchlist_card" },
+            ) { fav ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val delta = fav.priceDelta
+                    val (deltaLabel, deltaTone, deltaIcon) = when {
+                        delta < -0.005 -> Triple(
+                            String.format(Locale.US, "较收藏基准降 ¥%.2f", abs(delta)),
+                            CapsuleTone.GREEN,
+                            Icons.Rounded.TrendingDown,
+                        )
+                        delta > 0.005 -> Triple(
+                            String.format(Locale.US, "较收藏基准涨 ¥%.2f", delta),
+                            CapsuleTone.RED,
+                            Icons.Rounded.TrendingUp,
+                        )
+                        else -> Triple(
+                            String.format(Locale.US, "基准 ¥%.2f · 价格持平", fav.savedBaselinePrice),
+                            CapsuleTone.NEUTRAL,
+                            null,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusCapsule(text = deltaLabel, tone = deltaTone, leadingIcon = deltaIcon)
+                        Text(
+                            text = String.format(Locale.US, "收藏基准 ¥%.2f", fav.savedBaselinePrice),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF8C95A8),
+                        )
+                    }
+                    PriceCardItem(
+                        offer = fav.summary,
+                        onClick = { onOfferClick(fav.summary.spuId) },
+                        onToggleFavorite = { viewModel.toggleFavorite(fav.summary.spuId) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LowPriceQuickScreen(
+    viewModel: QuickTabViewModel,
+    onOfferClick: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    QuickTabScaffold(
+        title = "精选低价",
+        subtitle = "接近 30 天历史低价的合规在售条目",
+        badgeText = "低价 ${uiState.lowPriceOffers.size} 项",
+        onBack = onBack,
+    ) {
+        if (uiState.lowPriceOffers.isEmpty()) {
+            item(key = "low_empty", contentType = "empty") {
+                EmptyStateCard(
+                    title = "当前暂无近 30 天低价提醒",
+                    subtitle = "系统将自动筛选合规且接近 30 天史低的渠道报价",
+                )
+            }
+        } else {
+            items(
+                items = uiState.lowPriceOffers,
+                key = { it.spuId },
+                contentType = { "price_card" },
+            ) { offer ->
+                PriceCardItem(
+                    offer = offer,
+                    onClick = { onOfferClick(offer.spuId) },
+                    onToggleFavorite = { viewModel.toggleFavorite(offer.spuId) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MembershipQuickScreen(
+    viewModel: QuickTabViewModel,
+    onOfferClick: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    QuickTabScaffold(
+        title = "订阅与会员",
+        subtitle = "AI 订阅、网盘会员与影音办公全量比价",
+        badgeText = "在售 ${uiState.membershipOffers.size} 项",
+        onBack = onBack,
+    ) {
+        items(
+            items = uiState.membershipOffers,
+            key = { it.spuId },
+            contentType = { "price_card" },
+        ) { offer ->
+            PriceCardItem(
+                offer = offer,
+                onClick = { onOfferClick(offer.spuId) },
+                onToggleFavorite = { viewModel.toggleFavorite(offer.spuId) },
+            )
+        }
+    }
+}
+
+@Composable
+fun RelayQuickScreen(
+    compareViewModel: CompareViewModel,
+    onBack: (() -> Unit)? = null,
+) {
+    val uiState by compareViewModel.uiState.collectAsStateWithLifecycle()
+
+    QuickTabScaffold(
+        title = "中转倍率榜",
+        subtitle = "双向实际倍率计算器与三坑校验榜单",
+        badgeText = "站点 ${uiState.relaySites.size} 个",
+        onBack = onBack,
+    ) {
+        item(key = "quick_relay_calc", contentType = "relay_calc") {
+            RelayCalculatorCard(
+                uiState = uiState,
+                onToggleExpanded = compareViewModel::toggleCalculatorExpanded,
+                onModeSelected = compareViewModel::setCalculatorMode,
+                onRechargeRateChange = compareViewModel::updateRechargeRateInput,
+                onGroupRatioChange = compareViewModel::updateGroupRatioInput,
+                onBudgetRmbChange = compareViewModel::updateBudgetRmbInput,
+                onMonthlyUsdChange = compareViewModel::updateMonthlyUsdInput,
+            )
+        }
+
+        items(
+            items = uiState.relaySites,
+            key = { it.siteId },
+            contentType = { "relay_card" },
+        ) { site ->
+            RelaySiteCard(site = site)
+        }
+    }
+}
+
+@Composable
+fun OfficialPriceQuickScreen(
+    viewModel: QuickTabViewModel,
+    onBack: (() -> Unit)? = null,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    QuickTabScaffold(
+        title = "定价对照",
+        subtitle = "官方地区订阅价、API 原价与中转倍率换算",
+        badgeText = "定价 ${uiState.officialBenchmarks.size} 项",
+        onBack = onBack,
+    ) {
+        items(
+            items = uiState.officialBenchmarks,
+            key = { it.id },
+            contentType = { "official_card" },
+        ) { item ->
+            OfficialBenchmarkCard(item = item)
+        }
+    }
+}
+
+@Composable
+private fun OfficialBenchmarkCard(item: OfficialPriceBenchmark) {
+    FinancialCard(contentPadding = PaddingValues(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconBadgeCircle(
+                    icon = Icons.Rounded.Public,
+                    contentDescription = item.serviceName,
+                    size = 42.dp,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = item.serviceName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFFF3F6FC),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = item.regionLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF9EA6B8),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            PriceNumberText(
+                text = item.officialPriceText,
+                fontSize = 16.sp,
+                color = Color(0xFF8AB4F8),
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatusCapsule(text = item.tagText, tone = CapsuleTone.BRAND)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = item.rmbReferenceText,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFFDCE2EE),
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = item.billingNote,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF8C95A8),
+        )
+    }
+}
+
+@Composable
+fun OrdersQuickScreen(
+    viewModel: QuickTabViewModel,
+    onBack: (() -> Unit)? = null,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    QuickTabScaffold(
+        title = "已购订单",
+        subtitle = "个人实付记录、购买渠道与剩余质保周期",
+        badgeText = "订单 ${uiState.purchasedOrders.size} 笔",
+        onBack = onBack,
+    ) {
+        items(
+            items = uiState.purchasedOrders,
+            key = { it.orderId },
+            contentType = { "order_card" },
+        ) { order ->
+            PurchasedOrderCard(order = order)
+        }
+    }
+}
+
+@Composable
+private fun PurchasedOrderCard(order: PurchasedOrderItem) {
+    val isSoonExpiring = order.remainingDays <= 25
+    FinancialCard(contentPadding = PaddingValues(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconBadgeCircle(
+                    icon = Icons.Rounded.ReceiptLong,
+                    contentDescription = order.productTitle,
+                    size = 42.dp,
+                    containerColor = GoogleGreen.copy(alpha = 0.16f),
+                    tintColor = Color(0xFF81C995),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = order.productTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFFF3F6FC),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "渠道：${order.channelName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF9EA6B8),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                PriceNumberText(
+                    text = String.format(Locale.US, "¥%.2f", order.paidPrice),
+                    fontSize = 19.sp,
+                    color = Color(0xFFF7F9FC),
+                )
+                Text(
+                    text = "实付",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF8C95A8),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.05f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatusCapsule(
+                text = order.statusLabel,
+                tone = if (isSoonExpiring) CapsuleTone.AMBER else CapsuleTone.GREEN,
+            )
+            PriceNumberText(
+                text = "质保/到期剩余 ${order.remainingDays} 天",
+                fontSize = 12.5.sp,
+                color = if (isSoonExpiring) Color(0xFFFDD663) else Color(0xFF81C995),
+                boldWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+fun LatencyQuickScreen(
+    viewModel: QuickTabViewModel,
+    onBack: (() -> Unit)? = null,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val pingInteraction = remember { MutableInteractionSource() }
+
+    QuickTabScaffold(
+        title = "节点测速",
+        subtitle = "中转节点与合规报价源在线状态及延迟",
+        badgeText = "在线",
+        onBack = onBack,
+        trailingAction = {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(GoogleBlue.copy(alpha = 0.22f))
+                    .testTag("latency_ping_all_button")
+                    .clickable(
+                        enabled = !uiState.isPingingSources,
+                        interactionSource = pingInteraction,
+                        indication = null,
+                        onClick = viewModel::pingAllSources,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "重新测速",
+                    tint = Color(0xFF8AB4F8),
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = if (uiState.isPingingSources) "探测中" else "重新测速",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF8AB4F8),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+    ) {
+        items(
+            items = uiState.sourceLatencies,
+            key = { it.sourceId },
+            contentType = { "latency_card" },
+        ) { item ->
+            SourceLatencyCard(item = item)
+        }
+    }
+}
+
+@Composable
+private fun SourceLatencyCard(item: SourceLatencyItem) {
+    val latencyColor = when {
+        !item.isOnline -> GoogleRed
+        item.latencyMs <= 60 -> GoogleGreen
+        item.latencyMs <= 120 -> GoogleYellow
+        else -> GoogleRed
+    }
+
+    FinancialCard(contentPadding = PaddingValues(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconBadgeCircle(
+                    icon = Icons.Rounded.Speed,
+                    contentDescription = item.sourceName,
+                    size = 42.dp,
+                    containerColor = latencyColor.copy(alpha = 0.16f),
+                    tintColor = latencyColor,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (item.isOnline) GoogleGreen else GoogleRed),
+                        )
+                        Text(
+                            text = item.sourceName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFFF3F6FC),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = item.categoryLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF9EA6B8),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            PriceNumberText(
+                text = "${item.latencyMs} ms",
+                fontSize = 18.sp,
+                color = latencyColor,
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatusCapsule(
+                text = item.uptimeText,
+                tone = if (item.isOnline) CapsuleTone.GREEN else CapsuleTone.RED,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = Color(0xFF8C95A8),
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = item.checkedAtLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF8C95A8),
+                )
+            }
+        }
+    }
+}

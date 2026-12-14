@@ -1,0 +1,457 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.example.ui.navigation
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CardMembership
+import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.data.model.QuickTabId
+import com.example.di.AppContainer
+import com.example.ui.components.BottomNavTab
+import com.example.ui.components.FloatingGlassDock
+import com.example.ui.screens.auth.LoginScreen
+import com.example.ui.screens.auth.RegisterScreen
+import com.example.ui.screens.auth.ResetPasswordScreen
+import com.example.ui.screens.compare.CompareScreen
+import com.example.ui.screens.detail.OfferDetailScreen
+import com.example.ui.screens.home.HomeCategoryTarget
+import com.example.ui.screens.home.HomeHubScreen
+import com.example.ui.screens.perks.StudentPerksScreen
+import com.example.ui.screens.profile.ProfileScreen
+import com.example.ui.screens.quick.LatencyQuickScreen
+import com.example.ui.screens.quick.LowPriceQuickScreen
+import com.example.ui.screens.quick.MembershipQuickScreen
+import com.example.ui.screens.quick.OfficialPriceQuickScreen
+import com.example.ui.screens.quick.OrdersQuickScreen
+import com.example.ui.screens.quick.RelayQuickScreen
+import com.example.ui.screens.quick.WatchlistQuickScreen
+import com.example.viewmodel.AuthViewModel
+import com.example.viewmodel.CompareViewModel
+import com.example.viewmodel.OfferDetailViewModel
+import com.example.viewmodel.ProfileViewModel
+import com.example.viewmodel.QuickTabViewModel
+import com.example.viewmodel.StudentPerksViewModel
+
+@Composable
+fun PriceBoardApp(
+    appContainer: AppContainer,
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    val enabledQuickTabs by appContainer.appConfigRepository
+        .observeEnabledQuickTabs()
+        .collectAsStateWithLifecycle()
+
+    // Hoist shared screen ViewModels so HomeHub category jumps immediately configure CompareScreen
+    val compareVm: CompareViewModel = viewModel(
+        factory = CompareViewModel.factory(appContainer.priceRepository),
+    )
+    val quickVm: QuickTabViewModel = viewModel(
+        factory = QuickTabViewModel.factory(appContainer.priceRepository),
+    )
+    val perksVm: StudentPerksViewModel = viewModel(
+        factory = StudentPerksViewModel.factory(appContainer.studentPerkRepository),
+    )
+    val profileVm: ProfileViewModel = viewModel(
+        factory = ProfileViewModel.factory(
+            authRepository = appContainer.authRepository,
+            priceRepository = appContainer.priceRepository,
+            appConfigRepository = appContainer.appConfigRepository,
+        ),
+    )
+
+    val allCandidateTabs = remember {
+        listOf(
+            BottomNavTab(
+                route = AppRoutes.TAB_HOME,
+                label = "主页",
+                icon = Icons.Rounded.Home,
+                testTag = "bottom_tab_home",
+            ),
+            BottomNavTab(
+                route = AppRoutes.TAB_COMPARE,
+                label = "比价",
+                icon = Icons.Rounded.CompareArrows,
+                testTag = "bottom_tab_compare",
+            ),
+            BottomNavTab(
+                route = QuickTabId.WATCHLIST.route,
+                label = QuickTabId.WATCHLIST.label,
+                icon = Icons.Rounded.Star,
+                testTag = "bottom_tab_watchlist",
+            ),
+            BottomNavTab(
+                route = QuickTabId.LOW_PRICE.route,
+                label = QuickTabId.LOW_PRICE.label,
+                icon = Icons.Rounded.LocalOffer,
+                testTag = "bottom_tab_low_price",
+            ),
+            BottomNavTab(
+                route = QuickTabId.MEMBERSHIP.route,
+                label = QuickTabId.MEMBERSHIP.label,
+                icon = Icons.Rounded.CardMembership,
+                testTag = "bottom_tab_membership",
+            ),
+            BottomNavTab(
+                route = QuickTabId.RELAY.route,
+                label = QuickTabId.RELAY.label,
+                icon = Icons.Rounded.Hub,
+                testTag = "bottom_tab_relay",
+            ),
+            BottomNavTab(
+                route = QuickTabId.OFFICIAL_PRICE.route,
+                label = QuickTabId.OFFICIAL_PRICE.label,
+                icon = Icons.Rounded.Public,
+                testTag = "bottom_tab_official_price",
+            ),
+            BottomNavTab(
+                route = QuickTabId.STUDENT.route,
+                label = QuickTabId.STUDENT.label,
+                icon = Icons.Rounded.School,
+                testTag = "bottom_tab_perks",
+            ),
+            BottomNavTab(
+                route = QuickTabId.ORDERS.route,
+                label = QuickTabId.ORDERS.label,
+                icon = Icons.Rounded.ReceiptLong,
+                testTag = "bottom_tab_orders",
+            ),
+            BottomNavTab(
+                route = QuickTabId.LATENCY.route,
+                label = QuickTabId.LATENCY.label,
+                icon = Icons.Rounded.Speed,
+                testTag = "bottom_tab_latency",
+            ),
+            BottomNavTab(
+                route = AppRoutes.TAB_PROFILE,
+                label = "我的",
+                icon = Icons.Rounded.Person,
+                testTag = "bottom_tab_profile",
+            ),
+        )
+    }
+
+    val enabledRoutes = remember(enabledQuickTabs) {
+        buildSet {
+            add(AppRoutes.TAB_HOME)
+            add(AppRoutes.TAB_COMPARE)
+            enabledQuickTabs.forEach { add(it.route) }
+            add(AppRoutes.TAB_PROFILE)
+        }
+    }
+
+    // Keep FloatingGlassDock persistently mounted on all tabs AND all secondary sub-pages
+    // (hidden only on authentication screens).
+    val showBottomBar = currentRoute != null && currentRoute !in AppRoutes.AUTH_ROUTES
+
+    fun switchToDockTab(targetRoute: String) {
+        if (targetRoute !in enabledRoutes) return
+        if (currentRoute == targetRoute) return
+        navController.navigate(targetRoute) {
+            popUpTo(AppRoutes.TAB_HOME) {
+                inclusive = false
+                saveState = false
+            }
+            launchSingleTop = true
+            restoreState = false
+        }
+    }
+
+    fun openFeatureEntry(tabId: QuickTabId) {
+        if (tabId.route in enabledRoutes) {
+            switchToDockTab(tabId.route)
+        } else {
+            navController.navigate(AppRoutes.subPage(tabId)) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    fun openCategoryFromHome(target: HomeCategoryTarget) {
+        when (target) {
+            HomeCategoryTarget.AI_SUBSCRIPTION -> {
+                compareVm.selectTab(0)
+                compareVm.selectCategory("AI订阅")
+                switchToDockTab(AppRoutes.TAB_COMPARE)
+            }
+
+            HomeCategoryTarget.CLOUD_DRIVE -> {
+                compareVm.selectTab(0)
+                compareVm.selectCategory("网盘")
+                switchToDockTab(AppRoutes.TAB_COMPARE)
+            }
+
+            HomeCategoryTarget.MEDIA_OFFICE -> {
+                compareVm.selectTab(0)
+                compareVm.selectCategory("影音办公")
+                switchToDockTab(AppRoutes.TAB_COMPARE)
+            }
+
+            HomeCategoryTarget.RELAY_COMPUTE -> {
+                compareVm.selectTab(1)
+                switchToDockTab(AppRoutes.TAB_COMPARE)
+            }
+
+            HomeCategoryTarget.EDU_PERKS -> {
+                openFeatureEntry(QuickTabId.STUDENT)
+            }
+
+            HomeCategoryTarget.OFFICIAL_MSRP -> {
+                openFeatureEntry(QuickTabId.OFFICIAL_PRICE)
+            }
+        }
+    }
+
+    // Safety fallback: if a pinned optional Dock tab is currently active and gets disabled,
+    // smoothly return to 比价 Tab.
+    LaunchedEffect(enabledRoutes, currentRoute) {
+        if (currentRoute != null && currentRoute in AppRoutes.ALL_TAB_ROUTES && currentRoute !in enabledRoutes) {
+            navController.navigate(AppRoutes.TAB_COMPARE) {
+                popUpTo(AppRoutes.TAB_HOME) {
+                    inclusive = false
+                    saveState = false
+                }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    fun navigateClearingBackStack(destination: String) {
+        navController.navigate(destination) {
+            popUpTo(0) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = AppRoutes.TAB_HOME,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            composable(AppRoutes.AUTH_LOGIN) {
+                val authVm: AuthViewModel = viewModel(
+                    factory = AuthViewModel.factory(appContainer.authRepository),
+                )
+                LoginScreen(
+                    viewModel = authVm,
+                    onLoginSuccess = { navigateClearingBackStack(AppRoutes.TAB_HOME) },
+                    onNavigateToRegister = { navController.navigate(AppRoutes.AUTH_REGISTER) },
+                    onNavigateToReset = { navController.navigate(AppRoutes.AUTH_RESET_PASSWORD) },
+                )
+            }
+
+            composable(AppRoutes.AUTH_REGISTER) {
+                val authVm: AuthViewModel = viewModel(
+                    factory = AuthViewModel.factory(appContainer.authRepository),
+                )
+                RegisterScreen(
+                    viewModel = authVm,
+                    onRegisterSuccess = { navigateClearingBackStack(AppRoutes.TAB_HOME) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(AppRoutes.AUTH_RESET_PASSWORD) {
+                val authVm: AuthViewModel = viewModel(
+                    factory = AuthViewModel.factory(appContainer.authRepository),
+                )
+                ResetPasswordScreen(
+                    viewModel = authVm,
+                    onSkipToHome = { navigateClearingBackStack(AppRoutes.TAB_HOME) },
+                    onResetComplete = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            // Fixed Tab 1 (Default Start): 主页（纯导航，不显示报价列表）
+            composable(AppRoutes.TAB_HOME) {
+                HomeHubScreen(
+                    onFeatureClick = ::openFeatureEntry,
+                    onCategoryClick = ::openCategoryFromHome,
+                )
+            }
+
+            // Fixed Tab 2: 比价
+            composable(AppRoutes.TAB_COMPARE) {
+                CompareScreen(
+                    viewModel = compareVm,
+                    onOfferClick = { spuId ->
+                        navController.navigate(AppRoutes.offerDetail(spuId))
+                    },
+                )
+            }
+
+            // Optional Quick Tab 1: 关注
+            composable(AppRoutes.TAB_WATCHLIST) {
+                WatchlistQuickScreen(
+                    viewModel = quickVm,
+                    onOfferClick = { spuId -> navController.navigate(AppRoutes.offerDetail(spuId)) },
+                )
+            }
+
+            // Optional Quick Tab 2: 低价
+            composable(AppRoutes.TAB_LOW_PRICE) {
+                LowPriceQuickScreen(
+                    viewModel = quickVm,
+                    onOfferClick = { spuId -> navController.navigate(AppRoutes.offerDetail(spuId)) },
+                )
+            }
+
+            // Optional Quick Tab 3: 会员
+            composable(AppRoutes.TAB_MEMBERSHIP) {
+                MembershipQuickScreen(
+                    viewModel = quickVm,
+                    onOfferClick = { spuId -> navController.navigate(AppRoutes.offerDetail(spuId)) },
+                )
+            }
+
+            // Optional Quick Tab 4: 中转
+            composable(AppRoutes.TAB_RELAY) {
+                RelayQuickScreen(compareViewModel = compareVm)
+            }
+
+            // Optional Quick Tab 5: 定价
+            composable(AppRoutes.TAB_OFFICIAL_PRICE) {
+                OfficialPriceQuickScreen(viewModel = quickVm)
+            }
+
+            // Optional Quick Tab 6: 学生
+            composable(AppRoutes.TAB_STUDENT_PERKS) {
+                StudentPerksScreen(viewModel = perksVm)
+            }
+
+            // Optional Quick Tab 7: 订单
+            composable(AppRoutes.TAB_ORDERS) {
+                OrdersQuickScreen(viewModel = quickVm)
+            }
+
+            // Optional Quick Tab 8: 测速
+            composable(AppRoutes.TAB_LATENCY) {
+                LatencyQuickScreen(viewModel = quickVm)
+            }
+
+            // Secondary sub-pages for unpinned quick functions (top-left ← back + persistent Dock)
+            composable(
+                route = AppRoutes.SUBPAGE_PATTERN,
+                arguments = listOf(
+                    navArgument(AppRoutes.ARG_TAB_ID) { type = NavType.StringType },
+                ),
+            ) { entry ->
+                val tabIdName = entry.arguments?.getString(AppRoutes.ARG_TAB_ID).orEmpty()
+                val tabId = QuickTabId.entries.firstOrNull { it.name == tabIdName }
+                    ?: QuickTabId.WATCHLIST
+                val onBack: () -> Unit = { navController.popBackStack() }
+
+                when (tabId) {
+                    QuickTabId.WATCHLIST -> WatchlistQuickScreen(
+                        viewModel = quickVm,
+                        onOfferClick = { spuId -> navController.navigate(AppRoutes.offerDetail(spuId)) },
+                        onBack = onBack,
+                    )
+
+                    QuickTabId.LOW_PRICE -> LowPriceQuickScreen(
+                        viewModel = quickVm,
+                        onOfferClick = { spuId -> navController.navigate(AppRoutes.offerDetail(spuId)) },
+                        onBack = onBack,
+                    )
+
+                    QuickTabId.MEMBERSHIP -> MembershipQuickScreen(
+                        viewModel = quickVm,
+                        onOfferClick = { spuId -> navController.navigate(AppRoutes.offerDetail(spuId)) },
+                        onBack = onBack,
+                    )
+
+                    QuickTabId.RELAY -> RelayQuickScreen(
+                        compareViewModel = compareVm,
+                        onBack = onBack,
+                    )
+
+                    QuickTabId.OFFICIAL_PRICE -> OfficialPriceQuickScreen(
+                        viewModel = quickVm,
+                        onBack = onBack,
+                    )
+
+                    QuickTabId.STUDENT -> StudentPerksScreen(
+                        viewModel = perksVm,
+                        onBack = onBack,
+                    )
+
+                    QuickTabId.ORDERS -> OrdersQuickScreen(
+                        viewModel = quickVm,
+                        onBack = onBack,
+                    )
+
+                    QuickTabId.LATENCY -> LatencyQuickScreen(
+                        viewModel = quickVm,
+                        onBack = onBack,
+                    )
+                }
+            }
+
+            // Detail Page (keeps persistent bottom Dock + top-left ← back)
+            composable(
+                route = AppRoutes.OFFER_DETAIL_PATTERN,
+                arguments = listOf(
+                    navArgument(AppRoutes.ARG_SPU_ID) { type = NavType.StringType },
+                ),
+            ) { entry ->
+                val spuId = entry.arguments?.getString(AppRoutes.ARG_SPU_ID).orEmpty()
+                val detailVm: OfferDetailViewModel = viewModel(
+                    key = "offer_detail_$spuId",
+                    factory = OfferDetailViewModel.factory(spuId, appContainer.priceRepository),
+                )
+                OfferDetailScreen(
+                    viewModel = detailVm,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            // Fixed Last Tab: 我的
+            composable(AppRoutes.TAB_PROFILE) {
+                ProfileScreen(
+                    viewModel = profileVm,
+                    onSignedOut = { navigateClearingBackStack(AppRoutes.AUTH_LOGIN) },
+                )
+            }
+        }
+
+        if (showBottomBar) {
+            FloatingGlassDock(
+                allCandidateTabs = allCandidateTabs,
+                enabledRoutes = enabledRoutes,
+                currentRoute = currentRoute,
+                onSelectTab = { tab -> switchToDockTab(tab.route) },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+}

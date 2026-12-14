@@ -1,0 +1,6 @@
+{
+  "name": "比价看板",
+  "description": "个人自用比价系统 V1 客户端：液态玻璃质感微暖金融看板，覆盖订阅会员比价、中转站倍率榜与双向计算器、学生优惠权益库及本地密钥安全管理。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

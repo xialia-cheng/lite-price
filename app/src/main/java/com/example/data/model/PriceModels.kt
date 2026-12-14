@@ -1,0 +1,287 @@
+package com.example.data.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class OfferFilterState(
+    @SerialName("only_in_stock")
+    val onlyInStock: Boolean = false,
+    @SerialName("hide_non_standard")
+    val hideNonStandard: Boolean = false,
+    @SerialName("only_verified_24h")
+    val onlyVerified24h: Boolean = false,
+    @SerialName("delivery_type")
+    val deliveryType: String? = null,
+    @SerialName("sort_mode")
+    val sortMode: OfferSortMode = OfferSortMode.TRUSTED_DEFAULT,
+    @SerialName("min_warranty_days")
+    val minWarrantyDays: Int = 0,
+    @SerialName("max_budget")
+    val maxBudget: Double? = null,
+    @SerialName("category")
+    val category: String = "全部",
+) {
+    val hasActiveDrawerFilters: Boolean
+        get() = deliveryType != null ||
+            sortMode != OfferSortMode.TRUSTED_DEFAULT ||
+            hideNonStandard ||
+            onlyVerified24h ||
+            onlyInStock ||
+            minWarrantyDays > 0 ||
+            maxBudget != null
+
+    val activeFilterCount: Int
+        get() = listOf(
+            onlyInStock,
+            hideNonStandard,
+            onlyVerified24h,
+            deliveryType != null,
+            sortMode != OfferSortMode.TRUSTED_DEFAULT,
+            minWarrantyDays > 0,
+            maxBudget != null,
+            category != "全部",
+        ).count { it }
+}
+
+@Serializable
+data class OfferSummary(
+    @SerialName("spu_id")
+    val spuId: String,
+    @SerialName("title")
+    val title: String,
+    @SerialName("category")
+    val category: String,
+    @SerialName("spec_badge")
+    val specBadge: String,
+    @SerialName("is_non_standard")
+    val isNonStandard: Boolean,
+    @SerialName("risk_level")
+    val riskLevel: RiskLevel,
+    @SerialName("lowest_in_stock_price")
+    val lowestInStockPrice: Double,
+    @SerialName("daily_equivalent_price")
+    val dailyEquivalentPrice: Double,
+    @SerialName("in_stock_channel_count")
+    val inStockChannelCount: Int,
+    @SerialName("median_price")
+    val medianPrice: Double,
+    @SerialName("history_30d_low_price")
+    val history30dLowPrice: Double,
+    @SerialName("warranty_days")
+    val warrantyDays: Int,
+    @SerialName("verified_minutes_ago")
+    val verifiedMinutesAgo: Int,
+    @SerialName("is_favorite")
+    val isFavorite: Boolean,
+)
+
+@Serializable
+data class FavoriteOfferItem(
+    @SerialName("summary")
+    val summary: OfferSummary,
+    @SerialName("saved_baseline_price")
+    val savedBaselinePrice: Double,
+    @SerialName("price_delta")
+    val priceDelta: Double,
+)
+
+@Serializable
+data class QuoteItem(
+    @SerialName("quote_id")
+    val quoteId: String,
+    @SerialName("channel_name")
+    val channelName: String,
+    @SerialName("total_price")
+    val totalPrice: Double,
+    @SerialName("base_price")
+    val basePrice: Double,
+    @SerialName("fee_description")
+    val feeDescription: String,
+    @SerialName("delivery_type")
+    val deliveryType: String,
+    @SerialName("warranty_days")
+    val warrantyDays: Int,
+    @SerialName("stock_status")
+    val stockStatus: StockStatus,
+    @SerialName("source_platform")
+    val sourcePlatform: String,
+    @SerialName("collected_at")
+    val collectedAt: String,
+    @SerialName("verified_at")
+    val verifiedAt: String,
+    @SerialName("sponsored")
+    val sponsored: Boolean,
+    @SerialName("self_operated")
+    val selfOperated: Boolean,
+    @SerialName("source_url")
+    val sourceUrl: String,
+)
+
+@Serializable
+data class OfferDetail(
+    @SerialName("summary")
+    val summary: OfferSummary,
+    @SerialName("quotes")
+    val quotes: List<QuoteItem>,
+    @SerialName("high_risk_credential_range")
+    val highRiskCredentialRange: String?,
+    @SerialName("high_risk_credential_notice")
+    val highRiskCredentialNotice: String,
+)
+
+@Serializable
+data class RelaySite(
+    @SerialName("site_id")
+    val siteId: String,
+    @SerialName("name")
+    val name: String,
+    @SerialName("is_available")
+    val isAvailable: Boolean,
+    @SerialName("uptime_percent")
+    val uptimePercent: Double,
+    @SerialName("listed_days")
+    val listedDays: Int,
+    @SerialName("recharge_rate")
+    val rechargeRate: Double,
+    @SerialName("min_group_ratio")
+    val minGroupRatio: Double,
+    @SerialName("effective_ratio")
+    val effectiveRatio: Double,
+    @SerialName("is_default_rate_unverified")
+    val isDefaultRateUnverified: Boolean,
+    @SerialName("has_invalid_model_ratio_375")
+    val hasInvalidModelRatio375: Boolean,
+    @SerialName("supported_model_count")
+    val supportedModelCount: Int,
+    @SerialName("updated_minutes_ago")
+    val updatedMinutesAgo: Int,
+    @SerialName("is_sponsored_or_self_operated")
+    val isSponsoredOrSelfOperated: Boolean,
+)
+
+@Serializable
+data class StudentPerk(
+    @SerialName("perk_id")
+    val perkId: String,
+    @SerialName("title")
+    val title: String,
+    @SerialName("category")
+    val category: String,
+    @SerialName("highlight_benefit")
+    val highlightBenefit: String,
+    @SerialName("eligibility_status")
+    val eligibilityStatus: EligibilityStatus,
+    @SerialName("missing_condition")
+    val missingCondition: String?,
+    @SerialName("requirement_desc")
+    val requirementDesc: String,
+    @SerialName("verification_method")
+    val verificationMethod: String,
+    @SerialName("verified_date")
+    val verifiedDate: String,
+    @SerialName("expiry_remind_label")
+    val expiryRemindLabel: String,
+    @SerialName("official_url")
+    val officialUrl: String,
+)
+
+@Serializable
+data class UserAccount(
+    @SerialName("email")
+    val email: String,
+    @SerialName("role")
+    val role: String,
+    @SerialName("session_days_remaining")
+    val sessionDaysRemaining: Int,
+    @SerialName("token_issued_at")
+    val tokenIssuedAt: String,
+)
+
+@Serializable
+data class LocalRelayKey(
+    @SerialName("id")
+    val id: String,
+    @SerialName("site_name")
+    val siteName: String,
+    @SerialName("masked_key")
+    val maskedKey: String,
+    @SerialName("created_at")
+    val createdAt: String,
+)
+
+@Serializable
+data class LatencyCheckResult(
+    @SerialName("is_reachable")
+    val isReachable: Boolean,
+    @SerialName("latency_ms")
+    val latencyMs: Int,
+    @SerialName("server_version")
+    val serverVersion: String,
+)
+
+@Serializable
+data class AppUpdateInfo(
+    @SerialName("current_version")
+    val currentVersion: String,
+    @SerialName("latest_version")
+    val latestVersion: String,
+    @SerialName("has_update")
+    val hasUpdate: Boolean,
+    @SerialName("release_notes")
+    val releaseNotes: String,
+    @SerialName("download_url")
+    val downloadUrl: String,
+)
+
+@Serializable
+data class OfficialPriceBenchmark(
+    @SerialName("id")
+    val id: String,
+    @SerialName("service_name")
+    val serviceName: String,
+    @SerialName("region_label")
+    val regionLabel: String,
+    @SerialName("official_price_text")
+    val officialPriceText: String,
+    @SerialName("rmb_reference_text")
+    val rmbReferenceText: String,
+    @SerialName("billing_note")
+    val billingNote: String,
+    @SerialName("tag_text")
+    val tagText: String,
+)
+
+@Serializable
+data class PurchasedOrderItem(
+    @SerialName("order_id")
+    val orderId: String,
+    @SerialName("product_title")
+    val productTitle: String,
+    @SerialName("paid_price")
+    val paidPrice: Double,
+    @SerialName("channel_name")
+    val channelName: String,
+    @SerialName("remaining_days")
+    val remainingDays: Int,
+    @SerialName("status_label")
+    val statusLabel: String,
+)
+
+@Serializable
+data class SourceLatencyItem(
+    @SerialName("source_id")
+    val sourceId: String,
+    @SerialName("source_name")
+    val sourceName: String,
+    @SerialName("category_label")
+    val categoryLabel: String,
+    @SerialName("is_online")
+    val isOnline: Boolean,
+    @SerialName("latency_ms")
+    val latencyMs: Int,
+    @SerialName("uptime_text")
+    val uptimeText: String,
+    @SerialName("checked_at_label")
+    val checkedAtLabel: String,
+)

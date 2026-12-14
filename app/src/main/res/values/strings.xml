@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">比价看板</string>
+    <string name="nav_compare">比价</string>
+    <string name="nav_student_perks">学生优惠</string>
+    <string name="nav_profile">我的</string>
+    <string name="debug_skip_login">调试预览：跳过登录直接进入主界面</string>
+    <string name="auth_private_notice">私人邀请制 · 30 天单令牌会话</string>
+    <string name="retry_action">点击重试</string>
+    <string name="cd_back">返回</string>
+    <string name="cd_search">搜索</string>
+    <string name="cd_filter">筛选</string>
+    <string name="cd_favorite">收藏</string>
+    <string name="cd_unfavorite">取消收藏</string>
+    <string name="cd_toggle_password">切换密码可见性</string>
+    <string name="cd_open_external">跳转原站</string>
+    <string name="cd_calculator">倍率计算器</string>
+    <string name="cd_copy_key">复制脱敏密钥</string>
+    <string name="cd_delete_key">删除密钥</string>
+</resources>

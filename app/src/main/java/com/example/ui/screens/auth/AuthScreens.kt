@@ -1,0 +1,670 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.example.ui.screens.auth
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ConfirmationNumber
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MarkEmailRead
+import androidx.compose.material.icons.rounded.Pin
+import androidx.compose.material.icons.rounded.PriceCheck
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.CapsuleTone
+import com.example.ui.components.ElectricBluePillButton
+import com.example.ui.components.FinancialCard
+import com.example.ui.components.IconBadgeCircle
+import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.StatusCapsule
+import com.example.ui.theme.AppThemeTokens
+import com.example.viewmodel.AuthViewModel
+
+@Composable
+private fun DebugPreviewSkipPill(
+    onSkipLogin: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = AppThemeTokens.colors
+    Surface(
+        shape = CircleShape,
+        color = tokens.iconBadgeBg,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .testTag("debug_skip_login_pill")
+            .clickable(onClick = onSkipLogin),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Bolt,
+                contentDescription = null,
+                tint = tokens.iconBadgeTint,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "调试预览：跳过登录直接进入主界面",
+                style = MaterialTheme.typography.labelLarge,
+                color = tokens.iconBadgeTint,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SoftInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    leadingIcon: ImageVector,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    isPassword: Boolean = false,
+    passwordVisible: Boolean = false,
+    onTogglePassword: (() -> Unit)? = null,
+    testTag: String? = null,
+) {
+    val tokens = AppThemeTokens.colors
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        label = { Text(label) },
+        placeholder = { Text(placeholder, color = tokens.secondaryText.copy(alpha = 0.65f)) },
+        leadingIcon = {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = tokens.secondaryText,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        trailingIcon = if (isPassword && onTogglePassword != null) {
+            {
+                IconButton(
+                    onClick = onTogglePassword,
+                    modifier = Modifier.testTag("${testTag ?: "pwd"}_visibility_toggle"),
+                ) {
+                    Icon(
+                        imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = "切换密码可见性",
+                        tint = tokens.secondaryText,
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        visualTransformation = if (isPassword && !passwordVisible) {
+            PasswordVisualTransformation()
+        } else {
+            VisualTransformation.None
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        shape = RoundedCornerShape(16.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = tokens.segmentSurface,
+            unfocusedContainerColor = tokens.segmentSurface,
+            disabledContainerColor = tokens.segmentSurface.copy(alpha = 0.6f),
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            focusedTextColor = tokens.primaryText,
+            unfocusedTextColor = tokens.primaryText,
+            focusedLabelColor = tokens.brandPrimary,
+            unfocusedLabelColor = tokens.secondaryText,
+            cursorColor = tokens.brandPrimary,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+    )
+}
+
+@Composable
+fun LoginScreen(
+    viewModel: AuthViewModel,
+    onLoginSuccess: () -> Unit,
+    onNavigateToRegister: () -> Unit,
+    onNavigateToReset: () -> Unit,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val tokens = AppThemeTokens.colors
+
+    var email by rememberSaveable { mutableStateOf("lin@example.com") }
+    var password by rememberSaveable { mutableStateOf("Pass1234") }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.clearFeedback()
+    }
+
+    LiquidGlassBackdrop {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 16.dp, bottom = 96.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                modifier = Modifier.widthIn(max = 520.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                DebugPreviewSkipPill(
+                    onSkipLogin = { viewModel.debugSkipLogin(onLoginSuccess) },
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    IconBadgeCircle(
+                        icon = Icons.Rounded.PriceCheck,
+                        contentDescription = "比价看板标识",
+                        size = 56.dp,
+                        iconSize = 28.dp,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "个人自用比价系统",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = tokens.primaryText,
+                        )
+                        StatusCapsule(
+                            text = "私人邀请制 · 30 天单令牌会话",
+                            tone = CapsuleTone.BRAND,
+                            leadingIcon = Icons.Rounded.Shield,
+                        )
+                    }
+                }
+
+                FinancialCard(
+                    liquidGlass = true,
+                    contentPadding = PaddingValues(20.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(
+                            text = "账号登录",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = tokens.primaryText,
+                        )
+
+                        SoftInputField(
+                            value = email,
+                            onValueChange = { email = it },
+                            label = "邮箱地址",
+                            placeholder = "lin@example.com",
+                            leadingIcon = Icons.Rounded.Email,
+                            keyboardType = KeyboardType.Email,
+                            testTag = "login_email_input",
+                        )
+
+                        SoftInputField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = "登录密码",
+                            placeholder = "请输入登录密码",
+                            leadingIcon = Icons.Rounded.Lock,
+                            keyboardType = KeyboardType.Password,
+                            isPassword = true,
+                            passwordVisible = passwordVisible,
+                            onTogglePassword = { passwordVisible = !passwordVisible },
+                            testTag = "login_password_input",
+                        )
+
+                        if (uiState.errorMessage != null) {
+                            StatusCapsule(
+                                text = uiState.errorMessage!!,
+                                tone = CapsuleTone.RED,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        ElectricBluePillButton(
+                            text = if (uiState.isSubmitting) "正在验证会话..." else "登录",
+                            onClick = { viewModel.login(email, password, onLoginSuccess) },
+                            isSubmitting = uiState.isSubmitting,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "login_submit_button",
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = onNavigateToRegister,
+                                modifier = Modifier.testTag("go_register_button"),
+                            ) {
+                                Text(
+                                    text = "使用邀请码注册",
+                                    color = tokens.brandPrimary,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                            TextButton(
+                                onClick = onNavigateToReset,
+                                modifier = Modifier.testTag("go_reset_button"),
+                            ) {
+                                Text(
+                                    text = "邮件找回密码",
+                                    color = tokens.secondaryText,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                FinancialCard(
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    Text(
+                        text = "安全边界说明",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = tokens.primaryText,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "私人邀请制 · 30 天单令牌会话。个人中转站 API Key 仅保存在本机加密容器，不上传至中心服务器；无推广返利及后台采集入口。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.secondaryText,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RegisterScreen(
+    viewModel: AuthViewModel,
+    onRegisterSuccess: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val tokens = AppThemeTokens.colors
+
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    var inviteCode by rememberSaveable { mutableStateOf("INV-2026-ALPHA") }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.clearFeedback()
+    }
+
+    LiquidGlassBackdrop {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 12.dp, bottom = 96.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                modifier = Modifier.widthIn(max = 520.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(tokens.cardSurface)
+                            .testTag("register_back_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowBack,
+                            contentDescription = "返回登录",
+                            tint = tokens.primaryText,
+                        )
+                    }
+                    Text(
+                        text = "邀请码注册",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = tokens.primaryText,
+                    )
+                }
+
+                DebugPreviewSkipPill(
+                    onSkipLogin = { viewModel.debugSkipLogin(onRegisterSuccess) },
+                )
+
+                FinancialCard(
+                    liquidGlass = true,
+                    contentPadding = PaddingValues(20.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        StatusCapsule(
+                            text = "私人内测制，每个邀请码限次原子扣减，已开启注册限频",
+                            tone = CapsuleTone.AMBER,
+                            leadingIcon = Icons.Rounded.ConfirmationNumber,
+                        )
+
+                        SoftInputField(
+                            value = email,
+                            onValueChange = { email = it },
+                            label = "注册邮箱",
+                            placeholder = "name@example.com",
+                            leadingIcon = Icons.Rounded.Email,
+                            keyboardType = KeyboardType.Email,
+                            testTag = "register_email_input",
+                        )
+
+                        SoftInputField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = "设置密码（至少 8 位）",
+                            placeholder = "请输入登录密码",
+                            leadingIcon = Icons.Rounded.Lock,
+                            keyboardType = KeyboardType.Password,
+                            isPassword = true,
+                            passwordVisible = passwordVisible,
+                            onTogglePassword = { passwordVisible = !passwordVisible },
+                            testTag = "register_password_input",
+                        )
+
+                        SoftInputField(
+                            value = confirmPassword,
+                            onValueChange = { confirmPassword = it },
+                            label = "确认密码",
+                            placeholder = "请再次输入密码",
+                            leadingIcon = Icons.Rounded.Key,
+                            keyboardType = KeyboardType.Password,
+                            isPassword = true,
+                            passwordVisible = passwordVisible,
+                            onTogglePassword = { passwordVisible = !passwordVisible },
+                            testTag = "register_confirm_password_input",
+                        )
+
+                        SoftInputField(
+                            value = inviteCode,
+                            onValueChange = { inviteCode = it },
+                            label = "邀请码（必填）",
+                            placeholder = "如 INV-2026-ALPHA",
+                            leadingIcon = Icons.Rounded.ConfirmationNumber,
+                            testTag = "register_invite_code_input",
+                        )
+
+                        if (uiState.errorMessage != null) {
+                            StatusCapsule(
+                                text = uiState.errorMessage!!,
+                                tone = CapsuleTone.RED,
+                            )
+                        }
+
+                        ElectricBluePillButton(
+                            text = if (uiState.isSubmitting) "正在核验邀请码..." else "提交注册并进入",
+                            onClick = {
+                                viewModel.registerWithInviteCode(
+                                    email = email,
+                                    password = password,
+                                    confirmPassword = confirmPassword,
+                                    inviteCode = inviteCode,
+                                    onSuccess = onRegisterSuccess,
+                                )
+                            },
+                            isSubmitting = uiState.isSubmitting,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "register_submit_button",
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ResetPasswordScreen(
+    viewModel: AuthViewModel,
+    onSkipToHome: () -> Unit,
+    onResetComplete: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val tokens = AppThemeTokens.colors
+
+    var email by rememberSaveable { mutableStateOf("lin@example.com") }
+    var code by rememberSaveable { mutableStateOf("") }
+    var newPassword by rememberSaveable { mutableStateOf("") }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.clearFeedback()
+    }
+
+    LiquidGlassBackdrop {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 12.dp, bottom = 96.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                modifier = Modifier.widthIn(max = 520.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(tokens.cardSurface)
+                            .testTag("reset_back_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowBack,
+                            contentDescription = "返回登录",
+                            tint = tokens.primaryText,
+                        )
+                    }
+                    Text(
+                        text = "邮件找回密码",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = tokens.primaryText,
+                    )
+                }
+
+                DebugPreviewSkipPill(
+                    onSkipLogin = { viewModel.debugSkipLogin(onSkipToHome) },
+                )
+
+                FinancialCard(
+                    liquidGlass = true,
+                    contentPadding = PaddingValues(20.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(
+                            text = "步骤 1：发送防枚举验证码",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = tokens.primaryText,
+                        )
+
+                        SoftInputField(
+                            value = email,
+                            onValueChange = { email = it },
+                            label = "绑定邮箱",
+                            placeholder = "lin@example.com",
+                            leadingIcon = Icons.Rounded.Email,
+                            keyboardType = KeyboardType.Email,
+                            testTag = "reset_email_input",
+                        )
+
+                        val cooldown = uiState.resetCooldownSeconds
+                        ElectricBluePillButton(
+                            text = if (cooldown > 0) "重新发送 (${cooldown}s)" else "发送验证码",
+                            onClick = { viewModel.sendResetCode(email) },
+                            enabled = cooldown == 0,
+                            isSubmitting = uiState.isSubmitting && cooldown == 0 && code.isEmpty(),
+                            leadingIcon = Icons.Rounded.MarkEmailRead,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "reset_send_code_button",
+                        )
+
+                        if (uiState.resetNotice != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(tokens.amberBg)
+                                    .padding(12.dp),
+                            ) {
+                                Text(
+                                    text = uiState.resetNotice!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.amberText,
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Text(
+                            text = "步骤 2：验证并重设密码",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = tokens.primaryText,
+                        )
+
+                        SoftInputField(
+                            value = code,
+                            onValueChange = { if (it.length <= 6) code = it },
+                            label = "6 位数字验证码",
+                            placeholder = "请输入邮件中的 6 位验证码",
+                            leadingIcon = Icons.Rounded.Pin,
+                            keyboardType = KeyboardType.Number,
+                            testTag = "reset_code_input",
+                        )
+
+                        SoftInputField(
+                            value = newPassword,
+                            onValueChange = { newPassword = it },
+                            label = "新密码（至少 8 位）",
+                            placeholder = "请设置新密码",
+                            leadingIcon = Icons.Rounded.Lock,
+                            keyboardType = KeyboardType.Password,
+                            isPassword = true,
+                            passwordVisible = passwordVisible,
+                            onTogglePassword = { passwordVisible = !passwordVisible },
+                            testTag = "reset_new_password_input",
+                        )
+
+                        if (uiState.errorMessage != null) {
+                            StatusCapsule(
+                                text = uiState.errorMessage!!,
+                                tone = CapsuleTone.RED,
+                            )
+                        }
+
+                        if (uiState.resetSucceeded) {
+                            StatusCapsule(
+                                text = "密码已重置，请使用新密码登录",
+                                tone = CapsuleTone.GREEN,
+                            )
+                        }
+
+                        ElectricBluePillButton(
+                            text = if (uiState.isSubmitting) "正在重置密码..." else "确认重置密码",
+                            onClick = {
+                                viewModel.confirmResetPassword(
+                                    email = email,
+                                    code = code,
+                                    newPassword = newPassword,
+                                    onSuccess = onResetComplete,
+                                )
+                            },
+                            isSubmitting = uiState.isSubmitting,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "reset_confirm_button",
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
