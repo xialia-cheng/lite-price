@@ -318,7 +318,7 @@ fun RelaySiteCard(
     modifier: Modifier = Modifier,
 ) {
     val tokens = AppThemeTokens.colors
-    val normalizedGroup = if (site.minGroupRatio <= 0.0) 1.0 else site.minGroupRatio
+    val normalizedGroup = site.minGroupRatio?.let { if (it <= 0.0) 1.0 else it }
 
     FinancialCard(
         modifier = modifier
@@ -361,7 +361,7 @@ fun RelaySiteCard(
                         )
                     }
                     Text(
-                        text = String.format(
+                        text = if (site.uptimePercent == null || site.listedDays == null) "服务端有效报价" else String.format(
                             Locale.US,
                             "可用率 %.1f%% · 已收录 %d 天",
                             site.uptimePercent,
@@ -396,7 +396,9 @@ fun RelaySiteCard(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             StatusCapsule(
-                text = if (site.isDefaultRateUnverified) {
+                text = if (site.rechargeRate == null) {
+                    if (site.isDefaultRateUnverified) "充值倍率未核实" else "充值倍率已核实"
+                } else if (site.isDefaultRateUnverified) {
                     String.format(Locale.US, "充值 ¥%.2f · 未核实", site.rechargeRate)
                 } else {
                     String.format(Locale.US, "充值 ¥%.2f/$1 · 已核实", site.rechargeRate)
@@ -405,7 +407,7 @@ fun RelaySiteCard(
                 leadingIcon = if (site.isDefaultRateUnverified) Icons.Rounded.WarningAmber else Icons.Rounded.Verified,
             )
 
-            StatusCapsule(
+            if (site.minGroupRatio != null) StatusCapsule(
                 text = String.format(
                     Locale.US,
                     "最低分组 %.2fx%s",
@@ -433,7 +435,7 @@ fun RelaySiteCard(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
+        if (site.supportedModelCount != null && site.updatedMinutesAgo != null) Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,

@@ -19,14 +19,24 @@ import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -36,6 +46,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.model.QuickTabId
+import com.example.data.repository.ServerScope
 import com.example.di.AppContainer
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.BottomNavTab
@@ -69,9 +80,115 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 
 @Composable
-fun PriceBoardApp(
-    appContainer: AppContainer,
-) {
+fun PriceBoardApp(appContainer: AppContainer) {
+    val server by appContainer.serverScope.collectAsStateWithLifecycle()
+    val user by appContainer.authRepository.currentUser.collectAsStateWithLifecycle()
+    if (server.restoring) {
+        LaunchedEffect(appContainer) { appContainer.restoreSession() }
+        return
+    }
+    val signedIn = if (server.demo) user != null else server.market != null
+    val board = viewModel { BoardModels() }
+    // Separate graphs prevent Back, restored dock tabs and existing screen state from
+    // bringing a signed-out user's data back after a 401 or endpoint change.
+    key(server, signedIn) {
+        if (signedIn) {
+            board.bind(server)
+            SignedInBoard(appContainer, board)
+        } else {
+            board.bind(null)
+            SignInGraph(appContainer)
+        }
+    }
+}
+
+private class BoardModels : ViewModel(), ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
+    private var owner: ServerScope? = null
+    fun bind(server: ServerScope?) {
+        if (owner !== server) {
+            viewModelStore.clear()
+            owner = server
+        }
+    }
+    override fun onCleared() = viewModelStore.clear()
+}
+
+@Composable
+private fun SignInGraph(appContainer: AppContainer) {
+    val nav = rememberNavController()
+    var configure by remember { mutableStateOf(false) }
+    val factory = AuthViewModel.factory(appContainer.authRepository)
+    // Login/registration update the session flow; only that flow can enter the signed-in graph.
+    Box(Modifier.fillMaxSize()) {
+        AmbientBackground(activeRoute = AppRoutes.AUTH_LOGIN, accent = Accent.YELLOW)
+        NavHost(navController = nav, startDestination = AppRoutes.AUTH_LOGIN) {
+            composable(AppRoutes.AUTH_LOGIN) {
+                LoginScreen(
+                    viewModel = viewModel(factory = factory),
+                    onLoginSuccess = {},
+                    onNavigateToRegister = { nav.navigate(AppRoutes.AUTH_REGISTER) },
+                    onNavigateToReset = { nav.navigate(AppRoutes.AUTH_RESET_PASSWORD) },
+                    onConfigureServer = { configure = true },
+                )
+            }
+            composable(AppRoutes.AUTH_REGISTER) {
+                RegisterScreen(
+                    viewModel = viewModel(factory = factory),
+                    onRegisterSuccess = {},
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            composable(AppRoutes.AUTH_RESET_PASSWORD) {
+                ResetPasswordScreen(
+                    viewModel = viewModel(factory = factory),
+                    onSkipToHome = {},
+                    onResetComplete = { nav.popBackStack() },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+        }
+    }
+    if (configure) {
+        val settings = appContainer.appConfigRepository
+        val jobs = rememberCoroutineScope()
+        var address by remember { mutableStateOf(settings.getRemoteBaseUrl()) }
+        var error by remember { mutableStateOf<String?>(null) }
+        var saving by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { if (!saving) configure = false },
+            title = { Text("服务地址") },
+            text = {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it; error = null },
+                    label = { Text("HTTPS BaseURL") },
+                    supportingText = { Text(error ?: "留空保存可返回本地演示") },
+                    isError = error != null,
+                    singleLine = true,
+                    enabled = !saving,
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = !saving, onClick = {
+                    saving = true
+                    jobs.launch {
+                        settings.saveRemoteBaseUrl(address)
+                            .onSuccess { configure = false }
+                            .onFailure { error = it.message ?: "无法保存服务地址" }
+                        saving = false
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(enabled = !saving, onClick = { configure = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SignedInBoard(appContainer: AppContainer, board: BoardModels) {
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -83,15 +200,19 @@ fun PriceBoardApp(
 
     // Hoist shared screen ViewModels so HomeHub category jumps immediately configure CompareScreen
     val compareVm: CompareViewModel = viewModel(
+        viewModelStoreOwner = board,
         factory = CompareViewModel.factory(appContainer.priceRepository),
     )
     val quickVm: QuickTabViewModel = viewModel(
+        viewModelStoreOwner = board,
         factory = QuickTabViewModel.factory(appContainer.priceRepository),
     )
     val perksVm: StudentPerksViewModel = viewModel(
+        viewModelStoreOwner = board,
         factory = StudentPerksViewModel.factory(appContainer.studentPerkRepository),
     )
     val profileVm: ProfileViewModel = viewModel(
+        viewModelStoreOwner = board,
         factory = ProfileViewModel.factory(
             authRepository = appContainer.authRepository,
             priceRepository = appContainer.priceRepository,
@@ -270,13 +391,6 @@ fun PriceBoardApp(
         }
     }
 
-    fun navigateClearingBackStack(destination: String) {
-        navController.navigate(destination) {
-            popUpTo(0) { inclusive = true }
-            launchSingleTop = true
-        }
-    }
-
     val hazeState = remember { HazeState() }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -302,41 +416,6 @@ fun PriceBoardApp(
                 popEnterTransition = { fadeIn(tween(120)) },
                 popExitTransition = { fadeOut(tween(100)) },
             ) {
-            composable(AppRoutes.AUTH_LOGIN) {
-                val authVm: AuthViewModel = viewModel(
-                    factory = AuthViewModel.factory(appContainer.authRepository),
-                )
-                LoginScreen(
-                    viewModel = authVm,
-                    onLoginSuccess = { navigateClearingBackStack(AppRoutes.TAB_HOME) },
-                    onNavigateToRegister = { navController.navigate(AppRoutes.AUTH_REGISTER) },
-                    onNavigateToReset = { navController.navigate(AppRoutes.AUTH_RESET_PASSWORD) },
-                )
-            }
-
-            composable(AppRoutes.AUTH_REGISTER) {
-                val authVm: AuthViewModel = viewModel(
-                    factory = AuthViewModel.factory(appContainer.authRepository),
-                )
-                RegisterScreen(
-                    viewModel = authVm,
-                    onRegisterSuccess = { navigateClearingBackStack(AppRoutes.TAB_HOME) },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-
-            composable(AppRoutes.AUTH_RESET_PASSWORD) {
-                val authVm: AuthViewModel = viewModel(
-                    factory = AuthViewModel.factory(appContainer.authRepository),
-                )
-                ResetPasswordScreen(
-                    viewModel = authVm,
-                    onSkipToHome = { navigateClearingBackStack(AppRoutes.TAB_HOME) },
-                    onResetComplete = { navController.popBackStack() },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-
             // Fixed Tab 1 (Default Start): 主页（纯导航，不显示报价列表）
             composable(AppRoutes.TAB_HOME) {
                 val quickState by quickVm.uiState.collectAsStateWithLifecycle()
@@ -493,7 +572,7 @@ fun PriceBoardApp(
             composable(AppRoutes.TAB_PROFILE) {
                 ProfileScreen(
                     viewModel = profileVm,
-                    onSignedOut = { navigateClearingBackStack(AppRoutes.AUTH_LOGIN) },
+                    onSignedOut = {}, // Session flow owns sign-out navigation.
                 )
             }
             }

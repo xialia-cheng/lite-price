@@ -48,18 +48,16 @@ class StudentPerksViewModel(
             combine(statusFlow, categoryFlow, retryTrigger) { status, category, _ ->
                 status to category
             }.flatMapLatest { (status, category) ->
-                studentPerkRepository.observeStudentPerks(status, category)
-            }.catch { err ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "加载学生优惠库失败，请重试",
-                    )
+                studentPerkRepository.observeStudentPerks(status, category).catch { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = err.message ?: "加载学生优惠库失败，请重试")
+                    }
                 }
             }.collect { perks ->
                 _uiState.update {
                     it.copy(
                         perks = perks,
+                        totalCatalogCount = studentPerkRepository.totalCatalogCount,
                         isLoading = false,
                         errorMessage = null,
                     )

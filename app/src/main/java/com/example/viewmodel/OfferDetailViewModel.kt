@@ -77,7 +77,7 @@ class OfferDetailViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isTogglingFavorite = true) }
             try {
-                priceRepository.toggleFavorite(spuId)
+                priceRepository.toggleFavorite(spuId).getOrThrow()
             } catch (t: Throwable) {
                 _uiState.update { it.copy(errorMessage = t.message ?: "收藏状态更新失败") }
             } finally {

@@ -150,7 +150,7 @@ fun LocalRelayKeyDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "明文 Key 保存后将立即脱敏为「前6位••••后4位」展示，仅保存在本机加密容器，绝不上传服务器。",
+                    text = "Key 仅在本机加密保存，列表和复制功能只提供脱敏内容，不上传服务器。",
                     style = MaterialTheme.typography.bodySmall,
                     color = tokens.secondaryText,
                 )
@@ -162,14 +162,18 @@ fun LocalRelayKeyDialog(
                 DialogSoftField(
                     value = rawKey,
                     onValueChange = { rawKey = it },
-                    label = if (editingKey == null) "明文 API Key (如 sk-xxxx)" else "新 API Key（留空则保持原密钥）",
+                    label = if (editingKey == null) "API Key" else "新 API Key（留空则保持原密钥）",
+                    isPassword = true,
                 )
             }
         },
         confirmButton = {
             Button(
                 shape = RoundedCornerShape(10.dp),
-                onClick = { onSave(siteName, rawKey) },
+                onClick = {
+                    onSave(siteName, rawKey)
+                    rawKey = ""
+                },
                 enabled = !isSaving,
                 colors = ButtonDefaults.buttonColors(containerColor = tokens.brandPrimary),
                 modifier = Modifier.testTag("dialog_save_key_confirm"),
@@ -188,9 +192,11 @@ fun LocalRelayKeyDialog(
 @Composable
 fun DeleteAccountConfirmDialog(
     isSubmitting: Boolean,
+    isDemo: Boolean,
     onDismiss: () -> Unit,
-    onConfirmDelete: () -> Unit,
+    onConfirmDelete: (String) -> Unit,
 ) {
+    var password by remember(isDemo) { mutableStateOf("") }
     val dialogShape = RoundedCornerShape(14.dp)
     androidx.compose.ui.window.Dialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -205,23 +211,38 @@ fun DeleteAccountConfirmDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "确认永久注销账号？",
+                text = if (isDemo) "确认注销演示账号？" else "确认永久注销账号？",
                 style = MaterialTheme.typography.titleLarge,
                 color = AppThemeTokens.colors.primaryText,
             )
             Text(
-                text = "此操作将调用 DELETE /v1/auth/me 永久清空云端账号与个人收藏记录，且不可撤销。注销完成后将立即退出并返回登录页。",
+                text = if (isDemo) {
+                    "这只会退出本机演示账号，不影响服务器上的账号。"
+                } else {
+                    "账号和云端个人记录将被永久删除，无法恢复。请输入当前密码确认。"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = AppThemeTokens.colors.secondaryText,
             )
+            if (!isDemo) {
+                DialogSoftField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = "当前密码",
+                    isPassword = true,
+                )
+            }
             androidx.compose.foundation.layout.Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 TextButton(
                     shape = RoundedCornerShape(10.dp),
-                    onClick = onConfirmDelete,
-                    enabled = !isSubmitting,
+                    onClick = {
+                        onConfirmDelete(password)
+                        password = ""
+                    },
+                    enabled = !isSubmitting && (isDemo || password.isNotEmpty()),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("dialog_delete_account_confirm"),

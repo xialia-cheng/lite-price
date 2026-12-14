@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.ElectricBluePillButton
 import com.example.ui.components.FinancialCard
@@ -76,6 +78,7 @@ private fun DebugPreviewSkipPill(
     onSkipLogin: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (!BuildConfig.DEBUG) return
     val tokens = AppThemeTokens.colors
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -187,13 +190,15 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit,
     onNavigateToRegister: () -> Unit,
     onNavigateToReset: () -> Unit,
+    onConfigureServer: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = AppThemeTokens.colors
 
-    var email by rememberSaveable { mutableStateOf("lin@example.com") }
-    var password by rememberSaveable { mutableStateOf("Pass1234") }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    val demo = viewModel.isDemo
+    var email by rememberSaveable(demo) { mutableStateOf(if (demo) "lin@example.com" else "") }
+    var password by remember(demo) { mutableStateOf(if (demo) "Pass1234" else "") }
+    var passwordVisible by remember(demo) { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.clearFeedback()
@@ -214,11 +219,12 @@ fun LoginScreen(
                 modifier = Modifier.widthIn(max = 520.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                DebugPreviewSkipPill(
-                    onSkipLogin = { viewModel.debugSkipLogin(onLoginSuccess) },
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
+                if (viewModel.canSkipLogin) {
+                    DebugPreviewSkipPill(
+                        onSkipLogin = { viewModel.debugSkipLogin(onLoginSuccess) },
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -249,11 +255,25 @@ fun LoginScreen(
                     contentPadding = PaddingValues(12.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "账号登录",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = tokens.primaryText,
-                        )
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "账号登录",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = tokens.primaryText,
+                            )
+                            if (onConfigureServer != null) {
+                                TextButton(
+                                    onClick = {
+                                        password = ""
+                                        passwordVisible = false
+                                        onConfigureServer()
+                                    },
+                                    enabled = !uiState.isSubmitting,
+                                    modifier = Modifier.testTag("login_configure_server"),
+                                ) { Text("服务器设置") }
+                            }
+                        }
 
                         SoftInputField(
                             value = email,
@@ -354,10 +374,10 @@ fun RegisterScreen(
     val tokens = AppThemeTokens.colors
 
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var confirmPassword by rememberSaveable { mutableStateOf("") }
-    var inviteCode by rememberSaveable { mutableStateOf("INV-2026-ALPHA") }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var inviteCode by remember(viewModel.isDemo) { mutableStateOf(if (viewModel.isDemo) "INV-2026-ALPHA" else "") }
+    var passwordVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.clearFeedback()
@@ -402,9 +422,11 @@ fun RegisterScreen(
                     )
                 }
 
-                DebugPreviewSkipPill(
-                    onSkipLogin = { viewModel.debugSkipLogin(onRegisterSuccess) },
-                )
+                if (viewModel.canSkipLogin) {
+                    DebugPreviewSkipPill(
+                        onSkipLogin = { viewModel.debugSkipLogin(onRegisterSuccess) },
+                    )
+                }
 
                 FinancialCard(
                     liquidGlass = true,
@@ -501,10 +523,10 @@ fun ResetPasswordScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = AppThemeTokens.colors
 
-    var email by rememberSaveable { mutableStateOf("lin@example.com") }
-    var code by rememberSaveable { mutableStateOf("") }
-    var newPassword by rememberSaveable { mutableStateOf("") }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var email by rememberSaveable(viewModel.isDemo) { mutableStateOf(if (viewModel.isDemo) "lin@example.com" else "") }
+    var code by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.clearFeedback()
@@ -549,9 +571,11 @@ fun ResetPasswordScreen(
                     )
                 }
 
-                DebugPreviewSkipPill(
-                    onSkipLogin = { viewModel.debugSkipLogin(onSkipToHome) },
-                )
+                if (viewModel.canSkipLogin) {
+                    DebugPreviewSkipPill(
+                        onSkipLogin = { viewModel.debugSkipLogin(onSkipToHome) },
+                    )
+                }
 
                 FinancialCard(
                     liquidGlass = true,

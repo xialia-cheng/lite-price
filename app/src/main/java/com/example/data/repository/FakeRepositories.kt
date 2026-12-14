@@ -1,13 +1,7 @@
 package com.example.data.repository
 
-import android.content.Context
-import com.example.data.model.AppFontMode
-import com.example.data.model.AppThemeMode
-import com.example.data.model.AppUpdateInfo
 import com.example.data.model.EligibilityStatus
 import com.example.data.model.FavoriteOfferItem
-import com.example.data.model.LatencyCheckResult
-import com.example.data.model.LocalRelayKey
 import com.example.data.model.OfferDetail
 import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSortMode
@@ -16,7 +10,6 @@ import com.example.data.model.OfficialPriceBenchmark
 import com.example.data.model.PriceHistoryPoint
 import com.example.data.model.PriceHistorySeries
 import com.example.data.model.PurchasedOrderItem
-import com.example.data.model.QuickTabId
 import com.example.data.model.QuoteItem
 import com.example.data.model.RelaySite
 import com.example.data.model.RiskLevel
@@ -24,14 +17,12 @@ import com.example.data.model.SourceLatencyItem
 import com.example.data.model.StockStatus
 import com.example.data.model.StudentPerk
 import com.example.data.model.UserAccount
-import com.example.data.security.LocalRelayKeyStore
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +32,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.withContext
 
 class FakeAuthRepository : AuthRepository {
 
@@ -128,7 +118,7 @@ class FakeAuthRepository : AuthRepository {
             storedPassword = newPassword
         }
 
-    override suspend fun deleteAccount(): Result<Unit> = runCatching {
+    override suspend fun deleteAccount(password: String): Result<Unit> = runCatching {
         delay(450)
         _currentUser.value = null
     }
@@ -139,6 +129,7 @@ class FakeAuthRepository : AuthRepository {
     }
 
     override fun debugSkipLogin() {
+        if (!com.example.BuildConfig.DEBUG) return
         _currentUser.value = UserAccount(
             email = "lin@example.com",
             role = "user",
@@ -165,7 +156,7 @@ internal fun OfferDetail.filteredSummary(filter: OfferFilterState): OfferSummary
         !quote.sponsored && !quote.selfOperated &&
             (delivery == null || quote.deliveryType == delivery) &&
             (!filter.onlyInStock || quote.stockStatus == StockStatus.IN_STOCK) &&
-            quote.warrantyDays >= filter.minWarrantyDays &&
+            (quote.warrantyDays ?: 0) >= filter.minWarrantyDays &&
             (filter.maxBudget == null || quote.totalPrice <= filter.maxBudget)
     }
     if (matches.isEmpty()) return null
@@ -200,7 +191,7 @@ class FakePriceRepository : PriceRepository {
             .map { offer ->
                 if (offer == null || offer.lowestInStockPrice <= 0) return@map null
                 val current = offer.lowestInStockPrice
-                val low = minOf(current, offer.history30dLowPrice)
+                val low = minOf(current, offer.history30dLowPrice ?: current)
                 val phase = spuId.hashCode().mod(31)
                 val points = List(90) { index ->
                     val ago = 89 - index
@@ -334,7 +325,7 @@ class FakePriceRepository : PriceRepository {
         return _relaySites.map { list ->
             list.filter { site ->
                 if (onlyFeatured) {
-                    site.isAvailable && site.uptimePercent >= 99.0 && site.listedDays >= 30
+                    site.isAvailable && (site.uptimePercent ?: 0.0) >= 99.0 && (site.listedDays ?: 0) >= 30
                 } else {
                     true
                 }
@@ -1093,150 +1084,4 @@ class FakeStudentPerkRepository : StudentPerkRepository {
             officialUrl = "https://university.aliyun.com/",
         ),
     )
-}
-
-class FakeAppConfigRepository(
-    private val localRelayKeyStore: LocalRelayKeyStore,
-    private val context: Context,
-) : AppConfigRepository {
-
-    private val prefs = context.getSharedPreferences("liteprice_prefs", Context.MODE_PRIVATE)
-    private val _themeMode = MutableStateFlow(
-        AppThemeMode.entries.find { it.name == prefs.getString("themeMode", null) } ?: AppThemeMode.SYSTEM,
-    )
-    private val _fontMode = MutableStateFlow(
-        AppFontMode.entries.find { it.name == prefs.getString("fontMode", null) } ?: AppFontMode.SYSTEM_DEFAULT,
-    )
-    private val _enabledQuickTabs = MutableStateFlow(
-        prefs.getStringSet("enabledQuickTabs", null)?.let { names ->
-            QuickTabId.entries.filter { it.name in names }.take(MAX_OPTIONAL_QUICK_TABS)
-        } ?: DEFAULT_QUICK_TABS,
-    )
-    private val _remoteBaseUrl = MutableStateFlow(prefs.getString("remoteBaseUrl", null) ?: DEFAULT_BASE_URL)
-
-    override fun observeThemeMode() = _themeMode.asStateFlow()
-
-    override suspend fun setThemeMode(mode: AppThemeMode) {
-        prefs.edit().putString("themeMode", mode.name).apply()
-        _themeMode.value = mode
-    }
-
-    override fun observeFontMode() = _fontMode.asStateFlow()
-
-    override suspend fun setFontMode(mode: AppFontMode) {
-        prefs.edit().putString("fontMode", mode.name).apply()
-        _fontMode.value = mode
-    }
-
-    override fun observeEnabledQuickTabs() = _enabledQuickTabs.asStateFlow()
-
-    // Publish a single snapshot in the same order used by the Dock.
-    @Synchronized
-    private fun changeTabs(transform: (List<QuickTabId>) -> List<QuickTabId>?): Boolean {
-        val next = transform(_enabledQuickTabs.value)?.sortedBy { it.ordinal } ?: return false
-        if (next.size > MAX_OPTIONAL_QUICK_TABS) return false
-        prefs.edit().putStringSet("enabledQuickTabs", next.map { it.name }.toSet()).apply()
-        _enabledQuickTabs.value = next
-        return true
-    }
-
-    override suspend fun toggleQuickTab(tabId: QuickTabId) = changeTabs { current ->
-        if (tabId in current) current - tabId else current + tabId
-    }
-
-    override suspend fun replaceQuickTab(oldTab: QuickTabId, newTab: QuickTabId) = changeTabs { current ->
-        if (oldTab !in current || newTab in current) null else current - oldTab + newTab
-    }
-
-    override suspend fun resetQuickTabs() {
-        changeTabs { DEFAULT_QUICK_TABS }
-    }
-
-    override fun observeRemoteBaseUrl(): StateFlow<String> = _remoteBaseUrl.asStateFlow()
-
-    override fun getRemoteBaseUrl(): String = _remoteBaseUrl.value
-
-    override suspend fun saveRemoteBaseUrl(url: String): Result<String> = runCatching {
-        delay(220)
-        val trimmed = url.trim().trimEnd('/')
-        require(trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
-            "地址须以 https:// 或 http:// 开头"
-        }
-        prefs.edit().putString("remoteBaseUrl", trimmed).apply()
-        _remoteBaseUrl.value = trimmed
-        trimmed
-    }
-
-    override suspend fun resetDefaultBaseUrl(): Result<String> = runCatching {
-        prefs.edit().putString("remoteBaseUrl", DEFAULT_BASE_URL).apply()
-        _remoteBaseUrl.value = DEFAULT_BASE_URL
-        DEFAULT_BASE_URL
-    }
-
-    override suspend fun testBaseUrlLatency(url: String): Result<LatencyCheckResult> = runCatching {
-        delay(380)
-        val trimmed = url.trim()
-        if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
-            throw IllegalArgumentException("无效的服务地址格式")
-        }
-        if (trimmed.contains("invalid", ignoreCase = true) || trimmed.contains("error", ignoreCase = true)) {
-            LatencyCheckResult(
-                isReachable = false,
-                latencyMs = -1,
-                serverVersion = "不可达",
-            )
-        } else {
-            val simulatedMs = if (trimmed.contains("127.0.0.1") || trimmed.contains("localhost")) 12 else 46
-            LatencyCheckResult(
-                isReachable = true,
-                latencyMs = simulatedMs,
-                serverVersion = "FastAPI v1.4.2-selfhost",
-            )
-        }
-    }
-
-    private val preferences = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
-
-    override fun updateSettings() = UpdateSettings(
-        automatic = preferences.getBoolean("automatic", true),
-        mirror = preferences.getString("mirror", "").orEmpty(),
-        skipped = preferences.getString("skipped", null),
-    )
-
-    override fun saveUpdateSettings(settings: UpdateSettings) {
-        preferences.edit()
-            .putBoolean("automatic", settings.automatic)
-            .putString("mirror", settings.mirror)
-            .putString("skipped", settings.skipped)
-            .apply()
-    }
-
-    override suspend fun checkAppUpdate(): Result<AppUpdateInfo> =
-        withContext(Dispatchers.IO) {
-            runCatching { checkRelease(updateSettings().mirror) }
-        }
-
-    override suspend fun downloadUpdate(info: AppUpdateInfo, progress: (Float) -> Unit) =
-        withContext(Dispatchers.IO) {
-            downloadApk(context, info, progress)
-        }
-
-    override fun observeLocalRelayKeys(): Flow<List<LocalRelayKey>> = localRelayKeyStore.observeKeys()
-
-    override suspend fun addLocalRelayKey(name: String, rawKey: String): Result<LocalRelayKey> =
-        localRelayKeyStore.addKey(name, rawKey)
-
-    override suspend fun updateLocalRelayKey(
-        id: String,
-        name: String,
-        newRawKey: String?,
-    ): Result<Unit> = localRelayKeyStore.updateKey(id, name, newRawKey)
-
-    override suspend fun deleteLocalRelayKey(id: String): Result<Unit> =
-        localRelayKeyStore.deleteKey(id)
-
-    companion object {
-        const val DEFAULT_BASE_URL = "https://price-api.local.example.com"
-        val DEFAULT_QUICK_TABS = listOf(QuickTabId.STUDENT)
-    }
 }

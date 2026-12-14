@@ -9,8 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -323,7 +321,7 @@ fun ProfileScreen(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Text(
-                                        text = "仅加密保存在手机本地（EncryptedSharedPreferences），绝不上传至中心服务器",
+                                        text = "仅在本机加密保存（Android Keystore · AES-GCM），不上传服务器",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = tokens.greenText,
                                     )
@@ -394,19 +392,9 @@ fun ProfileScreen(
                                     onValueChange = viewModel::updateBaseUrlInput,
                                     singleLine = true,
                                     label = { Text("远程 FastAPI BaseURL") },
-                                    placeholder = { Text("https://price-api.local.example.com") },
+                                    placeholder = { Text("留空使用本地演示，远程仅限 HTTPS") },
                                     shape = RoundedCornerShape(10.dp),
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = tokens.segmentSurface,
-                                        unfocusedContainerColor = tokens.segmentSurface,
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent,
-                                        focusedTextColor = tokens.primaryText,
-                                        unfocusedTextColor = tokens.primaryText,
-                                        focusedLabelColor = tokens.brandPrimary,
-                                        unfocusedLabelColor = tokens.secondaryText,
-                                        cursorColor = tokens.brandPrimary,
-                                    ),
+                                    colors = serverFieldColors(),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("profile_base_url_input"),
@@ -607,7 +595,7 @@ fun ProfileScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "一键永久注销账号",
+                                        text = if (viewModel.isDemo) "注销演示账号" else "永久注销账号",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Medium,
                                         color = AppThemeTokens.colors.redText,
@@ -654,9 +642,10 @@ fun ProfileScreen(
     if (showDeleteAccountDialog) {
         DeleteAccountConfirmDialog(
             isSubmitting = uiState.isSubmittingAccountAction,
+            isDemo = viewModel.isDemo,
             onDismiss = { showDeleteAccountDialog = false },
-            onConfirmDelete = {
-                viewModel.deleteAccount {
+            onConfirmDelete = { password ->
+                viewModel.deleteAccount(password) {
                     showDeleteAccountDialog = false
                     onSignedOut()
                 }
@@ -787,9 +776,23 @@ private fun SoftActionPill(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UpdatePreferences(settings: UpdateSettings, save: (UpdateSettings) -> Unit) {
+private fun serverFieldColors() = AppThemeTokens.colors.let { tokens ->
+    TextFieldDefaults.colors(
+        focusedContainerColor = tokens.segmentSurface,
+        unfocusedContainerColor = tokens.segmentSurface,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+        focusedTextColor = tokens.primaryText,
+        unfocusedTextColor = tokens.primaryText,
+        focusedLabelColor = tokens.brandPrimary,
+        unfocusedLabelColor = tokens.secondaryText,
+        cursorColor = tokens.brandPrimary,
+    )
+}
+
+@Composable
+internal fun UpdatePreferences(settings: UpdateSettings, save: (UpdateSettings) -> Unit) {
     val accelerated = settings.mirror.isNotEmpty()
     var custom by remember(settings.mirror) {
         mutableStateOf(settings.mirror.takeUnless { it in updateMirrors }.orEmpty())
@@ -798,6 +801,7 @@ private fun UpdatePreferences(settings: UpdateSettings, save: (UpdateSettings) -
         mutableStateOf(accelerated && settings.mirror !in updateMirrors)
     }
     val prefix = mirrorPrefix(custom)
+    val pending = editingCustom && prefix != null && prefix != settings.mirror
     val colors = AppThemeTokens.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("启动时自动检查更新", Modifier.weight(1f), color = colors.primaryText)
@@ -810,52 +814,57 @@ private fun UpdatePreferences(settings: UpdateSettings, save: (UpdateSettings) -
             save(settings.copy(mirror = if (it) updateMirrors.first() else ""))
         })
     }
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        (listOf("") + updateMirrors).forEachIndexed { index, channel ->
-            ExpressiveFilterChip(
-                selected = !editingCustom && settings.mirror == channel,
-                onClick = {
-                    editingCustom = false
-                    save(settings.copy(mirror = channel))
-                },
-                label = if (channel.isEmpty()) "直连 GitHub" else channel.removePrefix("https://").trimEnd('/'),
-                accent = Accent.BLUE,
-                testTag = "mirror_$index",
-            )
+    val options = listOf("") + updateMirrors + listOf(null)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.chunked(2).forEachIndexed { rowIndex, channels ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                channels.forEachIndexed { columnIndex, channel ->
+                    ExpressiveFilterChip(
+                        modifier = Modifier.weight(1f),
+                        selected = if (channel == null) editingCustom else !editingCustom && settings.mirror == channel,
+                        onClick = {
+                            editingCustom = channel == null
+                            if (channel != null) save(settings.copy(mirror = channel))
+                        },
+                        label = when (channel) {
+                            null -> "自定义"
+                            "" -> "直连 GitHub"
+                            else -> channel.removePrefix("https://").trimEnd('/')
+                        },
+                        accent = Accent.BLUE,
+                        testTag = if (channel == null) "mirror_custom" else "mirror_" + (rowIndex * 2 + columnIndex),
+                    )
+                }
+            }
         }
-        ExpressiveFilterChip(
-            selected = editingCustom,
-            onClick = { editingCustom = true },
-            label = "自定义",
-            accent = Accent.BLUE,
-            testTag = "mirror_custom",
-        )
     }
     if (editingCustom) {
+        Spacer(Modifier.height(8.dp))
         TextField(
             value = custom,
             shape = RoundedCornerShape(10.dp),
+            colors = serverFieldColors(),
             onValueChange = { custom = it },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("mirror_custom_input"),
             label = { Text("自定义 HTTPS 镜像前缀") },
             isError = custom.isNotBlank() && prefix == null,
             trailingIcon = {
                 TextButton(
                     shape = RoundedCornerShape(10.dp),
-                    enabled = prefix != null && prefix != settings.mirror,
+                    enabled = pending,
+                    modifier = Modifier.testTag("mirror_apply"),
                     onClick = { prefix?.let { save(settings.copy(mirror = it)) } },
                 ) { Text("应用") }
             },
         )
+        Spacer(Modifier.height(8.dp))
     }
-    if (accelerated) {
+    if (pending) {
+        Text("待应用（点击右侧「应用」生效）", color = colors.iconBadgeTint, style = MaterialTheme.typography.bodySmall)
+    } else if (accelerated) {
         Text("当前镜像 · ${settings.mirror}", color = colors.iconBadgeTint, style = MaterialTheme.typography.bodySmall)
     } else {
-        Text("直连失败时自动尝试加速镜像", color = colors.secondaryText, style = MaterialTheme.typography.bodySmall)
+        Text("直连检查更新失败时自动尝试加速镜像", color = colors.secondaryText, style = MaterialTheme.typography.bodySmall)
     }
 }

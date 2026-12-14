@@ -1,0 +1,299 @@
+package com.example.data.repository
+
+import com.example.data.model.EligibilityStatus
+import com.example.data.model.OfferFilterState
+import com.example.data.model.RiskLevel
+import com.example.data.model.isNear30dLow
+import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** In-process transport only. Every service response is a fixture, including the unsigned test JWT. */
+class RemoteMarketTest {
+    private val now = 1_800_000_000L
+    private val root = "https://prices.example.org/tenant"
+    private val deal = """{"id":7,"name":"月卡","category_key":"subscription","risk_level":"normal",
+        "lowest_cents":987,"median_cents":987,"low_30d_cents":945,"currency":"CNY","other":1}"""
+    private val history = """{"spu_id":7,"daily_ratio":0.03333333333,
+        "points":[{"date_label":"12-13","min_cents":945,"avg_cents":1075}]}"""
+    private val perks = """{"version":"1","perks":[{"key":"demo","name":"学生计划","category":"dev",
+        "value_note":"一年","entry_url":"https://school.example.org","entry_hint":"在校生",
+        "verify_method":"school_email","checked_at":0,"status":"unverified","note":"以官网为准"}]}"""
+
+    private fun quote(
+        cents: Long = 987,
+        url: String = "\"https://shop.example.org/card\"",
+        flags: String = "[]",
+        extra: String = "",
+    ) = """{"merchant_name":"示例","source_name":"公开源","source_url":$url,"risk_flags":$flags,
+        "price_cents":${cents - 37},"fee_cents":12,"shipping_cents":25,"total_cents":$cents,
+        "stock_status":"in_stock","spec_match":"exact","collected_at":$now,"verified_at":$now,
+        "self_operated":false,"sponsored":false,"currency":"CNY","delivery":"直充","fresh":true,
+        "degraded":false$extra}"""
+
+    private fun detail(rows: String = quote(), product: String = deal) =
+        """{"deal":$product,"quotes":[$rows],"history":$history}"""
+
+    private fun token(issued: Long, signature: String = "local"): String {
+        val claims = """{"iat":$issued,"exp":${issued + 30L * 86400},"sub":"tester"}"""
+        return "mock." + Base64.getUrlEncoder().withoutPadding().encodeToString(claims.toByteArray()) + ".$signature"
+    }
+
+    private fun loginJson(jwt: String) =
+        """{"token":"$jwt","user":{"email":"user@example.org","role":"user","id":"tester"}}"""
+
+    @Test fun centsBecomeYuanWithoutFabricatingMissingPricesOrVerifiedPerks() {
+        val summary = apiJson.decodeFromString<DetailDto>(detail()).display(now, false)
+        assertEquals(9.87, summary.summary.lowestInStockPrice, 0.000001)
+        assertEquals(9.45, requireNotNull(summary.summary.history30dLowPrice), 0.000001)
+        assertEquals(9.50, summary.quotes.single().basePrice, 0.000001)
+        assertTrue(summary.quotes.single().feeDescription.contains("¥0.12"))
+        assertTrue(summary.quotes.single().feeDescription.contains("¥0.25"))
+        assertNull(summary.summary.warrantyDays)
+        val series = apiJson.decodeFromString<HistoryDto>(history).display()
+        assertEquals(9.45, series.points90d.single().minPrice, 0.0)
+        assertEquals(10.75, series.points90d.single().avgPrice, 0.0)
+        assertFalse(series.isDemo)
+        val ledger = apiJson.decodeFromString<LedgerDto>(
+            """{"id":1,"title":"月卡","merchant":"示例","paid_cents":12345,"status":"active"}""",
+        ).display(now)
+        assertEquals(123.45, ledger.paidPrice, 0.000001)
+        assertNull(ledger.remainingDays)
+        val perk = apiJson.decodeFromString<LibraryDto>(perks).perks.single()
+        assertFalse(perk.stale)
+        assertEquals(EligibilityStatus.UNVERIFIED, perk.display(now).eligibilityStatus)
+        val stale = perks.replace("\"checked_at\":0", "\"checked_at\":0,\"stale\":true")
+        assertTrue(apiJson.decodeFromString<LibraryDto>(stale).perks.single().display(now).stale)
+    }
+
+    @Test fun credentialAndNullLinkRowsAreTextOnlyEvenWhenAggregateIsCheaper() {
+        val hidden = listOf(
+            quote(100, url = "null"),
+            quote(115, flags = """["credential"]"""),
+            quote(150, flags = """["high_risk"]"""),
+            quote(195, url = "\"http://shop.example.org\""),
+        )
+        val item = apiJson.decodeFromString<DetailDto>(
+            detail((hidden + quote()).joinToString(","), deal.replace("987", "100")),
+        ).display(now, true)
+        assertEquals(1, item.quotes.size)
+        assertTrue(item.quotes.single().canRecommend)
+        assertEquals(9.87, item.summary.lowestInStockPrice, 0.0)
+        assertEquals(9.87, item.summary.medianPrice, 0.0)
+        assertEquals("¥1.00 – ¥1.95", item.highRiskCredentialRange)
+        assertNull(item.summary.history30dLowPrice)
+        assertFalse(item.summary.isNear30dLow)
+        val observed = apiJson.decodeFromString<DetailDto>(
+            detail(quote(), deal.replace("normal", "high")),
+        ).display(now, false)
+        assertTrue(observed.quotes.isEmpty())
+        assertFalse(observed.summary.hasCurrentPrice)
+        assertEquals(0, observed.summary.inStockChannelCount)
+        assertEquals(RiskLevel.HIGH, observed.summary.riskLevel)
+        assertEquals("¥9.87", observed.highRiskCredentialRange)
+    }
+
+    @Test fun response304ReusesOnlyDecodedMatchingPathAndEtagIgnoringHeaderCase() {
+        val bodies = mapOf(
+            "/v1/deals" to """{"items":[$deal],"next_cursor":null}""",
+            "/v1/spu/7/history" to history,
+            "/v1/student-perks" to perks,
+            "/v1/spu/7/history?days=7" to history,
+        )
+        val calls = mutableMapOf<String, Int>()
+        val api = LiteApi(root, ApiTransport { req ->
+            val path = req.url.removePrefix(root)
+            val tag = "W/\"${path.length}\""
+            val count = calls.getOrDefault(path, 0)
+            calls[path] = count + 1
+            if (count == 0) {
+                assertNull(req.headers["If-None-Match"])
+                ApiResponse(200, bodies.getValue(path), mapOf("eTaG" to tag))
+            } else {
+                assertEquals(tag, req.headers["If-None-Match"])
+                ApiResponse(304)
+            }
+        }, token(now))
+        repeat(2) {
+            assertEquals(7L, api.get<PageDto<DealDto>>("/v1/deals").items.single().id)
+            assertEquals(945L, api.get<HistoryDto>("/v1/spu/7/history").points.single().min)
+            assertEquals("demo", api.get<LibraryDto>("/v1/student-perks").perks.single().key)
+            assertEquals(7L, api.get<HistoryDto>("/v1/spu/7/history?days=7").spuId)
+        }
+        assertEquals(setOf(2), calls.values.toSet())
+        assertEquals(bodies.keys, calls.keys)
+    }
+
+    @Test fun invalidResponseCannotPoisonCacheAndUnknown304IsNotSuccess() {
+        var i = 0
+        val api = LiteApi(root, ApiTransport { req ->
+            val sent = req.headers["If-None-Match"]
+            when (i++) {
+                0 -> ApiResponse(304)
+                1 -> { assertNull(sent); ApiResponse(200, history, mapOf("ETag" to "\"good\"")) }
+                2 -> { assertEquals("\"good\"", sent); ApiResponse(200, "{", mapOf("ETag" to "\"bad\"")) }
+                else -> { assertEquals("\"good\"", sent); ApiResponse(304) }
+            }
+        })
+        fun read() = api.get<HistoryDto>("/v1/spu/7/history").spuId
+        assertTrue(runCatching { read() }.isFailure)
+        assertEquals(7L, read())
+        assertTrue(runCatching { read() }.isFailure)
+        assertEquals(7L, read())
+    }
+
+    @Test fun sessionRestore401AndServerSwitchNeverReattachOldTokenOrCache() = runBlocking {
+        var stored: String? = null
+        var requestCount = 0
+        val other = "https://second.example.org"
+        val transport = ApiTransport { req ->
+            val auth = req.headers["Authorization"]
+            when {
+                req.url.endsWith("/v1/auth/login") -> {
+                    assertNull(auth)
+                    assertEquals("POST", req.method)
+                    ApiResponse(200, loginJson(token(now, if (req.url.startsWith(other)) "other" else "first")))
+                }
+                req.url.endsWith("/v1/student-perks") -> {
+                    requestCount++
+                    assertNull(req.headers["If-None-Match"])
+                    if (req.url.startsWith(other)) {
+                        assertEquals("Bearer ${token(now, "other")}", auth)
+                        ApiResponse(401)
+                    } else {
+                        assertEquals("Bearer ${token(now, "first")}", auth)
+                        ApiResponse(200, perks, mapOf("ETag" to "\"one\""))
+                    }
+                }
+                else -> error("Unexpected URL")
+            }
+        }
+        fun open(origin: String) = SessionRepository(origin, { stored }, { stored = it }, transport) { now }
+        val first = open("")
+        val markets = MarketRepository(first.scope)
+        assertTrue(first.isDemo)
+        assertTrue(markets.observeOffers("", OfferFilterState()).first().isNotEmpty())
+        first.switchServer(root)
+        assertNull(first.currentUser.value)
+        assertTrue(markets.observeOffers("", OfferFilterState()).first().isEmpty())
+        first.login("user@example.org", "not-a-real-password").getOrThrow()
+        assertFalse(requireNotNull(stored).contains("not-a-real-password"))
+        val session = open(root)
+        session.restore()
+        assertEquals(30, session.currentUser.value?.sessionDaysRemaining)
+        val market = MarketRepository(session.scope)
+        assertEquals(1, market.observeStudentPerks(null, "全部").first().size)
+        session.switchServer(other)
+        assertNull(stored)
+        assertNull(session.currentUser.value)
+        session.login("user@example.org", "local-test").getOrThrow()
+        assertTrue(runCatching { market.observeStudentPerks(null, "全部").first() }.isFailure)
+        assertNull(stored)
+        assertNull(session.currentUser.value)
+        assertFalse(session.isDemo)
+        assertNull(session.scope.value.market)
+        session.switchServer("")
+        assertTrue(market.observeStudentPerks(null, "全部").first().size > 1)
+        assertEquals(2, requestCount)
+    }
+
+    @Test fun expiredOrDamagedSessionFailsClosedWithoutUsingDemoOrMakingRequests() = runBlocking {
+        var encrypted: String? = null
+        var clock = now
+        val transport = ApiTransport { ApiResponse(200, loginJson(token(now))) }
+        fun open(origin: String = root) = SessionRepository(origin, { encrypted }, { encrypted = it }, transport) { clock }
+        open().login("user@example.org", "sample").getOrThrow()
+        val valid = encrypted
+        clock += 30 * 86400
+        for (value in listOf(valid, "not a session", null)) {
+            encrypted = value
+            val session = open()
+            session.restore()
+            assertFalse(session.isDemo)
+            assertFalse(session.scope.value.restoring)
+            assertNull(session.currentUser.value)
+            assertNull(encrypted)
+        }
+        encrypted = valid
+        clock = now
+        val other = open("https://different.example.org")
+        other.restore()
+        assertNull(other.currentUser.value)
+        assertNull(encrypted)
+    }
+
+    @Test fun persistedRevocationSurvivesAnUndeletableVaultOn401() = runBlocking {
+        var staleCiphertext: String? = null
+        var allowed = false
+        val store = RevocableSessionStore(
+            { staleCiphertext },
+            { value -> if (value == null) error("simulated storage failure") else staleCiphertext = value },
+            { allowed },
+            { flag -> allowed = flag; true },
+        )
+        val transport = ApiTransport { req ->
+            if (req.url.endsWith("/auth/login")) ApiResponse(200, loginJson(token(now)))
+            else ApiResponse(401)
+        }
+        fun open() = SessionRepository(root, store::read, store::write, transport) { now }
+        val user = open()
+        user.login("user@example.org", "fixture").getOrThrow()
+        assertTrue(allowed)
+        val market = MarketRepository(user.scope)
+        assertTrue(runCatching { market.observeStudentPerks(null, "全部").first() }.isFailure)
+        assertNull(user.currentUser.value)
+        assertFalse(allowed)
+        assertTrue(staleCiphertext != null)
+        assertNull(store.read())
+        val restarted = open()
+        restarted.restore()
+        assertNull(restarted.currentUser.value)
+        assertNull(restarted.scope.value.market)
+    }
+
+    @Test fun healthProbeIsUnauthenticatedAndHttpsOnly() {
+        val probe = probeHealth("  HTTPS://Prices.Example.org/tenant///  ", ApiTransport { req ->
+            assertEquals("$root/health", req.url)
+            assertEquals("GET", req.method)
+            assertNull(req.headers["Authorization"])
+            assertNull(req.headers["If-None-Match"])
+            ApiResponse(200, """{"version":"1.2","db":true,"sources":{}}""")
+        })
+        assertTrue(probe.isReachable)
+        assertTrue(probe.latencyMs >= 0)
+        assertEquals("1.2", probe.serverVersion)
+        for (bad in listOf("http://example.org", "https://bad@example.org", "$root?key=1", "$root#x")) {
+            assertTrue(runCatching { serverAddress(bad) }.isFailure)
+        }
+    }
+
+    @Test fun repositoryUsesRequestScopedPaginationAndOnlyFetchesMatchingDetails() = runBlocking {
+        val counts = ConcurrentHashMap<String, Int>()
+        val api = LiteApi(root, ApiTransport { req ->
+            val path = req.url.removePrefix(root)
+            counts.merge(path, 1, Int::plus)
+            when (path) {
+                "/v1/favorites" -> ApiResponse(200, """{"items":[]}""")
+                "/v1/deals" -> ApiResponse(200, """{"items":[],"next_cursor":"page + two"}""")
+                "/v1/deals?cursor=page%20%2B%20two" -> ApiResponse(200, """{"items":[$deal]}""")
+                "/v1/spu/7" -> ApiResponse(200, detail())
+                "/v1/spu/7/history" -> ApiResponse(200, history)
+                else -> error("Unexpected path")
+            }
+        }, token(now))
+        val market = RemoteMarket(api) { now }
+        assertTrue(market.offers("无此名称", OfferFilterState()).isEmpty())
+        assertNull(counts["/v1/spu/7"])
+        val found = market.offers("月卡", OfferFilterState()).single()
+        assertEquals(9.87, found.lowestInStockPrice, 0.0001)
+        assertEquals(9.45, market.history("7")!!.points90d.single().minPrice, 0.0001)
+        assertEquals(1, counts["/v1/spu/7"])
+        assertEquals(1, counts["/v1/deals"])
+    }
+}

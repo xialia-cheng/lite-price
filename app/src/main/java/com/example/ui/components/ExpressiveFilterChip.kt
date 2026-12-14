@@ -30,6 +30,7 @@ fun ExpressiveFilterChip(
     accent: Accent,
     onClick: () -> Unit,
     testTag: String,
+    modifier: Modifier = Modifier,
 ) {
     val tokens = AppThemeTokens.colors
     val palette = tokens[accent]
@@ -41,7 +42,7 @@ fun ExpressiveFilterChip(
     )
     val shape = RoundedCornerShape(radius)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = 36.dp)
             .clip(shape)
             .background(fill)

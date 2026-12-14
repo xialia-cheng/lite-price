@@ -53,6 +53,8 @@ class ProfileViewModel(
     private val appConfigRepository: AppConfigRepository,
 ) : ViewModel() {
 
+    val isDemo: Boolean get() = authRepository.isDemo
+
     private val _uiState = MutableStateFlow(
         ProfileUiState(
             settings = appConfigRepository.updateSettings(),
@@ -100,8 +102,8 @@ class ProfileViewModel(
 
         viewModelScope.launch {
             appConfigRepository.observeLocalRelayKeys()
-                .catch { err ->
-                    _uiState.update { it.copy(snackbarMessage = err.message ?: "读取本地密钥异常") }
+                .catch {
+                    _uiState.update { it.copy(localKeys = emptyList(), snackbarMessage = "无法读取本机加密密钥，请检查设备安全设置") }
                 }
                 .collect { keys ->
                     _uiState.update { it.copy(localKeys = keys) }
@@ -293,7 +295,7 @@ class ProfileViewModel(
                         it.copy(
                             isSavingConfig = false,
                             remoteBaseUrlInput = saved,
-                            snackbarMessage = "远程 BaseURL 已保存",
+                            snackbarMessage = if (saved.isEmpty()) "已切换为本地演示" else "远程 BaseURL 已保存",
                         )
                     }
                 },
@@ -325,7 +327,7 @@ class ProfileViewModel(
                             isSavingConfig = false,
                             remoteBaseUrlInput = defaultUrl,
                             latencyResult = null,
-                            snackbarMessage = "已恢复默认远程服务地址",
+                            snackbarMessage = "已切换为本地演示",
                         )
                     }
                 },
@@ -447,12 +449,12 @@ class ProfileViewModel(
         }
     }
 
-    fun deleteAccount(onDeleted: () -> Unit) {
+    fun deleteAccount(password: String, onDeleted: () -> Unit) {
         if (_uiState.value.isSubmittingAccountAction) return
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmittingAccountAction = true) }
             val result = try {
-                authRepository.deleteAccount()
+                authRepository.deleteAccount(password)
             } catch (t: Throwable) {
                 Result.failure(t)
             }

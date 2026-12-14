@@ -88,6 +88,7 @@ fun StudentPerksScreen(
             EligibilityStatus.ELIGIBLE to "可直接领",
             EligibilityStatus.ONE_STEP_AWAY to "待补材料",
             EligibilityStatus.NOT_ELIGIBLE to "暂不符合",
+            EligibilityStatus.UNVERIFIED to "待核验",
         )
     }
     val categoryOptions = remember {
@@ -98,6 +99,9 @@ fun StudentPerksScreen(
             "云服务" to "云服务",
             "办公效率" to "办公效率",
             "影音娱乐" to "影音娱乐",
+            "设计创作" to "设计创作",
+            "硬件" to "硬件",
+            "校园生活" to "校园生活",
         )
     }
 
@@ -200,6 +204,7 @@ fun StudentPerksScreen(
                                             EligibilityStatus.ELIGIBLE -> Accent.GREEN
                                             EligibilityStatus.ONE_STEP_AWAY -> Accent.YELLOW
                                             EligibilityStatus.NOT_ELIGIBLE -> Accent.RED
+                                            EligibilityStatus.UNVERIFIED -> Accent.YELLOW
                                         },
                                         onClick = { viewModel.selectStatus(status) },
                                         testTag = "perk_status_$label",
@@ -300,6 +305,7 @@ private fun StudentPerkCard(
         EligibilityStatus.ELIGIBLE -> Triple("可直接领", CapsuleTone.GREEN, Icons.Rounded.CheckCircle)
         EligibilityStatus.ONE_STEP_AWAY -> Triple("待补材料", CapsuleTone.AMBER, Icons.Rounded.PendingActions)
         EligibilityStatus.NOT_ELIGIBLE -> Triple("暂不符合", CapsuleTone.NEUTRAL, Icons.Rounded.RemoveCircleOutline)
+        EligibilityStatus.UNVERIFIED -> Triple(if (perk.stale) "信息待复核" else "资格待核验", CapsuleTone.AMBER, Icons.Rounded.PendingActions)
     }
 
     FinancialCard(
@@ -414,7 +420,7 @@ private fun StudentPerkCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "${perk.expiryRemindLabel}\n实查 ${perk.verifiedDate}",
+                text = "${perk.expiryRemindLabel}\n${if (perk.stale) "记录" else "核验"} ${perk.verifiedDate}",
                 style = MaterialTheme.typography.labelSmall,
                 color = AppThemeTokens.colors.secondaryText,
                 maxLines = 2,
@@ -432,6 +438,7 @@ private fun StudentPerkCard(
                     .clip(CircleShape)
                     .testTag("perk_open_${perk.perkId}")
                     .clickable(
+                        enabled = perk.officialUrl.startsWith("https://"),
                         interactionSource = btnInteraction,
                         indication = null,
                         onClick = onOpenOfficial,

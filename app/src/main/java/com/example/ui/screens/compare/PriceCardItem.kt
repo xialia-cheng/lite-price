@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.OfferSummary
+import com.example.data.model.RiskLevel
 import com.example.data.model.isNear30dLow
 import com.example.data.model.isNonStandardOrRisky
 import com.example.ui.components.BrandBadge
@@ -153,13 +154,13 @@ fun PriceCardItem(
             // Right Total Price + Daily Equivalent Price
             Column(horizontalAlignment = Alignment.End) {
                 PriceNumberText(
-                    text = String.format(Locale.US, "¥%.2f", offer.lowestInStockPrice),
+                    text = if (offer.hasCurrentPrice) String.format(Locale.US, "¥%.2f", offer.lowestInStockPrice) else "—",
                     fontSize = 21.sp,
                     color = AppThemeTokens.colors.primaryText,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 PriceNumberText(
-                    text = String.format(Locale.US, "日均 ¥%.2f", offer.dailyEquivalentPrice),
+                    text = if (offer.hasDailyPrice) String.format(Locale.US, "日均 ¥%.2f", offer.dailyEquivalentPrice) else "日均 —",
                     fontSize = 12.sp,
                     color = AppThemeTokens.colors.secondaryText,
                     boldWeight = FontWeight.Medium,
@@ -191,7 +192,11 @@ fun PriceCardItem(
 
             if (offer.isNonStandardOrRisky) {
                 CardTagBadge(
-                    text = "非标/中风险",
+                    text = when {
+                        offer.riskLevel == RiskLevel.HIGH -> "高风险"
+                        offer.referenceOnly -> "参考报价"
+                        else -> "非标/中风险"
+                    },
                     backgroundColor = GoogleRed.copy(alpha = 0.18f),
                     contentColor = AppThemeTokens.colors.redText,
                     leadingIcon = Icons.Rounded.WarningAmber,
@@ -217,13 +222,11 @@ fun PriceCardItem(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = String.format(
-                    Locale.US,
-                    "在售 %d 渠道 · 中位 ¥%.0f · 30天低 ¥%.0f",
-                    offer.inStockChannelCount,
-                    offer.medianPrice,
-                    offer.history30dLowPrice,
-                ),
+                text = if (!offer.hasCurrentPrice) "不参与最低价推荐" else {
+                    val low = offer.history30dLowPrice?.let { String.format(Locale.US, "¥%.2f", it) } ?: "—"
+                    String.format(Locale.US, "在售 %d 渠道 · 中位 ¥%.2f · 30天低 %s",
+                        offer.inStockChannelCount, offer.medianPrice, low)
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = AppThemeTokens.colors.secondaryText,
                 maxLines = 1,
@@ -232,11 +235,14 @@ fun PriceCardItem(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "${offer.verifiedMinutesAgo}分钟前核验",
+                text = if (offer.hasCurrentPrice) "${offer.verifiedMinutesAgo}分钟前核验" else "仅观察",
                 style = MaterialTheme.typography.labelSmall,
                 color = AppThemeTokens.colors.greenText,
                 maxLines = 1,
             )
+        }
+        offer.attribution?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = AppThemeTokens.colors.secondaryText)
         }
     }
 }

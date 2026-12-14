@@ -23,18 +23,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 interface AuthRepository {
+    val isDemo: Boolean get() = true
     val currentUser: StateFlow<UserAccount?>
     suspend fun login(email: String, password: String): Result<UserAccount>
     suspend fun registerWithInviteCode(email: String, password: String, inviteCode: String): Result<UserAccount>
     suspend fun sendResetCode(email: String): Result<String>
     suspend fun confirmResetPassword(email: String, code: String, newPassword: String): Result<Unit>
     suspend fun changePassword(oldPassword: String, newPassword: String): Result<Unit>
-    suspend fun deleteAccount(): Result<Unit>
+    suspend fun deleteAccount(password: String): Result<Unit>
     suspend fun logout(): Result<Unit>
     fun debugSkipLogin()
 }
 
 interface PriceRepository {
+    val isDemo: Boolean get() = true
     fun observePriceHistory(spuId: String): Flow<PriceHistorySeries?>
     fun observeOffers(query: String, filter: OfferFilterState): Flow<List<OfferSummary>>
     fun observeOfferDetail(spuId: String): Flow<OfferDetail?>

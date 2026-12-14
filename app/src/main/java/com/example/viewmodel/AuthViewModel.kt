@@ -3,6 +3,7 @@ package com.example.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.repository.AuthRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,6 +29,8 @@ class AuthViewModel(
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private var cooldownJob: Job? = null
+    val isDemo: Boolean get() = authRepository.isDemo
+    val canSkipLogin: Boolean get() = BuildConfig.DEBUG && isDemo
 
     fun clearFeedback() {
         _uiState.update { it.copy(errorMessage = null, resetSucceeded = false) }
@@ -165,6 +168,7 @@ class AuthViewModel(
     }
 
     fun debugSkipLogin(onSuccess: () -> Unit) {
+        if (!canSkipLogin) return
         authRepository.debugSkipLogin()
         onSuccess()
     }

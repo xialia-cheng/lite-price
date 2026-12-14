@@ -1,14 +1,23 @@
 package com.example.data.security
 
+import android.content.Context
 import com.example.data.model.LocalRelayKey
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Base64
-import java.util.UUID
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 interface LocalRelayKeyStore {
     fun observeKeys(): Flow<List<LocalRelayKey>>
@@ -18,110 +27,102 @@ interface LocalRelayKeyStore {
     fun maskKey(rawKey: String): String
 }
 
-/**
- * Local encrypted key store abstraction.
- * In production, replace with EncryptedSharedPreferences backed by Android Keystore.
- * Current skeleton provides in-memory encrypted obfuscation with exception-safe fallback
- * and ensures raw keys are never exposed back to UI state.
- */
-class InMemoryEncryptedLocalRelayKeyStore : LocalRelayKeyStore {
+/** Only masked projections survive an operation in memory. No raw material is published. */
+class AndroidLocalRelayKeyStore internal constructor(
+    private val vault: EncryptedTextStore,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : LocalRelayKeyStore {
+    constructor(context: Context) : this(EncryptedTextStore(context.applicationContext, "relay-keys"))
 
-    private val encryptedVault = LinkedHashMap<String, String>()
-    private val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
-
-    private val initialKeys = listOf(
-        LocalRelayKey(
-            id = "key-01",
-            siteName = "星尘中转站 (Stardust API)",
-            maskedKey = maskKey("sk-stardust9182736455a1b2c3d4"),
-            createdAt = "2026-11-18",
-        ),
-        LocalRelayKey(
-            id = "key-02",
-            siteName = "极光算力聚合",
-            maskedKey = maskKey("sk-aurora776655443399ef12"),
-            createdAt = "2026-12-02",
-        ),
+    // Deliberately not a data class: generated toString() would include the secret.
+    @Serializable
+    private class Entry(
+        val id: String,
+        val site: String,
+        val secret: String,
+        val date: String,
     )
 
-    private val _keys = MutableStateFlow(initialKeys)
+    private val mutex = Mutex()
+    private val visible = MutableStateFlow<List<LocalRelayKey>?>(null)
 
-    init {
-        encryptedVault["key-01"] = safeEncrypt("sk-stardust9182736455a1b2c3d4")
-        encryptedVault["key-02"] = safeEncrypt("sk-aurora776655443399ef12")
+    override fun observeKeys(): Flow<List<LocalRelayKey>> = flow {
+        withContext(io) {
+            mutex.withLock {
+                if (visible.value == null) visible.value = load().map { it.masked() }
+            }
+        }
+        emitAll(visible.filterNotNull())
     }
 
-    override fun observeKeys(): Flow<List<LocalRelayKey>> = _keys.asStateFlow()
-
-    override suspend fun addKey(siteName: String, rawKey: String): Result<LocalRelayKey> =
-        runCatching {
-            val cleanName = siteName.trim()
-            val cleanKey = rawKey.trim()
-            require(cleanName.isNotEmpty()) { "请输入中转站名称" }
-            require(cleanKey.length >= 8) { "API Key 长度过短，请检查后重试" }
-
-            val id = "key-${UUID.randomUUID().toString().take(8)}"
-            encryptedVault[id] = safeEncrypt(cleanKey)
-            val entry = LocalRelayKey(
-                id = id,
-                siteName = cleanName,
-                maskedKey = maskKey(cleanKey),
-                createdAt = LocalDate.now().format(dateFormatter),
-            )
-            _keys.update { current -> listOf(entry) + current }
-            entry
+    private fun load(): MutableList<Entry> {
+        val encoded = vault.read() ?: return mutableListOf()
+        return try {
+            Json.decodeFromString<List<Entry>>(encoded).toMutableList()
+        } catch (_: Exception) {
+            // Serializer diagnostics can include the original input.
+            throw IllegalStateException("本地密钥记录无法读取，原数据已保留")
         }
+    }
 
-    override suspend fun updateKey(id: String, siteName: String, newRawKey: String?): Result<Unit> =
-        runCatching {
-            val cleanName = siteName.trim()
-            require(cleanName.isNotEmpty()) { "请输入中转站名称" }
-            val updatedMasked = if (!newRawKey.isNullOrBlank()) {
-                val cleanKey = newRawKey.trim()
-                require(cleanKey.length >= 8) { "新 API Key 长度过短" }
-                encryptedVault[id] = safeEncrypt(cleanKey)
-                maskKey(cleanKey)
-            } else {
-                null
-            }
-            _keys.update { list ->
-                list.map { item ->
-                    if (item.id == id) {
-                        item.copy(
-                            siteName = cleanName,
-                            maskedKey = updatedMasked ?: item.maskedKey,
-                        )
-                    } else {
-                        item
-                    }
+    private fun Entry.masked() = LocalRelayKey(
+        id = id, siteName = site, maskedKey = maskKey(secret), createdAt = date,
+    )
+
+    private suspend fun <T> edit(change: (MutableList<Entry>) -> T): Result<T> = withContext(io) {
+        try {
+            mutex.withLock {
+                val rows = load()
+                val result = change(rows)
+                require(rows.none { row -> rows.any { it.secret in row.site } }) {
+                    "请勿在中转站名称中填写密钥"
                 }
+                val content = if (rows.isEmpty()) null else Json.encodeToString(rows.toList())
+                vault.write(content)
+                visible.value = rows.map { it.masked() }
+                Result.success(result)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            Result.failure(e)
+        } catch (_: Exception) {
+            Result.failure(IllegalStateException("本地密钥操作失败，原数据已保留"))
         }
+    }
 
-    override suspend fun deleteKey(id: String): Result<Unit> =
-        runCatching {
-            encryptedVault.remove(id)
-            _keys.update { list -> list.filterNot { it.id == id } }
-        }
+    override suspend fun addKey(siteName: String, rawKey: String): Result<LocalRelayKey> = edit { rows ->
+        val name = siteName.trim()
+        val secret = rawKey.trim()
+        require(name.isNotEmpty()) { "请输入中转站名称" }
+        require(secret.length >= 8) { "API Key 长度过短，请检查后重试" }
+        val entry = Entry(UUID.randomUUID().toString(), name, secret, LocalDate.now().toString())
+        rows.add(0, entry)
+        entry.masked()
+    }
+
+    override suspend fun updateKey(id: String, siteName: String, newRawKey: String?): Result<Unit> = edit { rows ->
+        val at = rows.indexOfFirst { it.id == id }
+        require(at >= 0) { "找不到这条密钥记录" }
+        val previous = rows[at]
+        val name = siteName.trim()
+        val secret = newRawKey?.trim()?.takeIf { it.isNotEmpty() } ?: previous.secret
+        require(name.isNotEmpty()) { "请输入中转站名称" }
+        require(previous.secret !in name) { "请勿在中转站名称中填写密钥" }
+        require(secret.length >= 8) { "新 API Key 长度过短" }
+        rows[at] = Entry(id, name, secret, previous.date)
+    }
+
+    override suspend fun deleteKey(id: String): Result<Unit> = edit { rows ->
+        require(rows.removeAll { it.id == id }) { "找不到这条密钥记录" }
+    }
 
     override fun maskKey(rawKey: String): String {
-        val trimmed = rawKey.trim()
-        if (trimmed.length <= 10) {
-            val prefix = trimmed.take(3)
-            val suffix = trimmed.takeLast(2)
-            return "$prefix••••$suffix"
-        }
-        return "${trimmed.take(6)}••••${trimmed.takeLast(4)}"
-    }
-
-    private fun safeEncrypt(plain: String): String {
-        return try {
-            val keyByte: Byte = 0x5A
-            val xored = plain.toByteArray(Charsets.UTF_8).map { (it.toInt() xor keyByte.toInt()).toByte() }.toByteArray()
-            Base64.getEncoder().encodeToString(xored)
-        } catch (_: Throwable) {
-            // Safe fallback so local vault never crashes even on edge encodings
-            plain.hashCode().toString(16)
+        val key = rawKey.trim()
+        return when {
+            key.length < 8 -> "••••"
+            key.length < 15 -> key.take(3) + "••••" + key.takeLast(2)
+            else -> key.take(6) + "••••" + key.takeLast(4)
         }
     }
 }

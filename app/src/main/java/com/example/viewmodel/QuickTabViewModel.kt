@@ -37,6 +37,7 @@ class QuickTabViewModel(
     private val priceRepository: PriceRepository,
 ) : ViewModel() {
 
+    val isDemo: Boolean get() = priceRepository.isDemo
     private val _uiState = MutableStateFlow(QuickTabsUiState())
     val uiState: StateFlow<QuickTabsUiState> = _uiState.asStateFlow()
 
@@ -74,7 +75,7 @@ class QuickTabViewModel(
                         selectAtlas(available.firstOrNull()?.spuId)
                     }
                     val curatedLow = available.filter { it.isNear30dLow }
-                        .sortedBy { it.lowestInStockPrice / it.history30dLowPrice.coerceAtLeast(1.0) }
+                        .sortedBy { it.lowestInStockPrice / (it.history30dLowPrice ?: 1.0).coerceAtLeast(1.0) }
                     _uiState.update {
                         it.copy(
                             membershipOffers = available,
@@ -83,20 +84,33 @@ class QuickTabViewModel(
                     }
                 }
         }
+    }
 
-        viewModelScope.launch {
+    private var benchmarkJob: Job? = null
+    private var ordersJob: Job? = null
+    private var sourcesJob: Job? = null
+
+    fun loadBenchmarks() {
+        benchmarkJob?.cancel()
+        benchmarkJob = viewModelScope.launch {
             priceRepository.observeOfficialPriceBenchmarks()
                 .catch { e -> _uiState.update { it.copy(errorMessage = e.message) } }
                 .collect { items -> _uiState.update { it.copy(officialBenchmarks = items) } }
         }
+    }
 
-        viewModelScope.launch {
+    fun loadOrders() {
+        ordersJob?.cancel()
+        ordersJob = viewModelScope.launch {
             priceRepository.observePurchasedOrders()
                 .catch { e -> _uiState.update { it.copy(errorMessage = e.message) } }
                 .collect { orders -> _uiState.update { it.copy(purchasedOrders = orders) } }
         }
+    }
 
-        viewModelScope.launch {
+    fun loadSources() {
+        sourcesJob?.cancel()
+        sourcesJob = viewModelScope.launch {
             priceRepository.observeSourceLatencies()
                 .catch { e -> _uiState.update { it.copy(errorMessage = e.message) } }
                 .collect { latencies -> _uiState.update { it.copy(sourceLatencies = latencies) } }
@@ -106,7 +120,7 @@ class QuickTabViewModel(
     fun toggleFavorite(spuId: String) {
         viewModelScope.launch {
             try {
-                priceRepository.toggleFavorite(spuId)
+                priceRepository.toggleFavorite(spuId).getOrThrow()
             } catch (e: Throwable) {
                 _uiState.update { it.copy(errorMessage = e.message ?: "收藏状态更新失败") }
             }
@@ -118,7 +132,9 @@ class QuickTabViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isPingingSources = true) }
             try {
-                priceRepository.pingAllSources()
+                priceRepository.pingAllSources().onFailure { e ->
+                    _uiState.update { it.copy(errorMessage = e.message ?: "刷新数据源失败") }
+                }
             } finally {
                 _uiState.update { it.copy(isPingingSources = false) }
             }

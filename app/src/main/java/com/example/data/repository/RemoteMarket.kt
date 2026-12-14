@@ -1,0 +1,346 @@
+package com.example.data.repository
+
+import com.example.data.model.EligibilityStatus
+import com.example.data.model.FavoriteOfferItem
+import com.example.data.model.OfferDetail
+import com.example.data.model.OfferFilterState
+import com.example.data.model.OfferSortMode
+import com.example.data.model.OfferSummary
+import com.example.data.model.OfficialPriceBenchmark
+import com.example.data.model.PriceHistorySeries
+import com.example.data.model.PurchasedOrderItem
+import com.example.data.model.RelaySite
+import com.example.data.model.RiskLevel
+import com.example.data.model.SourceLatencyItem
+import com.example.data.model.StudentPerk
+import java.net.URLEncoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+private fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+private fun String.spuId(): Long =
+    requireNotNull(toLongOrNull()?.takeIf { it > 0 }) { "商品编号无效" }
+
+private suspend inline fun <reified T> LiteApi.pages(path: String): List<T> {
+    val result = mutableListOf<T>()
+    val seen = mutableSetOf<String>()
+    var cursor: String? = null
+    do {
+        currentCoroutineContext().ensureActive()
+        val suffix = cursor?.let { (if ('?' in path) "&" else "?") + "cursor=" + encode(it) }.orEmpty()
+        val page = get<PageDto<T>>(path + suffix)
+        result.addAll(page.items)
+        cursor = page.cursor
+        check(cursor == null || (seen.add(cursor) && seen.size <= 50)) { "服务返回的分页信息有误" }
+    } while (cursor != null)
+    return result
+}
+
+@Serializable
+private class SearchDto(val type: String, val key: String, val name: String)
+
+@Serializable
+private class RankingDto(@SerialName("official_input_cents") val input: Long? = null)
+
+/** Coalesce simultaneous collectors (home, compare, profile) and rapid local filter changes. */
+private class Recent<T : Any> {
+    private val mutex = Mutex()
+    private var value: T? = null
+    private var at = 0L
+
+    suspend fun get(force: Boolean = false, load: suspend () -> T): T = mutex.withLock {
+        val current = value
+        if (!force && current != null && System.nanoTime() - at < 15_000_000_000L) return@withLock current
+        currentCoroutineContext().ensureActive()
+        load().also {
+            value = it
+            at = System.nanoTime()
+        }
+    }
+
+    suspend fun invalidate() = mutex.withLock { value = null }
+}
+
+/** All caches and mutation signals die with one authenticated server session. */
+internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
+    private val deals = Recent<List<DealDto>>()
+    private val highRisk = Recent<List<DealDto>>()
+    private val favorites = Recent<List<FavoriteDto>>()
+    private val changes = Recent<List<ChangeDto>>()
+    private val sources = Recent<List<SourceDto>>()
+    private val details = LinkedHashMap<Long, Recent<DetailDto>>(32, 0.75f, true)
+    private val slots = Semaphore(4)
+    private val toggleLock = Mutex()
+    val revision = MutableStateFlow(0L)
+    val sourceRevision = MutableStateFlow(0L)
+    @Volatile var perkCount = 0
+        private set
+
+    private suspend fun favoriteRows() = favorites.get {
+        api.pages<FavoriteDto>("/v1/favorites").filter { it.type == "spu" }
+    }
+
+    private suspend fun detailRow(id: Long): DetailDto {
+        val holder = synchronized(details) {
+            details.getOrPut(id) { Recent() }.also {
+                if (details.size > 100) details.remove(details.keys.first())
+            }
+        }
+        return holder.get {
+            slots.withPermit {
+                api.get<DetailDto>("/v1/spu/$id").also {
+                    check(it.deal.id == id && it.history.spuId == id) { "商品详情与请求不匹配" }
+                }
+            }
+        }
+    }
+
+    private suspend fun <T : Any> resolve(ids: List<Long>, map: (DetailDto) -> T?): List<T> = coroutineScope {
+        // The deals feed has no source_url. Fetch only matching SPUs, in bounded groups, rather
+        // than trusting a server aggregate that may include credential or null-URL offers.
+        ids.distinct().chunked(4).flatMap { group ->
+            group.map { id ->
+                async {
+                    try {
+                        map(detailRow(id))
+                    } catch (e: ServiceError) {
+                        if (e.status == 404) null else throw e
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+    }
+
+    suspend fun offers(text: String, filter: OfferFilterState): List<OfferSummary> {
+        val query = text.trim()
+        val observation = filter.category == "风险观察"
+        val selected = favoriteRows().map { it.target }.toSet()
+        val standard = deals.get { api.pages<DealDto>("/v1/deals") }
+        val risk = if (observation) highRisk.get {
+            api.pages<DealDto>("/v1/deals?section=high_risk")
+        } else emptyList()
+        val ids = (standard + risk).filter { row ->
+            row.id > 0 && (observation || row.risk == "normal") &&
+                (query.isEmpty() || row.name.contains(query, true) || row.categoryName.contains(query, true)) &&
+                when (filter.category) {
+                    "风险观察", "全部" -> true
+                    "★ 收藏" -> row.id.toString() in selected
+                    "网盘" -> row.categoryName.startsWith("网盘")
+                    else -> filter.category == row.categoryName
+                }
+        }.map { it.id }
+        val summaries = resolve(ids) { detail ->
+            val summary = detail.display(now(), detail.deal.id.toString() in selected, filter).summary
+            if (observation) summary.takeIf { it.riskLevel == RiskLevel.HIGH }
+            else summary.takeIf { it.hasCurrentPrice && it.riskLevel != RiskLevel.HIGH &&
+                (!filter.hideNonStandard || !it.referenceOnly) }
+        }
+        if (observation) return summaries.sortedBy { it.title }
+        return when (filter.sortMode) {
+            OfferSortMode.LOWEST_TOTAL_PRICE -> summaries.sortedBy { it.lowestInStockPrice }
+            OfferSortMode.LOWEST_DAILY_PRICE -> summaries.sortedBy {
+                if (it.hasDailyPrice) it.dailyEquivalentPrice else Double.POSITIVE_INFINITY
+            }
+            OfferSortMode.TRUSTED_DEFAULT -> summaries.sortedWith(
+                compareBy<OfferSummary> { it.referenceOnly }.thenBy { it.verifiedMinutesAgo }
+                    .thenBy { it.lowestInStockPrice },
+            )
+        }
+    }
+
+    suspend fun detail(id: String): OfferDetail =
+        detailRow(id.spuId()).display(now(), favoriteRows().any { it.target == id })
+
+    suspend fun history(id: String): PriceHistorySeries? {
+        val sid = id.spuId()
+        // History points have no per-quote source identifiers with which to filter a mixed SPU.
+        if (detailRow(sid).containsObservation) return null
+        val history = api.get<HistoryDto>("/v1/spu/$sid/history")
+        check(history.spuId == sid) { "历史价格与商品不匹配" }
+        return history.display()
+    }
+
+    suspend fun toggle(id: String): Boolean = toggleLock.withLock {
+        val sid = id.spuId().toString()
+        val old = favoriteRows().firstOrNull { it.target == sid }
+        if (old == null) {
+            api.send<FavoriteDto>(
+                "/v1/favorites",
+                buildJsonObject {
+                    put("target_type", "spu")
+                    put("target_id", sid)
+                    put("target_price_cents", JsonNull)
+                },
+            )
+        } else {
+            api.send<OkDto>("/v1/favorites?id=${old.id}", method = "DELETE").requireSuccess()
+        }
+        favorites.invalidate()
+        changes.invalidate()
+        revision.update { it + 1 }
+        old == null
+    }
+
+    suspend fun watchlist(): List<FavoriteOfferItem> {
+        val rows = favoriteRows().associateBy { it.target }
+        if (rows.isEmpty()) return emptyList()
+        val deltas = changes.get { api.pages<ChangeDto>("/v1/favorites/changes") }.associateBy { it.id }
+        return resolve(rows.keys.mapNotNull { it.toLongOrNull()?.takeIf { id -> id > 0 } }) { detail ->
+            val summary = detail.display(now(), true).summary
+            val row = rows[summary.spuId] ?: return@resolve null
+            // current_cents is a daily low, not necessarily the current eligible price.
+            val previous = deltas[row.id]?.previous?.takeUnless { detail.containsObservation }?.yuan()
+            FavoriteOfferItem(
+                summary = summary,
+                savedBaselinePrice = previous,
+                baselineLabel = "上期日低",
+                priceDelta = if (previous == null || !summary.hasCurrentPrice) null
+                    else summary.lowestInStockPrice - previous,
+            )
+        }
+    }
+
+    suspend fun refresh() {
+        favorites.invalidate()
+        changes.invalidate()
+        deals.invalidate()
+        synchronized(details) { details.clear() }
+        watchlist()
+        revision.update { it + 1 }
+    }
+
+    suspend fun relays(featured: Boolean): List<RelaySite> {
+        val view = if (featured) "curated" else "lowest"
+        return api.pages<SiteDto>("/v1/relay/sites?view=$view")
+            .filter { it.fresh && !it.sponsored && !it.selfOperated }
+            .map { it.display() }
+    }
+
+    fun benchmarks(): List<OfficialPriceBenchmark> {
+        // There is no region-pricing feed in V1. Only query discovered model keys,
+        // not hard-coded services, and never substitute USD for a missing CNY reference.
+        val models = api.get<PageDto<SearchDto>>("/v1/search?q=&limit=50").items
+            .filter { it.type == "model" && it.key.isNotBlank() && '/' !in it.key && it.key !in listOf(".", "..") }
+            .distinctBy { it.key }.take(6)
+        return models.mapNotNull { model ->
+            val rank = api.get<RankingDto>("/v1/relay/models/${encode(model.key)}")
+            val price = rank.input?.yuan() ?: return@mapNotNull null
+            OfficialPriceBenchmark(
+                model.key, model.name, "模型 API", money(price), "官方输入参考价",
+                "每百万输入 token，人民币", "API 定价",
+            )
+        }
+    }
+
+    suspend fun orders() = api.pages<LedgerDto>("/v1/ledger").map { it.display(now()) }
+
+    suspend fun sourceStatus(force: Boolean = false) =
+        sources.get(force) { api.get<List<SourceDto>>("/v1/meta/sources") }.map { it.display() }
+
+    fun perks(status: EligibilityStatus?, category: String): List<StudentPerk> {
+        val all = api.get<LibraryDto>("/v1/student-perks").perks.distinctBy { it.key }
+        perkCount = all.size
+        return all.map { it.display(now()) }.filter {
+            (status == null || status == it.eligibilityStatus) && (category == "全部" || category == it.category)
+        }
+    }
+}
+
+/** An empty origin alone selects fixtures. Offline/error/401 on a configured origin never does. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class MarketRepository(
+    private val scope: StateFlow<ServerScope>,
+) : PriceRepository, StudentPerkRepository {
+    private val demo by lazy { FakePriceRepository() }
+    private val catalog by lazy { FakeStudentPerkRepository() }
+    override val isDemo: Boolean get() = scope.value.demo
+    override val totalCatalogCount: Int
+        get() = if (isDemo) catalog.totalCatalogCount else scope.value.market?.perkCount ?: 0
+
+    private fun <T> route(
+        empty: T,
+        local: () -> Flow<T>,
+        remote: RemoteMarket.() -> Flow<T>,
+    ): Flow<T> = scope.flatMapLatest { route ->
+        when {
+            route.demo -> local()
+            route.market == null -> flowOf(empty)
+            else -> remote(route.market).flowOn(Dispatchers.IO)
+        }
+    }
+
+    private suspend fun <T> write(
+        local: suspend () -> Result<T>,
+        action: suspend RemoteMarket.() -> T,
+    ): Result<T> {
+        val route = scope.value
+        if (route.demo) return local()
+        return ioResult { action(checkNotNull(route.market) { "请先登录" }) }
+    }
+
+    override fun observeOffers(query: String, filter: OfferFilterState) =
+        route(emptyList(), { demo.observeOffers(query, filter) }) {
+            revision.map { offers(query, filter) }
+        }
+
+    override fun observeOfferDetail(spuId: String): Flow<OfferDetail?> =
+        route(null, { demo.observeOfferDetail(spuId) }) { revision.map { detail(spuId) } }
+
+    override fun observePriceHistory(spuId: String): Flow<PriceHistorySeries?> =
+        route(null, { demo.observePriceHistory(spuId) }) { flow { emit(history(spuId)) } }
+
+    override suspend fun toggleFavorite(spuId: String) =
+        write({ demo.toggleFavorite(spuId) }) { toggle(spuId) }
+
+    override fun observeFavoritesWithPriceDelta() =
+        route(emptyList(), { demo.observeFavoritesWithPriceDelta() }) { revision.map { watchlist() } }
+
+    override suspend fun refreshFavoritesSnapshot() =
+        write({ demo.refreshFavoritesSnapshot() }) { refresh() }
+
+    override fun observeRelaySites(onlyFeatured: Boolean) =
+        route(emptyList(), { demo.observeRelaySites(onlyFeatured) }) { flow { emit(relays(onlyFeatured)) } }
+
+    override fun observeOfficialPriceBenchmarks() =
+        route(emptyList(), { demo.observeOfficialPriceBenchmarks() }) { flow { emit(benchmarks()) } }
+
+    override fun observePurchasedOrders(): Flow<List<PurchasedOrderItem>> =
+        route(emptyList(), { demo.observePurchasedOrders() }) { flow { emit(orders()) } }
+
+    override fun observeSourceLatencies(): Flow<List<SourceLatencyItem>> =
+        route(emptyList(), { demo.observeSourceLatencies() }) { sourceRevision.map { sourceStatus() } }
+
+    override suspend fun pingAllSources() = write({ demo.pingAllSources() }) {
+        sourceStatus(force = true)
+        sourceRevision.update { it + 1 }
+    }
+
+    override fun observeStudentPerks(statusFilter: EligibilityStatus?, categoryFilter: String) =
+        route(emptyList(), { catalog.observeStudentPerks(statusFilter, categoryFilter) }) {
+            flow { emit(perks(statusFilter, categoryFilter)) }
+        }
+}

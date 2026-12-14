@@ -61,7 +61,7 @@ fun PriceAtlasChart(series: PriceHistorySeries, channelCount: Int, modifier: Mod
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("价格图谱", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-            Text("模拟历史数据", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            Text(if (series.isDemo) "模拟历史数据" else "服务端日统计", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
         }
         Box {
             Spacer(Modifier.fillMaxWidth().height(1.dp).align(Alignment.BottomCenter).background(scheme.outlineVariant))
@@ -81,11 +81,11 @@ fun PriceAtlasChart(series: PriceHistorySeries, channelCount: Int, modifier: Mod
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Metric("当前最低", current, "较均价: ${delta(current - average)}", Modifier.weight(1f))
+            Metric(if (series.isDemo) "当前最低" else "最近日低", current, "较均价: ${delta(current - average)}", Modifier.weight(1f))
             Metric("${days}天史低", low, "距史低: ${delta(current - low)}", Modifier.weight(1f))
         }
         key(series.spuId, period) { Plot(points, low, high, average) }
-        Row(Modifier.fillMaxWidth().background(scheme.surfaceContainer, CircleShape).padding(3.dp)) {
+        if (series.dailyRatio != null) Row(Modifier.fillMaxWidth().background(scheme.surfaceContainer, CircleShape).padding(3.dp)) {
             listOf("实际价格", "折合日均").forEachIndexed { index, label ->
                 val selected = daily == (index == 1)
                 Box(Modifier.weight(1f).clip(CircleShape)

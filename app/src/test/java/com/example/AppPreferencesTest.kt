@@ -5,7 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.AppFontMode
 import com.example.data.model.AppThemeMode
 import com.example.data.model.QuickTabId
-import com.example.data.repository.FakeAppConfigRepository
+import com.example.data.repository.DeviceConfigRepository
 import com.example.di.AppContainer
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -38,7 +38,7 @@ class AppPreferencesTest {
         restored.resetDefaultBaseUrl().getOrThrow()
         restored.setThemeMode(AppThemeMode.DARK)
         assertEquals(AppThemeMode.DARK, open().observeThemeMode().value)
-        assertEquals(FakeAppConfigRepository.DEFAULT_BASE_URL, open().getRemoteBaseUrl())
+        assertEquals(DeviceConfigRepository.DEFAULT_BASE_URL, open().getRemoteBaseUrl())
     }
 
     @Test fun replacingAFullDockPreservesLimitOrderAndEmptySelection() = runTest {

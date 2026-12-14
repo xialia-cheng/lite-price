@@ -39,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -182,13 +183,14 @@ fun WatchlistQuickScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val delta = fav.priceDelta
                     val (deltaLabel, deltaTone, deltaIcon) = when {
+                        delta == null -> Triple("暂无可比基准", CapsuleTone.NEUTRAL, null)
                         delta < -0.005 -> Triple(
-                            String.format(Locale.US, "较收藏基准降 ¥%.2f", abs(delta)),
+                            String.format(Locale.US, "较${fav.baselineLabel}降 ¥%.2f", abs(delta)),
                             CapsuleTone.GREEN,
                             Icons.Rounded.TrendingDown,
                         )
                         delta > 0.005 -> Triple(
-                            String.format(Locale.US, "较收藏基准涨 ¥%.2f", delta),
+                            String.format(Locale.US, "较${fav.baselineLabel}涨 ¥%.2f", delta),
                             CapsuleTone.RED,
                             Icons.Rounded.TrendingUp,
                         )
@@ -207,7 +209,7 @@ fun WatchlistQuickScreen(
                     ) {
                         StatusCapsule(text = deltaLabel, tone = deltaTone, leadingIcon = deltaIcon)
                         Text(
-                            text = String.format(Locale.US, "收藏基准 ¥%.2f", fav.savedBaselinePrice),
+                            text = fav.savedBaselinePrice?.let { String.format(Locale.US, "${fav.baselineLabel} ¥%.2f", it) }.orEmpty(),
                             style = MaterialTheme.typography.labelSmall,
                             color = AppThemeTokens.colors.secondaryText,
                         )
@@ -363,12 +365,16 @@ fun OfficialPriceQuickScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    LaunchedEffect(viewModel) { viewModel.loadBenchmarks() }
     QuickTabScaffold(
         title = "定价对照",
-        subtitle = "官方地区订阅价、API 原价与中转倍率换算",
+        subtitle = if (viewModel.isDemo) "官方地区订阅价、API 原价与中转倍率换算" else "已收录模型的官方输入人民币参考价",
         badgeText = "定价 ${uiState.officialBenchmarks.size} 项",
         onBack = onBack,
     ) {
+        if (!viewModel.isDemo && uiState.officialBenchmarks.isEmpty()) {
+            item { EmptyStateCard(title = "暂无人民币参考价", subtitle = "仅展示服务端提供的人民币定价，不自行推算汇率") }
+        }
         items(
             items = uiState.officialBenchmarks,
             key = { it.id },
@@ -445,6 +451,7 @@ fun OrdersQuickScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    LaunchedEffect(viewModel) { viewModel.loadOrders() }
     QuickTabScaffold(
         title = "已购订单",
         subtitle = "个人实付记录、购买渠道与剩余质保周期",
@@ -463,7 +470,7 @@ fun OrdersQuickScreen(
 
 @Composable
 private fun PurchasedOrderCard(order: PurchasedOrderItem) {
-    val isSoonExpiring = order.remainingDays <= 25
+    val isSoonExpiring = order.remainingDays != null && order.remainingDays <= 25
     FinancialCard(contentPadding = PaddingValues(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -511,7 +518,7 @@ private fun PurchasedOrderCard(order: PurchasedOrderItem) {
                 tone = if (isSoonExpiring) CapsuleTone.AMBER else CapsuleTone.GREEN,
             )
             PriceNumberText(
-                text = "质保/到期剩余 ${order.remainingDays} 天",
+                text = order.remainingDays?.let { "质保/到期剩余 $it 天" } ?: "未记录到期时间",
                 fontSize = 12.5.sp,
                 color = if (isSoonExpiring) AppThemeTokens.colors.amberText else AppThemeTokens.colors.greenText,
                 boldWeight = FontWeight.SemiBold,
@@ -528,9 +535,11 @@ fun LatencyQuickScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pingInteraction = remember { MutableInteractionSource() }
 
+    LaunchedEffect(viewModel) { viewModel.loadSources() }
+    val refreshLabel = if (viewModel.isDemo) "重新测速" else "刷新状态"
     QuickTabScaffold(
-        title = "节点测速",
-        subtitle = "中转节点与合规报价源在线状态及延迟",
+        title = if (viewModel.isDemo) "节点测速" else "数据源状态",
+        subtitle = if (viewModel.isDemo) "中转节点与合规报价源在线状态及延迟" else "由服务器报告；服务连接延迟可在「我的」测试",
         badgeText = "在线",
         onBack = onBack,
         trailingAction = {
@@ -551,12 +560,12 @@ fun LatencyQuickScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "重新测速",
+                    contentDescription = refreshLabel,
                     tint = AppThemeTokens.colors.iconBadgeTint,
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
-                    text = if (uiState.isPingingSources) "探测中" else "重新测速",
+                    text = if (uiState.isPingingSources) "刷新中" else refreshLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = AppThemeTokens.colors.iconBadgeTint,
                     fontWeight = FontWeight.SemiBold,
@@ -578,6 +587,7 @@ fun LatencyQuickScreen(
 private fun SourceLatencyCard(item: SourceLatencyItem) {
     val latencyColor = when {
         !item.isOnline -> AppThemeTokens.colors.redText
+        item.latencyMs == null -> AppThemeTokens.colors.secondaryText
         item.latencyMs <= 60 -> AppThemeTokens.colors.greenText
         item.latencyMs <= 120 -> AppThemeTokens.colors.amberText
         else -> AppThemeTokens.colors.redText
@@ -629,7 +639,7 @@ private fun SourceLatencyCard(item: SourceLatencyItem) {
             }
             Spacer(modifier = Modifier.width(8.dp))
             PriceNumberText(
-                text = "${item.latencyMs} ms",
+                text = item.latencyMs?.let { "$it ms" }.orEmpty(),
                 fontSize = 18.sp,
                 color = latencyColor,
             )

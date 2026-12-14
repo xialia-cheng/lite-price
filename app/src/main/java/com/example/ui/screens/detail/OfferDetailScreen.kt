@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.OfferDetail
 import com.example.data.model.PriceHistorySeries
 import com.example.data.model.QuoteItem
+import com.example.data.model.RiskLevel
 import com.example.data.model.StockStatus
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.ElectricBluePillButton
@@ -96,6 +97,7 @@ fun OfferDetailScreen(
     val coroutineScope = rememberCoroutineScope()
 
     fun openExternalSafe(url: String, label: String) {
+        if (!url.startsWith("https://")) return
         try {
             uriHandler.openUri(url)
         } catch (_: Throwable) {
@@ -223,10 +225,9 @@ private fun OfferDetailContent(
                 .thenBy { it.totalPrice },
         )
     }
-    val lowestInStockQuote = remember(sortedQuotes) {
-        sortedQuotes.firstOrNull { it.stockStatus == StockStatus.IN_STOCK }
-    }
-    var highRiskExpanded by rememberSaveable(detail.summary.spuId) { mutableStateOf(false) }
+    val lowestInStockQuote = sortedQuotes.firstOrNull { it.canRecommend }
+        ?.takeIf { detail.summary.hasCurrentPrice && detail.summary.riskLevel != RiskLevel.HIGH }
+    var highRiskExpanded by rememberSaveable(detail.summary.spuId) { mutableStateOf(detail.summary.riskLevel == RiskLevel.HIGH) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -251,9 +252,9 @@ private fun OfferDetailContent(
                             text = detail.summary.specBadge,
                             tone = if (detail.summary.isNonStandard) CapsuleTone.AMBER else CapsuleTone.BRAND,
                         )
-                        StatusCapsule(
+                        if (detail.summary.hasCurrentPrice) StatusCapsule(
                             text = "${detail.summary.verifiedMinutesAgo}分钟前核验",
-                            tone = CapsuleTone.GREEN,
+                            tone = if (detail.summary.referenceOnly) CapsuleTone.AMBER else CapsuleTone.GREEN,
                             leadingIcon = Icons.Rounded.Verified,
                         )
                     }
@@ -261,7 +262,11 @@ private fun OfferDetailContent(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "当前有货最低到手价",
+                        text = when {
+                            !detail.summary.hasCurrentPrice -> "不参与最低价推荐"
+                            detail.summary.referenceOnly -> "公开参考价，规格待核验"
+                            else -> "当前有货最低到手价"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = tokens.secondaryText,
                     )
@@ -269,7 +274,7 @@ private fun OfferDetailContent(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     PriceNumberText(
-                        text = String.format(Locale.US, "¥%.2f", detail.summary.lowestInStockPrice),
+                        text = if (detail.summary.hasCurrentPrice) String.format(Locale.US, "¥%.2f", detail.summary.lowestInStockPrice) else "—",
                         fontSize = 60.sp,
                         color = tokens.primaryText,
                         style = MaterialTheme.typography.displayLarge,
@@ -278,12 +283,11 @@ private fun OfferDetailContent(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     PriceNumberText(
-                        text = String.format(
-                            Locale.US,
-                            "折合日价 ¥%.2f / 天 · 质保 %d 天",
-                            detail.summary.dailyEquivalentPrice,
-                            detail.summary.warrantyDays,
-                        ),
+                        text = listOfNotNull(
+                            if (detail.summary.hasDailyPrice) String.format(Locale.US, "折合日价 ¥%.2f / 天",
+                                detail.summary.dailyEquivalentPrice) else null,
+                            detail.summary.warrantyDays?.let { "质保 $it 天" },
+                        ).joinToString(" · "),
                         fontSize = 14.sp,
                         color = tokens.secondaryText,
                         boldWeight = FontWeight.Medium,
@@ -291,9 +295,12 @@ private fun OfferDetailContent(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    ElectricBluePillButton(
+                    detail.summary.attribution?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = tokens.secondaryText)
+                    }
+                    if (detail.summary.riskLevel != RiskLevel.HIGH) ElectricBluePillButton(
                         text = if (lowestInStockQuote != null) {
-                            "直达最低价渠道"
+                            if (detail.summary.referenceOnly) "查看报价来源" else "直达最低价渠道"
                         } else {
                             "当前暂无有货渠道"
                         },
@@ -311,7 +318,7 @@ private fun OfferDetailContent(
             }
         }
 
-        history?.let { series ->
+        history?.takeIf { detail.summary.riskLevel != RiskLevel.HIGH }?.let { series ->
             item(key = "price_history") {
                 PriceAtlasChart(series, detail.summary.inStockChannelCount)
             }
@@ -418,7 +425,7 @@ private fun QuoteTimelineRow(
     onOpen: () -> Unit,
 ) {
     val tokens = AppThemeTokens.colors
-    val isActionable = quote.stockStatus == StockStatus.IN_STOCK
+    val isActionable = quote.canOpen
     val dashColor = tokens.secondaryText.copy(alpha = 0.28f)
 
     val (statusLabel, statusTone) = when (quote.stockStatus) {
@@ -426,6 +433,8 @@ private fun QuoteTimelineRow(
         StockStatus.OUT_OF_STOCK -> "缺货" to CapsuleTone.NEUTRAL
         StockStatus.STALE_14D_DOWNGRADED -> "14天未核对降级" to CapsuleTone.AMBER
         StockStatus.FETCH_FAILED -> "采集失败" to CapsuleTone.RED
+        StockStatus.UNKNOWN -> "库存未知" to CapsuleTone.NEUTRAL
+        StockStatus.EXPIRED -> "已过期" to CapsuleTone.NEUTRAL
     }
 
     Row(
@@ -509,11 +518,13 @@ private fun QuoteTimelineRow(
                 StatusCapsule(text = statusLabel, tone = statusTone)
                 StatusCapsule(text = "交付：${quote.deliveryType}", tone = CapsuleTone.NEUTRAL)
                 StatusCapsule(
-                    text = "质保 ${quote.warrantyDays} 天",
+                    text = quote.warrantyDays?.let { "质保 $it 天" } ?: "质保未知",
                     tone = CapsuleTone.NEUTRAL,
                     leadingIcon = Icons.Rounded.Shield,
                 )
-                if (quote.sponsored) {
+                if (quote.degraded || !quote.comparable) {
+                    StatusCapsule(text = "信息待核验", tone = CapsuleTone.AMBER)
+                } else if (quote.sponsored) {
                     StatusCapsule(text = "合作渠道", tone = CapsuleTone.AMBER)
                 } else if (quote.selfOperated) {
                     StatusCapsule(text = "自营渠道", tone = CapsuleTone.BRAND)

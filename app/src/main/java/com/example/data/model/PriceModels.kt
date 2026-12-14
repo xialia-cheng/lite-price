@@ -67,30 +67,36 @@ data class OfferSummary(
     @SerialName("median_price")
     val medianPrice: Double,
     @SerialName("history_30d_low_price")
-    val history30dLowPrice: Double,
+    val history30dLowPrice: Double?,
     @SerialName("warranty_days")
-    val warrantyDays: Int,
+    val warrantyDays: Int?,
     @SerialName("verified_minutes_ago")
     val verifiedMinutesAgo: Int,
     @SerialName("is_favorite")
     val isFavorite: Boolean,
+    val hasCurrentPrice: Boolean = true,
+    val hasDailyPrice: Boolean = true,
+    val referenceOnly: Boolean = false,
+    val attribution: String? = null,
 )
 
 val OfferSummary.isNonStandardOrRisky: Boolean
     get() = isNonStandard || specBadge.contains("拼车") ||
-        specBadge.contains("短质保") || riskLevel == RiskLevel.MEDIUM
+        specBadge.contains("短质保") || riskLevel != RiskLevel.LOW || referenceOnly
 
 val OfferSummary.isNear30dLow: Boolean
-    get() = !isNonStandardOrRisky && lowestInStockPrice <= history30dLowPrice * 1.05
+    get() = hasCurrentPrice && !isNonStandardOrRisky && history30dLowPrice != null &&
+        lowestInStockPrice <= history30dLowPrice * 1.05
 
 @Serializable
 data class FavoriteOfferItem(
     @SerialName("summary")
     val summary: OfferSummary,
     @SerialName("saved_baseline_price")
-    val savedBaselinePrice: Double,
+    val savedBaselinePrice: Double?,
+    val baselineLabel: String = "收藏基准",
     @SerialName("price_delta")
-    val priceDelta: Double,
+    val priceDelta: Double?,
 )
 
 @Serializable
@@ -108,7 +114,7 @@ data class QuoteItem(
     @SerialName("delivery_type")
     val deliveryType: String,
     @SerialName("warranty_days")
-    val warrantyDays: Int,
+    val warrantyDays: Int?,
     @SerialName("stock_status")
     val stockStatus: StockStatus,
     @SerialName("source_platform")
@@ -123,7 +129,12 @@ data class QuoteItem(
     val selfOperated: Boolean,
     @SerialName("source_url")
     val sourceUrl: String,
-)
+    val comparable: Boolean = true,
+    val degraded: Boolean = false,
+) {
+    val canOpen: Boolean get() = stockStatus == StockStatus.IN_STOCK && sourceUrl.startsWith("https://")
+    val canRecommend: Boolean get() = canOpen && comparable && !sponsored && !selfOperated
+}
 
 @Serializable
 data class OfferDetail(
@@ -146,13 +157,13 @@ data class RelaySite(
     @SerialName("is_available")
     val isAvailable: Boolean,
     @SerialName("uptime_percent")
-    val uptimePercent: Double,
+    val uptimePercent: Double?,
     @SerialName("listed_days")
-    val listedDays: Int,
+    val listedDays: Int?,
     @SerialName("recharge_rate")
-    val rechargeRate: Double,
+    val rechargeRate: Double?,
     @SerialName("min_group_ratio")
-    val minGroupRatio: Double,
+    val minGroupRatio: Double?,
     @SerialName("effective_ratio")
     val effectiveRatio: Double,
     @SerialName("is_default_rate_unverified")
@@ -160,9 +171,9 @@ data class RelaySite(
     @SerialName("has_invalid_model_ratio_375")
     val hasInvalidModelRatio375: Boolean,
     @SerialName("supported_model_count")
-    val supportedModelCount: Int,
+    val supportedModelCount: Int?,
     @SerialName("updated_minutes_ago")
-    val updatedMinutesAgo: Int,
+    val updatedMinutesAgo: Int?,
     @SerialName("is_sponsored_or_self_operated")
     val isSponsoredOrSelfOperated: Boolean,
 )
@@ -191,6 +202,7 @@ data class StudentPerk(
     val expiryRemindLabel: String,
     @SerialName("official_url")
     val officialUrl: String,
+    val stale: Boolean = false,
 )
 
 @Serializable
@@ -273,7 +285,7 @@ data class PurchasedOrderItem(
     @SerialName("channel_name")
     val channelName: String,
     @SerialName("remaining_days")
-    val remainingDays: Int,
+    val remainingDays: Int?,
     @SerialName("status_label")
     val statusLabel: String,
 )
@@ -289,7 +301,7 @@ data class SourceLatencyItem(
     @SerialName("is_online")
     val isOnline: Boolean,
     @SerialName("latency_ms")
-    val latencyMs: Int,
+    val latencyMs: Int?,
     @SerialName("uptime_text")
     val uptimeText: String,
     @SerialName("checked_at_label")
@@ -300,12 +312,13 @@ data class PriceHistoryPoint(val dateLabel: String, val minPrice: Double, val av
 
 data class PriceHistorySeries(
     val spuId: String,
-    val dailyRatio: Double,
+    val dailyRatio: Double?,
     val points90d: List<PriceHistoryPoint>,
+    val isDemo: Boolean = true,
 ) {
     fun slice(days: Int?, daily: Boolean): List<PriceHistoryPoint> {
         val window = days?.let { points90d.takeLast(it) } ?: points90d
-        return if (!daily) window else window.map {
+        return if (!daily || dailyRatio == null) window else window.map {
             it.copy(minPrice = it.minPrice * dailyRatio, avgPrice = it.avgPrice * dailyRatio)
         }
     }

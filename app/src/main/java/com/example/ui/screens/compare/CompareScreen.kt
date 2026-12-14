@@ -66,6 +66,7 @@ fun CompareScreen(
     onOfferClick: (String) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val error = if (uiState.selectedTabIndex == 0) uiState.errorMessage else uiState.relayError
     val hasActiveDrawerFilters = uiState.filter.hasActiveDrawerFilters
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -101,7 +102,7 @@ fun CompareScreen(
                                     color = AppThemeTokens.colors.primaryText,
                                 )
                                 Text(
-                                    text = "合规渠道实时核验 · 仅统计新鲜有效报价",
+                                    text = if (viewModel.isDemo) "本地演示 · 价格与库存均为示例" else "仅展示有效报价 · 参考报价请核对规格",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppThemeTokens.colors.secondaryText,
                                 )
@@ -225,7 +226,7 @@ fun CompareScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 items(
-                                    items = CategoryPills,
+                                    items = if (viewModel.isDemo) CategoryPills else CategoryPills + "风险观察",
                                     key = { it },
                                 ) { category ->
                                     ExpressiveFilterChip(
@@ -257,10 +258,10 @@ fun CompareScreen(
                     }
                 }
 
-                if (uiState.errorMessage != null) {
+                if (error != null) {
                     item(key = "error", contentType = "error") {
                         ErrorRetryCard(
-                            message = uiState.errorMessage!!,
+                            message = error,
                             onRetry = viewModel::retry,
                         )
                     }

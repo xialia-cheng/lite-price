@@ -308,10 +308,10 @@ class ExpressiveUiTest {
             assertEquals(90, history.points90d.distinctBy { it.dateLabel }.size)
             assertEquals(history.points90d, history.slice(null, false))
             assertEquals(7, history.slice(7, true).size)
-            assertEquals(offer.history30dLowPrice, history.slice(30, false).minOf { it.minPrice }, 0.001)
+            assertEquals(requireNotNull(offer.history30dLowPrice), history.slice(30, false).minOf { it.minPrice }, 0.001)
             assertEquals(offer.lowestInStockPrice, history.points90d.last().minPrice, 0.001)
             assertEquals(offer.dailyEquivalentPrice, history.slice(7, true).last().minPrice, 0.001)
-            assertEquals(history.points90d.last().avgPrice * history.dailyRatio,
+            assertEquals(history.points90d.last().avgPrice * requireNotNull(history.dailyRatio),
                 history.slice(30, true).last().avgPrice, 0.001)
         }
         assertEquals(null, repo.observePriceHistory("missing").first())

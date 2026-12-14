@@ -21,6 +21,9 @@ enum class RiskLevel {
 
     @SerialName("medium")
     MEDIUM,
+
+    @SerialName("high")
+    HIGH,
 }
 
 @Serializable
@@ -36,6 +39,12 @@ enum class StockStatus {
 
     @SerialName("fetch_failed")
     FETCH_FAILED,
+
+    @SerialName("unknown")
+    UNKNOWN,
+
+    @SerialName("expired")
+    EXPIRED,
 }
 
 @Serializable
@@ -48,6 +57,9 @@ enum class EligibilityStatus {
 
     @SerialName("not_eligible")
     NOT_ELIGIBLE,
+
+    @SerialName("unverified")
+    UNVERIFIED,
 }
 
 @Serializable

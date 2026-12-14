@@ -39,6 +39,7 @@ data class CompareUiState(
     val relaySites: List<RelaySite> = emptyList(),
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
+    val relayError: String? = null,
     // Bidirectional Relay Ratio Calculator
     val calculatorExpanded: Boolean = true,
     val calcMode: RelayCalcMode = RelayCalcMode.FORWARD_UNIT_PRICE,
@@ -79,6 +80,7 @@ class CompareViewModel(
     private val priceRepository: PriceRepository,
 ) : ViewModel() {
 
+    val isDemo: Boolean get() = priceRepository.isDemo
     private val queryFlow = MutableStateFlow("")
     private val filterFlow = MutableStateFlow(OfferFilterState())
     private val featuredOnlyFlow = MutableStateFlow(true)
@@ -95,14 +97,10 @@ class CompareViewModel(
         viewModelScope.launch {
             combine(queryFlow, filterFlow, retryTrigger) { query, filter, _ -> query to filter }
                 .flatMapLatest { (query, filter) ->
-                    priceRepository.observeOffers(query, filter)
-                }
-                .catch { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = err.message ?: "加载比价列表失败，请重试",
-                        )
+                    priceRepository.observeOffers(query, filter).catch { err ->
+                        _uiState.update {
+                            it.copy(isLoading = false, errorMessage = err.message ?: "加载比价列表失败，请重试")
+                        }
                     }
                 }
                 .collect { offers ->
@@ -119,24 +117,14 @@ class CompareViewModel(
         viewModelScope.launch {
             combine(featuredOnlyFlow, retryTrigger) { featured, _ -> featured }
                 .flatMapLatest { featured ->
-                    priceRepository.observeRelaySites(onlyFeatured = featured)
-                }
-                .catch { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = err.message ?: "加载中转站倍率榜失败，请重试",
-                        )
+                    priceRepository.observeRelaySites(onlyFeatured = featured).catch { err ->
+                        _uiState.update {
+                            it.copy(relayError = err.message ?: "加载中转站倍率榜失败，请重试")
+                        }
                     }
                 }
                 .collect { relays ->
-                    _uiState.update {
-                        it.copy(
-                            relaySites = relays,
-                            isLoading = false,
-                            errorMessage = null,
-                        )
-                    }
+                    _uiState.update { it.copy(relaySites = relays, relayError = null) }
                 }
         }
     }
@@ -210,7 +198,7 @@ class CompareViewModel(
     fun toggleFavorite(spuId: String) {
         viewModelScope.launch {
             try {
-                priceRepository.toggleFavorite(spuId)
+                priceRepository.toggleFavorite(spuId).getOrThrow()
             } catch (err: Throwable) {
                 _uiState.update { it.copy(errorMessage = err.message ?: "更新收藏状态失败") }
             }
@@ -247,7 +235,7 @@ class CompareViewModel(
     }
 
     fun retry() {
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        _uiState.update { it.copy(isLoading = true, errorMessage = null, relayError = null) }
         retryTrigger.update { it + 1 }
     }
 
