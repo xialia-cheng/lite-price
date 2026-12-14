@@ -2,6 +2,9 @@
 
 package com.example.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -195,16 +198,16 @@ fun PriceBoardApp(
     // (hidden only on authentication screens).
     val showBottomBar = currentRoute != null && currentRoute !in AppRoutes.AUTH_ROUTES
 
-    fun switchToDockTab(targetRoute: String) {
+    fun switchToDockTab(targetRoute: String, restoreTabState: Boolean = true) {
         if (targetRoute !in enabledRoutes) return
         if (currentRoute == targetRoute) return
         navController.navigate(targetRoute) {
             popUpTo(AppRoutes.TAB_HOME) {
                 inclusive = false
-                saveState = false
+                saveState = true
             }
             launchSingleTop = true
-            restoreState = false
+            restoreState = restoreTabState
         }
     }
 
@@ -223,24 +226,24 @@ fun PriceBoardApp(
             HomeCategoryTarget.AI_SUBSCRIPTION -> {
                 compareVm.selectTab(0)
                 compareVm.selectCategory("AI订阅")
-                switchToDockTab(AppRoutes.TAB_COMPARE)
+                switchToDockTab(AppRoutes.TAB_COMPARE, restoreTabState = false)
             }
 
             HomeCategoryTarget.CLOUD_DRIVE -> {
                 compareVm.selectTab(0)
                 compareVm.selectCategory("网盘")
-                switchToDockTab(AppRoutes.TAB_COMPARE)
+                switchToDockTab(AppRoutes.TAB_COMPARE, restoreTabState = false)
             }
 
             HomeCategoryTarget.MEDIA_OFFICE -> {
                 compareVm.selectTab(0)
                 compareVm.selectCategory("影音办公")
-                switchToDockTab(AppRoutes.TAB_COMPARE)
+                switchToDockTab(AppRoutes.TAB_COMPARE, restoreTabState = false)
             }
 
             HomeCategoryTarget.RELAY_COMPUTE -> {
                 compareVm.selectTab(1)
-                switchToDockTab(AppRoutes.TAB_COMPARE)
+                switchToDockTab(AppRoutes.TAB_COMPARE, restoreTabState = false)
             }
 
             HomeCategoryTarget.EDU_PERKS -> {
@@ -281,19 +284,23 @@ fun PriceBoardApp(
             val name = backStackEntry?.arguments?.getString(AppRoutes.ARG_TAB_ID)
             QuickTabId.entries.firstOrNull { it.name == name }?.route
         } else currentRoute
+        AmbientBackground(
+            activeRoute = activeRoute,
+            accent = allCandidateTabs.firstOrNull { it.route == activeRoute }?.accent ?: Accent.YELLOW,
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(state = hazeState),
         ) {
-            AmbientBackground(
-                activeRoute = activeRoute,
-                accent = allCandidateTabs.firstOrNull { it.route == activeRoute }?.accent ?: Accent.YELLOW,
-            )
             NavHost(
                 navController = navController,
                 startDestination = AppRoutes.TAB_HOME,
                 modifier = Modifier.fillMaxSize(),
+                enterTransition = { fadeIn(tween(120)) },
+                exitTransition = { fadeOut(tween(100)) },
+                popEnterTransition = { fadeIn(tween(120)) },
+                popExitTransition = { fadeOut(tween(100)) },
             ) {
             composable(AppRoutes.AUTH_LOGIN) {
                 val authVm: AuthViewModel = viewModel(

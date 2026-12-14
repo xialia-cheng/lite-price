@@ -75,7 +75,7 @@ fun FloatingGlassDock(
         HazeStyle(
             backgroundColor = Color.Transparent,
             tint = HazeTint(glassTint),
-            blurRadius = 12.dp,
+            blurRadius = 10.dp,
             noiseFactor = 0f,
             fallbackTint = HazeTint(fallbackTintColor),
         )
@@ -131,16 +131,16 @@ fun FloatingGlassDock(
                 val pillWidthDpState by animateDpAsState(
                     targetValue = tabWidthDp,
                     animationSpec = spring(
-                        dampingRatio = 0.72f,
-                        stiffness = 420f,
+                        dampingRatio = 0.85f,
+                        stiffness = 900f,
                     ),
                     label = "dockPillWidthDp",
                 )
                 val offsetPxState = animateFloatAsState(
                     targetValue = selectedIndex * tabWidthPx,
                     animationSpec = spring(
-                        dampingRatio = 0.72f,
-                        stiffness = 420f,
+                        dampingRatio = 0.85f,
+                        stiffness = 900f,
                     ),
                     label = "dockSliderOffsetPx",
                 )
@@ -216,12 +216,12 @@ private fun DockTabItem(
     val interactionSource = remember(tab.route) { MutableInteractionSource() }
     val iconScaleState = animateFloatAsState(
         targetValue = if (isSelected) 1.08f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f),
         label = "dockIconScale_${tab.route}",
     )
     val iconLiftState = animateFloatAsState(
         targetValue = if (isSelected) liftPx else 0f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f),
         label = "dockIconLift_${tab.route}",
     )
 

@@ -32,6 +32,11 @@ import com.example.ui.components.AmbientBackground
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.BrandBadge
 import com.example.ui.components.FloatingGlassDock
+import com.example.ui.components.GoogleBlue
+import com.example.ui.components.GoogleGreen
+import com.example.ui.components.GoogleRed
+import com.example.ui.components.GoogleYellow
+import com.example.ui.components.ambientOrbSpecs
 import com.example.ui.screens.home.HomeHubScreen
 import com.example.ui.screens.perks.StudentPerksScreen
 import com.example.ui.theme.Accent
@@ -189,12 +194,12 @@ class ExpressiveUiTest {
             AppTheme(darkTheme = dark.value) {
                 val hazeState = remember { HazeState() }
                 Box(modifier = Modifier.fillMaxSize()) {
+                    AmbientBackground("tab_home", Accent.BLUE)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(state = hazeState),
                     ) {
-                        AmbientBackground("tab_home", Accent.BLUE)
                         Text("底层文字内容", modifier = Modifier.align(Alignment.BottomCenter))
                     }
                     FloatingGlassDock(
@@ -218,5 +223,32 @@ class ExpressiveUiTest {
         dark.value = true
         compose.onNodeWithTag("dock_home").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals("tab_home", selectedRoute.value) }
+    }
+
+    @Test fun ambientBackgroundUsesRestrainedOrbsAndDropsWarmColorsInDarkMode() {
+        val lightSpecs = ambientOrbSpecs(isDark = false)
+        assertEquals(4, lightSpecs.size)
+        assertEquals(setOf(GoogleBlue, GoogleGreen, GoogleRed, GoogleYellow), lightSpecs.map { it.color }.toSet())
+        assertEquals(0.11f, lightSpecs.first { it.color == GoogleBlue }.alpha, 0.001f)
+        assertEquals(0.11f, lightSpecs.first { it.color == GoogleGreen }.alpha, 0.001f)
+        assertTrue(lightSpecs.first { it.color == GoogleRed }.alpha in 0.07f..0.08f)
+        assertTrue(lightSpecs.first { it.color == GoogleYellow }.alpha in 0.07f..0.08f)
+
+        val darkSpecs = ambientOrbSpecs(isDark = true)
+        assertEquals(2, darkSpecs.size)
+        assertEquals(setOf(GoogleBlue, GoogleGreen), darkSpecs.map { it.color }.toSet())
+        assertTrue(darkSpecs.none { it.color == GoogleYellow || it.color == GoogleRed })
+        assertEquals(0.11f, darkSpecs.first { it.color == GoogleBlue }.alpha, 0.001f)
+        assertEquals(0.08f, darkSpecs.first { it.color == GoogleGreen }.alpha, 0.001f)
+
+        val dark = mutableStateOf(false)
+        compose.setContent {
+            AppTheme(darkTheme = dark.value) {
+                AmbientBackground("tab_home", Accent.BLUE)
+            }
+        }
+        compose.waitForIdle()
+        dark.value = true
+        compose.waitForIdle()
     }
 }
