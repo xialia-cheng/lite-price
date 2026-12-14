@@ -1,0 +1,51 @@
+x-backend: &backend
+  image: liteprice-api:local
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: sqlite:////data/liteprice.db
+  volumes:
+    - ./data-volume:/data
+  restart: unless-stopped
+services:
+  api:
+    <<: *backend
+    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --no-access-log --forwarded-allow-ips=172.29.91.254"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/health',timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      api: {condition: service_healthy}
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+    environment:
+      NO_PROXY: api,localhost,127.0.0.1
+      no_proxy: api,localhost,127.0.0.1
+      API_DOMAIN: ${API_DOMAIN:-:80}
+      ADMIN_ALLOW_IPS: ${ADMIN_ALLOW_IPS:-127.0.0.1 172.16.0.0/12}
+    networks:
+      default:
+        ipv4_address: 172.29.91.254
+    ports:
+      - "${BIND_IP:-127.0.0.1}:80:80"
+      - "${BIND_IP:-127.0.0.1}:443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  caddy-data:
+  caddy-config:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.29.91.0/24

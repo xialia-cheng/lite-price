@@ -1,0 +1,2611 @@
+openapi: 3.1.0
+info:
+  title: 简比价
+  version: 1.0.0
+  description: x-batch=1 本批实现，其余为后续契约。人民币整数分，时间为 Unix 秒，倍率与每百万 token 人民币单价保留四位小数。本人数据越权返回404。单
+    JWT 有效30天。
+security:
+- Bearer: []
+paths:
+  /health:
+    get:
+      summary: 健康检查
+      operationId: get_health
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      security: []
+  /v1/auth/register:
+    post:
+      summary: 邀请注册，无效统一invalid_invite，每IP每小时5次
+      operationId: post_v1_auth_register
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Register'
+  /v1/auth/login:
+    post:
+      summary: 登录，失败统一invalid_credentials，连续5次锁定15分钟后翻倍
+      operationId: post_v1_auth_login
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+  /v1/auth/reset-request:
+    post:
+      summary: 统一成功，每邮箱间隔60秒每天5次，每IP每小时10次
+      operationId: post_v1_auth_reset_request
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Email'
+  /v1/auth/reset-confirm:
+    post:
+      summary: 六位码10分钟有效，错5次作废，成功撤销旧令牌
+      operationId: post_v1_auth_reset_confirm
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
+        '400':
+          description: 无效、未知邮箱、已用、超次返回 invalid_reset_code，未用过期返回 reset_code_expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Confirm'
+  /v1/me:
+    get:
+      summary: 当前账号
+      operationId: get_v1_me
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+    delete:
+      summary: 验密后注销
+      operationId: delete_v1_me
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Delete'
+  /v1/me/change-password:
+    post:
+      summary: 改密并换发令牌
+      operationId: post_v1_me_change_password
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Change'
+  /v1/me/profile:
+    get:
+      summary: 读取本人画像
+      operationId: get_v1_me_profile
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+    put:
+      summary: 覆盖本人画像
+      operationId: put_v1_me_profile
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Profile'
+  /v1/admin/invite-codes:
+    post:
+      summary: 生成7天邀请码，仅展示一次
+      operationId: post_v1_admin_invite_codes
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issued'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      description: 管理员角色且来源在白名单内
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Invite'
+  /v1/admin/users:
+    get:
+      summary: 用户元数据
+      operationId: get_v1_admin_users
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Users'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      description: 管理员角色且来源在白名单内
+      parameters:
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+  /v1/admin/users/{id}/disable:
+    post:
+      summary: 禁用并撤销令牌
+      operationId: post_v1_admin_users_id_disable
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 1
+      description: 管理员角色且来源在白名单内
+      parameters:
+      - name: id
+        required: true
+        schema:
+          type: string
+        in: path
+  /v1/favorites:
+    post:
+      summary: 写入本人记录
+      operationId: post_v1_favorites
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Favorite'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoriteInput'
+    delete:
+      summary: 按ID删除本人记录
+      operationId: delete_v1_favorites
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: id
+        schema:
+          type: integer
+        required: true
+        in: query
+    get:
+      summary: 本人收藏
+      operationId: get_v1_favorites
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageFavorite'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/ledger:
+    post:
+      summary: 写入本人记录
+      operationId: post_v1_ledger
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ledger'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LedgerInput'
+    delete:
+      summary: 按ID删除本人记录
+      operationId: delete_v1_ledger
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: id
+        schema:
+          type: integer
+        required: true
+        in: query
+    put:
+      summary: 更新本人台账
+      operationId: put_v1_ledger
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ledger'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Ledger'
+    get:
+      summary: 本人台账
+      operationId: get_v1_ledger
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageLedger'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/merchant-notes:
+    post:
+      summary: 写入本人记录
+      operationId: post_v1_merchant_notes
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteInput'
+    delete:
+      summary: 按ID删除本人记录
+      operationId: delete_v1_merchant_notes
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: id
+        schema:
+          type: integer
+        required: true
+        in: query
+    get:
+      summary: 本人店铺备注
+      operationId: get_v1_merchant_notes
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageNote'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/relay/calc:
+    post:
+      summary: 倍率试算
+      operationId: post_v1_relay_calc
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Calculation'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Calc'
+  /v1/admin/collectors/{source_key}/run:
+    post:
+      summary: 触发采集
+      operationId: post_v1_admin_collectors_source_key_run
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      description: 管理员角色且来源在白名单内
+      parameters:
+      - name: source_key
+        required: true
+        schema:
+          type: string
+        in: path
+  /v1/meta/categories:
+    get:
+      summary: 品类树
+      operationId: get_v1_meta_categories
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/meta/sources:
+    get:
+      summary: 数据源与署名
+      operationId: get_v1_meta_sources
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Source'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/deals:
+    get:
+      summary: 默认排除高风险
+      operationId: get_v1_deals
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDeal'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: category
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: q
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: sort
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: budget_max_cents
+        schema:
+          type: integer
+        required: false
+        in: query
+      - name: section
+        schema:
+          type: string
+          enum:
+          - standard
+          - high_risk
+        required: false
+        in: query
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/spu/{id}:
+    get:
+      summary: 商品详情
+      operationId: get_v1_spu_id
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: id
+        required: true
+        schema:
+          type: integer
+        in: path
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/spu/{id}/history:
+    get:
+      summary: 历史图谱
+      operationId: get_v1_spu_id_history
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: id
+        required: true
+        schema:
+          type: integer
+        in: path
+      - name: days
+        schema:
+          type: integer
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/search:
+    get:
+      summary: 跨品类搜索
+      operationId: get_v1_search
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResult'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: q
+        schema:
+          type: string
+        required: true
+        in: query
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/relay/sites:
+    get:
+      summary: 精选或最低倍率
+      operationId: get_v1_relay_sites
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageSite'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: sort
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: view
+        schema:
+          type: string
+          enum:
+          - curated
+          - lowest
+        required: false
+        in: query
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/relay/sites/{id}:
+    get:
+      summary: 站点详情
+      operationId: get_v1_relay_sites_id
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteDetail'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: id
+        required: true
+        schema:
+          type: integer
+        in: path
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/relay/models/{model_key}:
+    get:
+      summary: 模型排行
+      operationId: get_v1_relay_models_model_key
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ranking'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: model_key
+        required: true
+        schema:
+          type: string
+        in: path
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/student-perks:
+    get:
+      summary: 学生优惠库
+      operationId: get_v1_student_perks
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Library'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/favorites/changes:
+    get:
+      summary: 收藏涨跌
+      operationId: get_v1_favorites_changes
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageChangeItem'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/ledger/expiring:
+    get:
+      summary: 到期提醒
+      operationId: get_v1_ledger_expiring
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageLedger'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: days
+        schema:
+          type: integer
+        required: false
+        in: query
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/admin/collector-runs:
+    get:
+      summary: 采集质量
+      operationId: get_v1_admin_collector_runs
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageRun'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      description: 管理员角色且来源在白名单内
+      parameters:
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+  /v1/admin/unmatched:
+    get:
+      summary: 待归类池
+      operationId: get_v1_admin_unmatched
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageRaw'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      description: 管理员角色且来源在白名单内
+      parameters:
+      - name: cursor
+        schema:
+          type: string
+        required: false
+        in: query
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+        in: query
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+components:
+  securitySchemes:
+    Bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error:
+      description: 400 输入错误、401 无效令牌、403 无权限、404 不存在、409 冲突、500 内部错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Email:
+      additionalProperties: false
+      properties:
+        email:
+          format: email
+          title: Email
+          type: string
+      required:
+      - email
+      title: Email
+      type: object
+    Register:
+      additionalProperties: false
+      properties:
+        email:
+          format: email
+          title: Email
+          type: string
+        password:
+          maxLength: 256
+          minLength: 8
+          title: Password
+          type: string
+        invite_code:
+          maxLength: 128
+          title: Invite Code
+          type: string
+      required:
+      - email
+      - password
+      - invite_code
+      title: Register
+      type: object
+    Login:
+      additionalProperties: false
+      properties:
+        email:
+          format: email
+          title: Email
+          type: string
+        password:
+          maxLength: 256
+          title: Password
+          type: string
+      required:
+      - email
+      - password
+      title: Login
+      type: object
+    Confirm:
+      additionalProperties: false
+      properties:
+        email:
+          format: email
+          title: Email
+          type: string
+        code:
+          maxLength: 128
+          title: Code
+          type: string
+        new_password:
+          maxLength: 256
+          minLength: 8
+          title: New Password
+          type: string
+      required:
+      - email
+      - code
+      - new_password
+      title: Confirm
+      type: object
+    Delete:
+      additionalProperties: false
+      properties:
+        password:
+          maxLength: 256
+          title: Password
+          type: string
+      required:
+      - password
+      title: Delete
+      type: object
+    Change:
+      additionalProperties: false
+      properties:
+        old_password:
+          maxLength: 256
+          title: Old Password
+          type: string
+        new_password:
+          maxLength: 256
+          minLength: 8
+          title: New Password
+          type: string
+      required:
+      - old_password
+      - new_password
+      title: Change
+      type: object
+    Profile:
+      additionalProperties: false
+      properties:
+        is_student:
+          default: false
+          title: Is Student
+          type: boolean
+        credentials:
+          default: []
+          items:
+            type: string
+          maxItems: 50
+          title: Credentials
+          type: array
+        payment_methods:
+          default: []
+          items:
+            type: string
+          maxItems: 50
+          title: Payment Methods
+          type: array
+        monthly_budget_cents:
+          anyOf:
+          - maximum: 1000000000000
+            minimum: 0
+            type: integer
+          - type: 'null'
+          title: Monthly Budget Cents
+        region:
+          default: ''
+          maxLength: 100
+          title: Region
+          type: string
+        has_passport:
+          default: false
+          title: Has Passport
+          type: boolean
+      title: Profile
+      type: object
+    Invite:
+      additionalProperties: false
+      properties:
+        max_uses:
+          default: 1
+          maximum: 100
+          minimum: 1
+          title: Max Uses
+          type: integer
+      title: Invite
+      type: object
+    Issued:
+      additionalProperties: false
+      properties:
+        invite_code:
+          title: Invite Code
+          type: string
+        expires_at:
+          title: Expires At
+          type: integer
+      required:
+      - invite_code
+      - expires_at
+      title: Issued
+      type: object
+    User:
+      additionalProperties: false
+      properties:
+        email:
+          format: email
+          title: Email
+          type: string
+        id:
+          title: Id
+          type: string
+        role:
+          enum:
+          - admin
+          - user
+          title: Role
+          type: string
+        created_at:
+          title: Created At
+          type: integer
+      required:
+      - email
+      - id
+      - role
+      - created_at
+      title: User
+      type: object
+    AdminUser:
+      additionalProperties: false
+      properties:
+        email:
+          format: email
+          title: Email
+          type: string
+        id:
+          title: Id
+          type: string
+        role:
+          enum:
+          - admin
+          - user
+          title: Role
+          type: string
+        created_at:
+          title: Created At
+          type: integer
+        status:
+          enum:
+          - active
+          - disabled
+          - deleted
+          title: Status
+          type: string
+        last_login_at:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Last Login At
+      required:
+      - email
+      - id
+      - role
+      - created_at
+      - status
+      - last_login_at
+      title: AdminUser
+      type: object
+    Users:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminUser'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: Users
+      type: object
+    Token:
+      additionalProperties: false
+      properties:
+        token:
+          title: Token
+          type: string
+      required:
+      - token
+      title: Token
+      type: object
+    Session:
+      additionalProperties: false
+      properties:
+        token:
+          title: Token
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - token
+      - user
+      title: Session
+      type: object
+    Ok:
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          default: true
+          title: Ok
+          type: boolean
+      title: Ok
+      type: object
+    Health:
+      additionalProperties: false
+      properties:
+        version:
+          title: Version
+          type: string
+        db:
+          title: Db
+          type: boolean
+        sources:
+          additionalProperties:
+            type: integer
+          title: Sources
+          type: object
+        manual_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Manual Version
+      required:
+      - version
+      - db
+      - sources
+      - manual_version
+      title: Health
+      type: object
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          enum: [invalid_invite, email_taken, invalid_credentials, unauthorized, forbidden, not_found, rate_limited, invalid_reset_code, reset_code_expired, invalid_request, internal, method_not_allowed]
+        message:
+          type: string
+      required:
+      - code
+      - message
+      example:
+        code: invalid_reset_code
+        message: 验证码无效
+    Category:
+      type: object
+      properties:
+        key:
+          type: string
+        parent_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+        name:
+          type: string
+        price_basis:
+          type: string
+        spec_schema:
+          type: object
+        enabled:
+          type: boolean
+      required:
+      - key
+      - parent_key
+      - name
+      - price_basis
+      - spec_schema
+      - enabled
+    Source:
+      type: object
+      properties:
+        id:
+          type: integer
+        key:
+          type: string
+        name:
+          type: string
+        health:
+          type: string
+          enum:
+          - healthy
+          - degraded
+          - down
+          - disabled
+        attribution:
+          anyOf:
+          - type: string
+          - type: 'null'
+        last_ok_at:
+          anyOf:
+          - type: integer
+          - type: 'null'
+      required:
+      - id
+      - key
+      - name
+      - health
+      - attribution
+      - last_ok_at
+    Quote:
+      type: object
+      properties:
+        merchant_name:
+          type: string
+        delivery:
+          type: string
+        warranty_days:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        price_cents:
+          type: integer
+        fee_cents:
+          type: integer
+        shipping_cents:
+          type: integer
+        total_cents:
+          type: integer
+        currency:
+          const: CNY
+        tax_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+        coupon_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+        usdt_price:
+          anyOf:
+          - type: string
+          - type: 'null'
+        stock_status:
+          type: string
+          enum:
+          - in_stock
+          - out_of_stock
+          - unknown
+        spec_match:
+          type: string
+          enum:
+          - exact
+          - variant
+          - nonstandard
+        risk_flags:
+          type: array
+          items:
+            type: string
+        sponsored:
+          type: boolean
+        self_operated:
+          type: boolean
+        source_name:
+          type: string
+        source_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+        collected_at:
+          type: integer
+        verified_at:
+          type: integer
+        fresh:
+          type: boolean
+        degraded:
+          type: boolean
+        attribution:
+          anyOf:
+          - type: string
+          - type: 'null'
+        my_label:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - merchant_name
+      - delivery
+      - warranty_days
+      - price_cents
+      - fee_cents
+      - shipping_cents
+      - total_cents
+      - currency
+      - tax_note
+      - coupon_note
+      - usdt_price
+      - stock_status
+      - spec_match
+      - risk_flags
+      - sponsored
+      - self_operated
+      - source_name
+      - source_url
+      - collected_at
+      - verified_at
+      - fresh
+      - degraded
+      - attribution
+      - my_label
+      description: 凭据类 source_url 必须为空，仅供风险观察。过期不参与统计，超过30天不下发。缺失信任信息时标记 degraded。
+    Point:
+      type: object
+      properties:
+        date_label:
+          type: string
+          example: 12-14
+        min_cents:
+          type: integer
+        avg_cents:
+          type: integer
+      required:
+      - date_label
+      - min_cents
+      - avg_cents
+    History:
+      type: object
+      properties:
+        spu_id:
+          type: integer
+        daily_ratio:
+          anyOf:
+          - type: number
+          - type: 'null'
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/Point'
+      required:
+      - spu_id
+      - daily_ratio
+      - points
+    Deal:
+      type: object
+      properties:
+        id:
+          type: integer
+        category_key:
+          type: string
+        name:
+          type: string
+        risk_level:
+          type: string
+          enum:
+          - normal
+          - high
+        lowest_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        channel_count:
+          type: integer
+        median_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        insufficient:
+          type: boolean
+        usual_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        low_30d_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        historical_low_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        historical_low_at:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        attribution:
+          anyOf:
+          - type: string
+          - type: 'null'
+        currency:
+          type: string
+      required:
+      - id
+      - category_key
+      - name
+      - risk_level
+      - lowest_cents
+      - channel_count
+      - median_cents
+      - insufficient
+      - usual_cents
+      - low_30d_cents
+      - historical_low_cents
+      - historical_low_at
+      - attribution
+      - currency
+    Detail:
+      type: object
+      properties:
+        deal:
+          $ref: '#/components/schemas/Deal'
+        spec:
+          type: object
+        quotes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Quote'
+        history:
+          $ref: '#/components/schemas/History'
+      required:
+      - deal
+      - spec
+      - quotes
+      - history
+    Result:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - spu
+          - model
+          - merchant
+        key:
+          type: string
+        name:
+          type: string
+      required:
+      - type
+      - key
+      - name
+    Calc:
+      type: object
+      properties:
+        recharge_price:
+          type: number
+        group_ratio:
+          type: number
+        model_key:
+          type: string
+      required:
+      - recharge_price
+      - group_ratio
+    Rate:
+      type: object
+      properties:
+        model_key:
+          type: string
+        group_name:
+          type: string
+        effective_ratio:
+          type: number
+        input_cny_per_m:
+          anyOf:
+          - type: number
+          - type: 'null'
+        output_cny_per_m:
+          anyOf:
+          - type: number
+          - type: 'null'
+        cache_cny_per_m:
+          anyOf:
+          - type: number
+          - type: 'null'
+        official_discount:
+          anyOf:
+          - type: number
+          - type: 'null'
+      required:
+      - model_key
+      - group_name
+      - effective_ratio
+      - input_cny_per_m
+      - output_cny_per_m
+      - cache_cny_per_m
+      - official_discount
+    Site:
+      type: object
+      properties:
+        id:
+          type: integer
+        site_name:
+          type: string
+        recharge_verified:
+          type: boolean
+        effective_ratio:
+          type: number
+        sponsored:
+          type: boolean
+        self_operated:
+          type: boolean
+        fresh:
+          type: boolean
+        attribution:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - id
+      - site_name
+      - recharge_verified
+      - effective_ratio
+      - sponsored
+      - self_operated
+      - fresh
+      - attribution
+    SiteDetail:
+      type: object
+      properties:
+        site:
+          $ref: '#/components/schemas/Site'
+        rates:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rate'
+      required:
+      - site
+      - rates
+    Ranking:
+      type: object
+      properties:
+        official_input_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        sites:
+          type: array
+          items:
+            $ref: '#/components/schemas/Site'
+      required:
+      - official_input_cents
+      - sites
+    Calculation:
+      type: object
+      properties:
+        effective_ratio:
+          type: number
+        rates:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rate'
+      required:
+      - effective_ratio
+      - rates
+    Perk:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        value_note:
+          type: string
+        entry_url:
+          type: string
+        entry_hint:
+          type: string
+        verify_method:
+          type: string
+          enum:
+          - school_email
+          - student_id
+          - alipay
+          - jd_campus
+          - taobao
+          - other
+        required_credentials:
+          type: array
+          items:
+            type: string
+        expires_at:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        reverify_cycle_days:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        checked_at:
+          type: integer
+        maintain_cycle_days:
+          type: integer
+        status:
+          type: string
+          enum:
+          - active
+          - expired
+          - unverified
+        note:
+          type: string
+      required:
+      - key
+      - name
+      - category
+      - value_note
+      - entry_url
+      - entry_hint
+      - verify_method
+      - required_credentials
+      - expires_at
+      - reverify_cycle_days
+      - checked_at
+      - maintain_cycle_days
+      - status
+      - note
+    Library:
+      type: object
+      properties:
+        version:
+          type: string
+        updated_at:
+          type: integer
+        perks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Perk'
+      required:
+      - version
+      - updated_at
+      - perks
+    FavoriteInput:
+      type: object
+      properties:
+        target_type:
+          type: string
+          enum:
+          - spu
+          - source
+          - merchant
+        target_id:
+          type: string
+        target_price_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+      required:
+      - target_type
+      - target_id
+      - target_price_cents
+    LedgerInput:
+      type: object
+      properties:
+        spu_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        title:
+          type: string
+        merchant:
+          type: string
+        paid_cents:
+          type: integer
+        list_price_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        warranty_until:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        expires_at:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        order_no:
+          anyOf:
+          - type: string
+          - type: 'null'
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - active
+          - expired
+          - failed
+          - refunded
+      required:
+      - spu_id
+      - title
+      - merchant
+      - paid_cents
+      - list_price_cents
+      - warranty_until
+      - expires_at
+      - order_no
+      - note
+      - status
+    NoteInput:
+      type: object
+      properties:
+        merchant_key:
+          type: string
+        label:
+          type: string
+          enum:
+          - trusted
+          - backup
+          - blacklist
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - merchant_key
+      - label
+      - note
+    ChangeItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        previous_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        current_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+      required:
+      - id
+      - previous_cents
+      - current_cents
+    Run:
+      type: object
+      properties:
+        id:
+          type: integer
+        source_id:
+          type: integer
+        started_at:
+          type: integer
+        finished_at:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - ok
+          - partial
+          - failed
+        fetched_count:
+          type: integer
+        matched_count:
+          type: integer
+        error_summary:
+          anyOf:
+          - type: string
+          - type: 'null'
+        match_accuracy:
+          anyOf:
+          - type: number
+          - type: 'null'
+        freshness:
+          type: object
+        deviations:
+          type: array
+          items:
+            type: object
+      required:
+      - id
+      - source_id
+      - started_at
+      - finished_at
+      - status
+      - fetched_count
+      - matched_count
+      - error_summary
+      - match_accuracy
+      - freshness
+      - deviations
+    Raw:
+      type: object
+      properties:
+        id:
+          type: integer
+        source_id:
+          type: integer
+        raw_title:
+          type: string
+        raw_price_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        fetched_at:
+          type: integer
+      required:
+      - id
+      - source_id
+      - raw_title
+      - raw_price_cents
+      - fetched_at
+    Favorite:
+      allOf:
+      - $ref: '#/components/schemas/FavoriteInput'
+      - type: object
+        properties:
+          id:
+            type: integer
+        required:
+        - id
+    Ledger:
+      allOf:
+      - $ref: '#/components/schemas/LedgerInput'
+      - type: object
+        properties:
+          id:
+            type: integer
+        required:
+        - id
+    Note:
+      allOf:
+      - $ref: '#/components/schemas/NoteInput'
+      - type: object
+        properties:
+          id:
+            type: integer
+        required:
+        - id
+    PageDeal:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Deal'
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+    PageResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Result'
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+    PageSite:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Site'
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+    PageFavorite:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Favorite'
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+    PageChangeItem:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChangeItem'
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+    PageLedger:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ledger'
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+    PageNote:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Note'
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+    PageRun:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Run'
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+    PageRaw:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Raw'
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - items
+      - next_cursor

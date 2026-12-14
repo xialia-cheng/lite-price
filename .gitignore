@@ -19,3 +19,16 @@ local.properties
 *.jks
 keystore.properties
 .android-preview/
+
+# Server
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.db
+*.db-wal
+*.db-shm
+data-volume/
+.env.*
+!.env.example

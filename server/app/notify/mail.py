@@ -1,0 +1,46 @@
+import json
+import logging
+import smtplib
+import ssl
+from email.message import EmailMessage
+
+import httpx
+
+from app.core.config import settings as cfg
+
+
+class MailSender:
+    def send(self, email, code):
+        body = f"简比价重置验证码 {code}，10 分钟内有效。请勿转发。"
+        try:
+            if cfg.mail_provider == "console":
+                logging.warning(
+                    json.dumps({"development_mail": body}, ensure_ascii=False)
+                )
+            elif cfg.mail_provider == "resend":
+                httpx.post(
+                    "https://api.resend.com/emails",
+                    headers={
+                        "Authorization": "Bearer " + cfg.mail_api_key.get_secret_value()
+                    },
+                    json={
+                        "from": cfg.mail_from,
+                        "to": [email],
+                        "subject": "简比价验证码",
+                        "text": body,
+                    },
+                    timeout=10,
+                ).raise_for_status()
+            else:
+                msg = EmailMessage()
+                msg["From"] = cfg.mail_from
+                msg["To"] = email
+                msg["Subject"] = "简比价验证码"
+                msg.set_content(body)
+                with smtplib.SMTP_SSL(
+                    cfg.smtp_host, 465, context=ssl.create_default_context(), timeout=10
+                ) as smtp:
+                    smtp.login(cfg.smtp_user, cfg.smtp_password.get_secret_value())
+                    smtp.send_message(msg)
+        except Exception:
+            logging.error('{"event":"mail_failed"}')

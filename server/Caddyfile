@@ -1,0 +1,16 @@
+{$API_DOMAIN::80} {
+    @blocked {
+        path /v1/admin/*
+        not remote_ip {$ADMIN_ALLOW_IPS:127.0.0.1 172.16.0.0/12}
+    }
+    handle @blocked {
+        header Content-Type application/json
+        respond `{"code":"forbidden","message":"没有权限"}` 403
+    }
+    handle {
+        request_body {
+            max_size 1MB
+        }
+        reverse_proxy api:8000
+    }
+}

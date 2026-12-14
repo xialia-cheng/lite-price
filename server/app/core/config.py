@@ -1,0 +1,48 @@
+from typing import Literal
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
+    database_url: str = "sqlite:///liteprice.db"
+    jwt_secret: SecretStr
+    jwt_expire_days: int = 30
+    environment: Literal["development", "production"] = "development"
+    mail_provider: Literal["resend", "smtp", "console"] = "console"
+    mail_from: str = ""
+    mail_api_key: SecretStr = SecretStr("")
+    smtp_host: str = ""
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    admin_email: str = ""
+    collector_enabled: bool = False
+    backup_target: str = ""
+    backup_passphrase: SecretStr = SecretStr("")
+    log_level: str = "INFO"
+
+    @model_validator(mode="after")
+    def validate_config(self):
+        if len(self.jwt_secret.get_secret_value().encode()) < 32:
+            raise ValueError("JWT_SECRET requires 32 random bytes or more")
+        if self.environment == "production" and (
+            self.mail_provider == "console"
+            or not self.admin_email
+            or not self.backup_passphrase
+        ):
+            raise ValueError("Production requires mail, admin and backup credentials")
+        if self.mail_provider != "console" and not self.mail_from:
+            raise ValueError("Missing MAIL_FROM")
+        if self.mail_provider == "smtp" and not (
+            self.smtp_host and self.smtp_user and self.smtp_password
+        ):
+            raise ValueError("Missing SMTP settings")
+        if self.mail_provider == "resend" and not self.mail_api_key:
+            raise ValueError("Missing MAIL_API_KEY")
+        return self
+
+
+settings = Settings()

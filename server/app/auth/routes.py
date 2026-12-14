@@ -1,0 +1,389 @@
+import hmac
+import secrets
+import uuid
+from contextlib import contextmanager
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, BackgroundTasks, Query, Request
+from sqlalchemy import delete, func, insert, select, update
+
+from app.core.db import engine
+from app.core.schema import (
+    audit_log,
+    invite_codes,
+    login_attempts,
+    profiles,
+    reset_codes,
+    users,
+)
+from app.core.security import buckets, decode, digest, error, hasher, now, token, verify
+from app.notify.mail import MailSender
+from app.userdata import repository
+
+from . import models as m
+
+router = APIRouter(prefix="/v1")
+mail = MailSender()
+
+
+def ip(request):
+    return request.client.host if request.client else "unknown"
+
+
+def audit(db, action, uid, addr, detail=None):
+    db.execute(
+        insert(audit_log).values(
+            user_id=uid, ip=addr, action=action, created_at=now(), detail=detail
+        )
+    )
+
+
+@contextmanager
+def transaction(write=True):
+    with engine.begin() as db:
+        db.exec_driver_sql("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield db
+
+
+def count(db, table, *conditions):
+    return db.scalar(select(func.count()).select_from(table).where(*conditions))
+
+
+def guard(request, key, scope, limit=120, seconds=60):
+    for kind, value in [("ip", ip(request)), ("account", key)]:
+        if not buckets.allow((scope, kind, value), limit, seconds):
+            error("rate_limited", 429, seconds)
+
+
+def current(db, request, admin=False):
+    claims = decode(request.headers.get("authorization", ""))
+    guard(request, claims["sub"], "query")
+    user = db.execute(select(users).where(users.c.id == claims["sub"])).first()
+    if (
+        not user
+        or user.status != "active"
+        or user.token_version != claims["tv"]
+        or user.role != claims["role"]
+    ):
+        error("unauthorized", 401)
+    if admin and user.role != "admin":
+        error("forbidden", 403)
+    return user
+
+
+def public(row, model=m.User):
+    return model(**{k: getattr(row, k) for k in model.model_fields})
+
+
+def create_user(db, email, password_hash, invite_id=None, role="user"):
+    uid = str(uuid.uuid4())
+    user = db.execute(
+        insert(users)
+        .values(
+            id=uid,
+            email=email,
+            password_hash=password_hash,
+            role=role,
+            invite_code_id=invite_id,
+            created_at=now(),
+        )
+        .returning(*users.c)
+    ).one()
+    db.execute(
+        insert(profiles).values(
+            user_id=uid, updated_at=now(), **m.Profile().model_dump()
+        )
+    )
+    return user
+
+
+def issue(db, admin, max_uses):
+    code = secrets.token_urlsafe(24)
+    expires = now() + 7 * 86400
+    db.execute(
+        insert(invite_codes).values(
+            code_hash=digest("invite", code),
+            max_uses=max_uses,
+            expires_at=expires,
+            created_by=admin,
+            created_at=now(),
+        )
+    )
+    return m.Issued(invite_code=code, expires_at=expires)
+
+
+@router.post("/auth/register")
+def register(body: m.Register, request: Request) -> m.Session:
+    email = body.email.lower()
+    guard(request, digest("email", email), "register", 5, 3600)
+    hashed = hasher.hash(body.password)
+    with transaction() as db:
+        c = invite_codes.c
+        iid = db.scalar(
+            update(invite_codes)
+            .where(
+                c.code_hash == digest("invite", body.invite_code),
+                c.revoked == 0,
+                c.expires_at > now(),
+                c.used_count < c.max_uses,
+            )
+            .values(used_count=c.used_count + 1)
+            .returning(c.id)
+        )
+        if not iid:
+            error("invalid_invite")
+        if db.scalar(select(users.c.id).where(users.c.email == email)):
+            error("email_taken", 409)
+        user = create_user(db, email, hashed, iid)
+        audit(db, "register", user.id, ip(request))
+        return m.Session(token=token(user), user=public(user))
+
+
+@router.post("/auth/login")
+def login(body: m.Login, request: Request) -> m.Session:
+    email = body.email.lower()
+    key = digest("email", email)
+    addr = ip(request)
+    guard(request, key, "login", 60)
+    a = login_attempts.c
+    with transaction(False) as db:
+        if (
+            count(
+                db,
+                login_attempts,
+                a.ip == addr,
+                a.success == 0,
+                a.created_at > now() - 3600,
+            )
+            >= 20
+        ):
+            error("rate_limited", 429, 3600)
+        stored = db.scalar(select(users.c.password_hash).where(users.c.email == email))
+    valid = verify(stored, body.password)
+    with transaction() as db:
+        t = now()
+        user = db.execute(select(users).where(users.c.email == email)).first()
+        available = (
+            user
+            and user.status == "active"
+            and user.locked_until <= t
+            and user.password_hash == stored
+        )
+        success = bool(available and valid)
+        db.execute(
+            insert(login_attempts).values(
+                email_hash=key, ip=addr, success=success, created_at=t
+            )
+        )
+        if success:
+            db.execute(
+                update(users)
+                .where(users.c.id == user.id)
+                .values(failures=0, locked_until=0, last_login_at=t)
+            )
+            audit(db, "login", user.id, addr)
+            return m.Session(token=token(user), user=public(user))
+        if available:
+            failures = user.failures + 1
+            until = (
+                t + min(86400, 900 * 2 ** min(7, failures - 5)) if failures >= 5 else 0
+            )
+            db.execute(
+                update(users)
+                .where(users.c.id == user.id)
+                .values(failures=failures, locked_until=until)
+            )
+    # Failure counters must commit before raising.
+    error("invalid_credentials", 401)
+
+
+@router.post("/auth/reset-request")
+def reset_request(body: m.Email, request: Request, tasks: BackgroundTasks) -> m.Ok:
+    email = body.email.lower()
+    addr = ip(request)
+    key = digest("email", email)
+    if not buckets.allow(("reset-ip", addr), 60) or not buckets.allow(
+        ("reset-email", key), 10
+    ):
+        return m.Ok()
+    with transaction() as db:
+        t = now()
+        day = int(
+            datetime.fromtimestamp(t, ZoneInfo("Asia/Shanghai"))
+            .replace(hour=0, minute=0, second=0, microsecond=0)
+            .timestamp()
+        )
+        uid = db.scalar(
+            select(users.c.id).where(users.c.email == email, users.c.status == "active")
+        )
+        # Quotas survive daily deletion of expired codes.
+        a = audit_log.c
+        sent = a.action == "reset_sent"
+        if (
+            not uid
+            or count(db, audit_log, sent, a.detail == key, a.created_at > t - 60)
+            or count(db, audit_log, sent, a.detail == key, a.created_at >= day) >= 5
+            or count(db, audit_log, sent, a.ip == addr, a.created_at > t - 3600) >= 10
+        ):
+            return m.Ok()
+        code = f"{secrets.randbelow(1000000):06d}"
+        db.execute(
+            update(reset_codes).where(reset_codes.c.email == email).values(used=1)
+        )
+        db.execute(
+            insert(reset_codes).values(
+                email=email,
+                code_hash=digest("reset", email + ":" + code),
+                expires_at=t + 600,
+                created_at=t,
+                ip=addr,
+            )
+        )
+        audit(db, "reset_sent", uid, addr, key)
+    tasks.add_task(mail.send, email, code)
+    return m.Ok()
+
+
+def rotate(db, uid, hashed):
+    db.execute(
+        update(reset_codes)
+        .where(
+            reset_codes.c.email
+            == select(users.c.email).where(users.c.id == uid).scalar_subquery()
+        )
+        .values(used=1)
+    )
+    return db.execute(
+        update(users)
+        .where(users.c.id == uid)
+        .values(
+            password_hash=hashed,
+            token_version=users.c.token_version + 1,
+            failures=0,
+            locked_until=0,
+        )
+        .returning(*users.c)
+    ).one()
+
+
+@router.post("/auth/reset-confirm")
+def reset_confirm(body: m.Confirm, request: Request) -> m.Ok:
+    email = body.email.lower()
+    guard(request, digest("email", email), "confirm")
+    with transaction() as db:
+        c = reset_codes.c
+        row = db.execute(
+            select(reset_codes).where(c.email == email).order_by(c.id.desc()).limit(1)
+        ).first()
+        uid = db.scalar(
+            select(users.c.id).where(users.c.email == email, users.c.status == "active")
+        )
+        if not uid or not row or row.used or row.attempts >= 5:
+            error("invalid_reset_code")
+        if row.expires_at <= now():
+            error("reset_code_expired")
+        if hmac.compare_digest(row.code_hash, digest("reset", email + ":" + body.code)):
+            rotate(db, uid, hasher.hash(body.new_password))
+            audit(db, "reset", uid, ip(request))
+            return m.Ok()
+        db.execute(
+            update(reset_codes)
+            .where(c.id == row.id)
+            .values(attempts=row.attempts + 1, used=int(row.attempts >= 4))
+        )
+    error("invalid_reset_code")
+
+
+@router.get("/me")
+def me(request: Request) -> m.User:
+    with transaction(False) as db:
+        return public(current(db, request))
+
+
+@router.post("/me/change-password")
+def change(body: m.Change, request: Request) -> m.Token:
+    with transaction() as db:
+        user = current(db, request)
+        if not verify(user.password_hash, body.old_password):
+            error("invalid_credentials", 401)
+        updated = rotate(db, user.id, hasher.hash(body.new_password))
+        audit(db, "change_password", user.id, ip(request))
+        return m.Token(token=token(updated))
+
+
+@router.delete("/me")
+def remove(body: m.Delete, request: Request) -> m.Ok:
+    with transaction() as db:
+        user = current(db, request)
+        if not verify(user.password_hash, body.password):
+            error("invalid_credentials", 401)
+        repository.purge(db, user.id)
+        db.execute(delete(reset_codes).where(reset_codes.c.email == user.email))
+        db.execute(
+            update(users)
+            .where(users.c.id == user.id)
+            .values(
+                email=user.id + "@deleted.example.com",
+                password_hash="",
+                status="deleted",
+                token_version=user.token_version + 1,
+            )
+        )
+        audit(db, "delete", user.id, ip(request))
+        return m.Ok()
+
+
+@router.get("/me/profile")
+def profile(request: Request) -> m.Profile:
+    with transaction(False) as db:
+        return public(repository.get(db, profiles, current(db, request).id), m.Profile)
+
+
+@router.put("/me/profile")
+def put_profile(body: m.Profile, request: Request) -> m.Profile:
+    with transaction() as db:
+        repository.replace_profile(
+            db, current(db, request).id, dict(updated_at=now(), **body.model_dump())
+        )
+        return body
+
+
+@router.post("/admin/invite-codes")
+def invite(body: m.Invite, request: Request) -> m.Issued:
+    with transaction() as db:
+        admin = current(db, request, True)
+        audit(db, "admin_invite", admin.id, ip(request))
+        return issue(db, admin.id, body.max_uses)
+
+
+@router.get("/admin/users")
+def listing(
+    request: Request, cursor: str = "", limit: int = Query(50, ge=1, le=100)
+) -> m.Users:
+    with transaction(False) as db:
+        current(db, request, True)
+        rows = db.execute(
+            select(*(users.c[k] for k in m.AdminUser.model_fields))
+            .where(users.c.id > cursor)
+            .order_by(users.c.id)
+            .limit(limit + 1)
+        ).all()
+        return m.Users(
+            items=[public(r, m.AdminUser) for r in rows[:limit]],
+            next_cursor=rows[limit - 1].id if len(rows) > limit else None,
+        )
+
+
+@router.post("/admin/users/{id}/disable")
+def disable(id: str, request: Request) -> m.Ok:
+    with transaction() as db:
+        admin = current(db, request, True)
+        if not db.execute(
+            update(users)
+            .where(users.c.id == id, users.c.status == "active", users.c.role == "user")
+            .values(status="disabled", token_version=users.c.token_version + 1)
+        ).rowcount:
+            error("not_found", 404)
+        audit(db, "admin_disable", admin.id, ip(request), id)
+        return m.Ok()
