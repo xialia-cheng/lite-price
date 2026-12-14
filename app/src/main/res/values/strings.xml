@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">比价看板</string>
+    <string name="app_name">简比价</string>
     <string name="nav_compare">比价</string>
     <string name="nav_student_perks">学生优惠</string>
     <string name="nav_profile">我的</string>

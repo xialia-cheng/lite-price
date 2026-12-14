@@ -79,7 +79,6 @@ import com.example.ui.components.ElectricBluePillButton
 import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.IconBadgeCircle
-import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
 import com.example.ui.theme.AppThemeTokens
@@ -119,7 +118,7 @@ fun OfferDetailScreen(
             )
         },
     ) { _ ->
-        LiquidGlassBackdrop {
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter,

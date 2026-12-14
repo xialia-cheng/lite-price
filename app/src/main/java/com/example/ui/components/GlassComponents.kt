@@ -11,7 +11,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -76,21 +75,6 @@ enum class CapsuleTone {
     NEUTRAL,
     RED,
     BRAND,
-}
-
-/**
- * Ambient liquid-glass warm financial backdrop.
- * Uses subtle radial atmospheric light pools so frosted cards & floating glass navigation pop cleanly.
- */
-@Composable
-fun LiquidGlassBackdrop(
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    AmbientBackground(
-        modifier = modifier,
-        content = content,
-    )
 }
 
 /**
@@ -378,6 +362,7 @@ data class BottomNavTab(
     val label: String,
     val icon: ImageVector,
     val testTag: String,
+    val isFixed: Boolean = false,
 )
 
 /**

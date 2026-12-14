@@ -66,7 +66,6 @@ import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.GoogleBlue
 import com.example.ui.components.IconBadgeCircle
-import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.StatusCapsule
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.StudentPerksViewModel
@@ -123,7 +122,7 @@ fun StudentPerksScreen(
             )
         },
     ) { _ ->
-        LiquidGlassBackdrop {
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter,

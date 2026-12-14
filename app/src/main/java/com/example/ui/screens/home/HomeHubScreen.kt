@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.QuickTabId
-import com.example.ui.components.AmbientBackground
 import com.example.ui.components.GoogleBlue
 import com.example.ui.components.GoogleGreen
 import com.example.ui.components.GoogleRed
@@ -119,7 +118,7 @@ fun HomeHubScreen(
     onFeatureClick: (QuickTabId) -> Unit,
     onCategoryClick: (HomeCategoryTarget) -> Unit,
 ) {
-    AmbientBackground {
+    Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,

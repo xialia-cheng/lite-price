@@ -48,7 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.components.AmbientBackground
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorRetryCard
@@ -74,7 +73,7 @@ fun CompareScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasActiveDrawerFilters = uiState.filter.hasActiveDrawerFilters
 
-    AmbientBackground {
+    Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,

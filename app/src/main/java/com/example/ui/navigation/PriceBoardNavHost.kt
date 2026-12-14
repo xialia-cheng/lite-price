@@ -33,6 +33,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.model.QuickTabId
 import com.example.di.AppContainer
+import com.example.ui.components.AmbientBackground
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.FloatingGlassDock
 import com.example.ui.screens.auth.LoginScreen
@@ -95,12 +96,14 @@ fun PriceBoardApp(
                 label = "主页",
                 icon = Icons.Rounded.Home,
                 testTag = "bottom_tab_home",
+                isFixed = true,
             ),
             BottomNavTab(
                 route = AppRoutes.TAB_COMPARE,
                 label = "比价",
                 icon = Icons.Rounded.CompareArrows,
                 testTag = "bottom_tab_compare",
+                isFixed = true,
             ),
             BottomNavTab(
                 route = QuickTabId.WATCHLIST.route,
@@ -155,16 +158,15 @@ fun PriceBoardApp(
                 label = "我的",
                 icon = Icons.Rounded.Person,
                 testTag = "bottom_tab_profile",
+                isFixed = true,
             ),
         )
     }
 
     val enabledRoutes = remember(enabledQuickTabs) {
         buildSet {
-            add(AppRoutes.TAB_HOME)
-            add(AppRoutes.TAB_COMPARE)
+            allCandidateTabs.forEach { if (it.isFixed) add(it.route) }
             enabledQuickTabs.forEach { add(it.route) }
-            add(AppRoutes.TAB_PROFILE)
         }
     }
 
@@ -252,6 +254,7 @@ fun PriceBoardApp(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        AmbientBackground {}
         NavHost(
             navController = navController,
             startDestination = AppRoutes.TAB_HOME,

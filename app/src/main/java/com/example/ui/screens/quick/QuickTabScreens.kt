@@ -54,7 +54,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.OfficialPriceBenchmark
 import com.example.data.model.PurchasedOrderItem
 import com.example.data.model.SourceLatencyItem
-import com.example.ui.components.AmbientBackground
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FinancialCard
@@ -82,7 +81,7 @@ private fun QuickTabScaffold(
     trailingAction: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
-    AmbientBackground {
+    Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,

@@ -68,7 +68,6 @@ import com.example.ui.components.CapsuleTone
 import com.example.ui.components.ElectricBluePillButton
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.IconBadgeCircle
-import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.StatusCapsule
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.AuthViewModel
@@ -201,7 +200,7 @@ fun LoginScreen(
         viewModel.clearFeedback()
     }
 
-    LiquidGlassBackdrop {
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -365,7 +364,7 @@ fun RegisterScreen(
         viewModel.clearFeedback()
     }
 
-    LiquidGlassBackdrop {
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -512,7 +511,7 @@ fun ResetPasswordScreen(
         viewModel.clearFeedback()
     }
 
-    LiquidGlassBackdrop {
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()

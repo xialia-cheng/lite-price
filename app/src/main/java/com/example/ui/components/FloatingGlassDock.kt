@@ -67,7 +67,7 @@ fun FloatingGlassDock(
     modifier: Modifier = Modifier,
 ) {
     val activeTabs = remember(allCandidateTabs, enabledRoutes) {
-        allCandidateTabs.filter { it.route in enabledRoutes }
+        allCandidateTabs.filter { it.isFixed || it.route in enabledRoutes }
     }
     val activeCount = activeTabs.size.coerceAtLeast(3)
     val matchedIndex = activeTabs.indexOfFirst { it.route == currentRoute }
@@ -138,12 +138,11 @@ fun FloatingGlassDock(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    allCandidateTabs.forEachIndexed { idx, tab ->
-                        val isFixed = idx == 0 || idx == 1 || idx == allCandidateTabs.lastIndex
-                        val isEnabled = isFixed || tab.route in enabledRoutes
+                    allCandidateTabs.forEach { tab ->
+                        val isEnabled = tab.isFixed || tab.route in enabledRoutes
                         val isSelected = isEnabled && currentRoute == tab.route
 
-                        if (isFixed) {
+                        if (tab.isFixed) {
                             DockTabItem(
                                 tab = tab,
                                 isSelected = isSelected,
