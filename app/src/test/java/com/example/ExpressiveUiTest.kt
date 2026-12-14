@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsDisplayed
@@ -34,6 +33,7 @@ import com.example.ui.components.BottomNavTab
 import com.example.ui.components.BrandBadge
 import com.example.ui.components.FloatingGlassDock
 import com.example.ui.screens.home.HomeHubScreen
+import com.example.ui.screens.home.homeTileGradientStops
 import com.example.ui.screens.perks.StudentPerksScreen
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AppTheme
@@ -157,17 +157,17 @@ class ExpressiveUiTest {
             AppTheme(darkTheme = dark.value) {
                 val scheme = MaterialTheme.colorScheme
                 val tokens = AppThemeTokens.colors
-                Accent.entries.forEach { accent ->
-                    val pastel = tokens[accent].tint
-                        .copy(alpha = if (tokens.isDark) 0.10f else 0.06f)
-                        .compositeOver(scheme.surfaceContainerLowest)
-                    val bgLum = pastel.luminance()
+                val stops = homeTileGradientStops(scheme.surfaceContainerLowest, tokens.isDark)
+                assertEquals(4, stops.size)
+                stops.forEachIndexed { index, stop ->
+                    assertEquals(1f, stop.alpha, 0.001f)
+                    val bgLum = stop.luminance()
                     val primaryContrast = (maxOf(bgLum, scheme.onSurface.luminance()) + 0.05f) /
                         (minOf(bgLum, scheme.onSurface.luminance()) + 0.05f)
                     val secondaryContrast = (maxOf(bgLum, scheme.onSurfaceVariant.luminance()) + 0.05f) /
                         (minOf(bgLum, scheme.onSurfaceVariant.luminance()) + 0.05f)
-                    assertTrue("$accent primary contrast $primaryContrast < 4.5 (dark=${dark.value})", primaryContrast >= 4.5f)
-                    assertTrue("$accent secondary contrast $secondaryContrast < 4.5 (dark=${dark.value})", secondaryContrast >= 4.5f)
+                    assertTrue("Stop $index primary contrast $primaryContrast < 4.5 (dark=${dark.value})", primaryContrast >= 4.5f)
+                    assertTrue("Stop $index secondary contrast $secondaryContrast < 4.5 (dark=${dark.value})", secondaryContrast >= 4.5f)
                 }
             }
         }

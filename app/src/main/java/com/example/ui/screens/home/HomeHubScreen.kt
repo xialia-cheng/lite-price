@@ -51,6 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,6 +69,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.QuickTabId
 import com.example.data.repository.MAX_OPTIONAL_QUICK_TABS
+import com.example.ui.components.GoogleBlue
+import com.example.ui.components.GoogleGreen
+import com.example.ui.components.GoogleRed
+import com.example.ui.components.GoogleYellow
 import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.glassBorder
 import com.example.ui.components.glassSurfaceBrush
@@ -72,6 +80,16 @@ import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 
 private val HomeTileShape = RoundedCornerShape(26.dp)
+
+internal fun homeTileGradientStops(
+    baseSurface: Color,
+    isDark: Boolean,
+): List<Color> {
+    val tintAlpha = if (isDark) 0.07f else 0.04f
+    return listOf(GoogleBlue, GoogleGreen, GoogleYellow, GoogleRed).map { accent ->
+        accent.copy(alpha = tintAlpha).compositeOver(baseSurface)
+    }
+}
 
 private data class HomeFeatureEntry(
     val tabId: QuickTabId,
@@ -235,14 +253,20 @@ private fun HomeTile(
     val scheme = MaterialTheme.colorScheme
     val tokens = AppThemeTokens.colors
     val palette = tokens[accent]
-    val pastelBase = palette.tint
-        .copy(alpha = if (tokens.isDark) 0.10f else 0.06f)
-        .compositeOver(scheme.surfaceContainerLowest)
-    val tileSurface = pastelBase.copy(alpha = if (tokens.isDark) 0.92f else 0.94f)
-    val borderColor = if (pinned) {
-        palette.tint.copy(alpha = if (tokens.isDark) 0.50f else 0.42f)
+    val gradientColors = remember(scheme.surfaceContainerLowest, tokens.isDark) {
+        homeTileGradientStops(scheme.surfaceContainerLowest, tokens.isDark)
+    }
+    val tileBrush = remember(gradientColors) {
+        Brush.linearGradient(
+            colors = gradientColors,
+            start = Offset.Zero,
+            end = Offset.Infinite,
+        )
+    }
+    val borderColor = if (tokens.isDark) {
+        Color.White.copy(alpha = 0.14f)
     } else {
-        palette.tint.copy(alpha = if (tokens.isDark) 0.22f else 0.18f)
+        scheme.outlineVariant.copy(alpha = 0.45f)
     }
     Column(
         modifier = Modifier
@@ -252,8 +276,13 @@ private fun HomeTile(
                 scaleX = scale.value
                 scaleY = scale.value
             }
+            .shadow(
+                elevation = if (tokens.isDark) 3.dp else 2.5.dp,
+                shape = HomeTileShape,
+                clip = false,
+            )
             .clip(HomeTileShape)
-            .background(tileSurface)
+            .background(tileBrush)
             .border(1.dp, borderColor, HomeTileShape)
             .testTag(tag)
             .semantics {
