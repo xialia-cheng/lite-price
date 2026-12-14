@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -191,9 +191,9 @@ fun HomeHubScreen(
                     }
                 }
             }
-            itemsIndexed(features, key = { _, entry -> entry.tabId.name }) { index, entry ->
+            items(features, key = { it.tabId.name }) { entry ->
                 HomeTile(
-                    index, entry.tabId.label, entry.icon, entry.accent, "home_feature_${entry.tabId.name}",
+                    entry.tabId.label, entry.icon, entry.accent, "home_feature_${entry.tabId.name}",
                     subtitle = entry.subtitle,
                     pinned = entry.tabId in enabledQuickTabs,
                     onLongClick = {
@@ -206,9 +206,9 @@ fun HomeHubScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("品类直达", style = MaterialTheme.typography.titleSmall, color = tokens.primaryText)
             }
-            itemsIndexed(HomeCategoryTarget.entries, key = { _, target -> "category_${target.name}" }) { index, target ->
+            items(HomeCategoryTarget.entries, key = { "category_${it.name}" }) { target ->
                 HomeTile(
-                    features.size + index, target.label, target.icon, target.accent, "home_category_${target.name}",
+                    target.label, target.icon, target.accent, "home_category_${target.name}",
                     onClick = { onCategoryClick(target) },
                 )
             }
@@ -219,7 +219,6 @@ fun HomeHubScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeTile(
-    index: Int,
     title: String,
     icon: ImageVector,
     accent: Accent,
@@ -235,9 +234,12 @@ private fun HomeTile(
     val scheme = MaterialTheme.colorScheme
     val tokens = AppThemeTokens.colors
     val palette = tokens[accent]
-    val tileSurface = (if (index % 2 == 0) scheme.surfaceContainerLow else scheme.surfaceContainerLowest)
-        .copy(alpha = if (tokens.isDark) 0.90f else 0.94f)
-    val borderColor = scheme.outlineVariant.copy(alpha = if (tokens.isDark) 0.42f else 0.55f)
+    val tileSurface = scheme.surfaceContainerLowest.copy(alpha = if (tokens.isDark) 0.88f else 0.90f)
+    val borderColor = if (pinned) {
+        palette.tint.copy(alpha = if (tokens.isDark) 0.42f else 0.35f)
+    } else {
+        scheme.outlineVariant.copy(alpha = if (tokens.isDark) 0.42f else 0.55f)
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
