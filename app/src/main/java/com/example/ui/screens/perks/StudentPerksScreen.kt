@@ -133,6 +133,8 @@ fun StudentPerksScreen(
                         .fillMaxSize()
                         .statusBarsPadding(),
                     contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
                         top = 12.dp,
                         bottom = 112.dp,
                     ),
@@ -141,9 +143,7 @@ fun StudentPerksScreen(
                     item(key = "perks_header", contentType = "header") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -185,10 +185,10 @@ fun StudentPerksScreen(
                                 )
                             }
 
-                            // Row 1: Personal Eligibility Filter (full-bleed horizontal padding 16.dp)
+                            // Row 1: Personal Eligibility Filter
                             LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
                             ) {
                                 items(statusOptions, key = { it.second }) { (status, label) ->
                                     val selected = uiState.selectedStatus == status
@@ -207,10 +207,10 @@ fun StudentPerksScreen(
                                 }
                             }
 
-                            // Row 2: Category Filter (full-bleed horizontal padding 16.dp)
+                            // Row 2: Category Filter
                             LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
                             ) {
                                 items(categoryOptions, key = { it.first }) { (value, label) ->
                                     val selected = uiState.selectedCategory == value
@@ -229,12 +229,10 @@ fun StudentPerksScreen(
                     when {
                         uiState.errorMessage != null -> {
                             item(key = "perks_error", contentType = "error") {
-                                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                    ErrorRetryCard(
-                                        message = uiState.errorMessage!!,
-                                        onRetry = viewModel::retry,
-                                    )
-                                }
+                                ErrorRetryCard(
+                                    message = uiState.errorMessage!!,
+                                    onRetry = viewModel::retry,
+                                )
                             }
                         }
 
@@ -253,14 +251,12 @@ fun StudentPerksScreen(
 
                         uiState.perks.isEmpty() -> {
                             item(key = "perks_empty", contentType = "empty") {
-                                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                    EmptyStateCard(
-                                        title = "该条件下暂无匹配学生优惠",
-                                        subtitle = "可切换个人资格状态或品类标签查看其他权益",
-                                        actionLabel = "查看全部权益",
-                                        onAction = viewModel::resetFilters,
-                                    )
-                                }
+                                EmptyStateCard(
+                                    title = "该条件下暂无匹配学生优惠",
+                                    subtitle = "可切换个人资格状态或品类标签查看其他权益",
+                                    actionLabel = "查看全部权益",
+                                    onAction = viewModel::resetFilters,
+                                )
                             }
                         }
 
@@ -273,7 +269,6 @@ fun StudentPerksScreen(
                                 StudentPerkCard(
                                     perk = perk,
                                     onOpenOfficial = { openOfficialVerification(perk) },
-                                    modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                             }
                         }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudQueue
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +24,7 @@ private val brands = mapOf(
     "Anthropic Claude Pro" to R.drawable.ic_brand_claude_color,
     "Cursor" to R.drawable.ic_brand_cursor,
     "百度网盘" to R.drawable.ic_brand_baidu,
+    "WPS" to R.drawable.ic_brand_wps,
     "GitHub" to R.drawable.ic_brand_github,
     "JetBrains" to R.drawable.ic_brand_jetbrains,
     "Notion Plus" to R.drawable.ic_brand_notion,
@@ -37,6 +37,7 @@ private val brands = mapOf(
 private val monochrome = setOf(
     R.drawable.ic_brand_cursor, R.drawable.ic_brand_github, R.drawable.ic_brand_jetbrains,
     R.drawable.ic_brand_notion, R.drawable.ic_brand_anthropic, R.drawable.ic_brand_githubcopilot,
+    R.drawable.ic_brand_openai,
 )
 
 @Composable
@@ -55,7 +56,6 @@ fun BrandBadge(title: String) {
         } else {
             val icon = when {
                 title.startsWith("夸克网盘") -> Icons.Rounded.CloudQueue
-                title.startsWith("WPS") -> Icons.Rounded.Description
                 else -> Icons.Rounded.Subscriptions
             }
             Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = scheme.onSurface)

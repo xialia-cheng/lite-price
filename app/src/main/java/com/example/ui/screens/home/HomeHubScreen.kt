@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -13,9 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,9 +69,8 @@ import com.example.ui.components.glassBorder
 import com.example.ui.components.glassSurfaceBrush
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
-import com.example.ui.theme.ExpressiveShapes
 
-private val tileShapes = listOf(CircleShape, ExpressiveShapes.Cookie12Sided, RoundedCornerShape(26.dp))
+private val HomeTileShape = RoundedCornerShape(26.dp)
 
 private data class HomeFeatureEntry(
     val tabId: QuickTabId,
@@ -179,7 +179,7 @@ fun HomeHubScreen(
                 .statusBarsPadding().navigationBarsPadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -233,16 +233,22 @@ private fun HomeTile(
     val pressed by interaction.collectIsPressedAsState()
     val scale = animateFloatAsState(if (pressed) 0.968f else 1f, spring(0.65f, 500f), label = "tileScale")
     val scheme = MaterialTheme.colorScheme
-    val palette = AppThemeTokens.colors[accent]
-    val shape = tileShapes[index % tileShapes.size]
+    val tokens = AppThemeTokens.colors
+    val palette = tokens[accent]
+    val tileSurface = (if (index % 2 == 0) scheme.surfaceContainerLow else scheme.surfaceContainerLowest)
+        .copy(alpha = if (tokens.isDark) 0.90f else 0.94f)
+    val borderColor = scheme.outlineVariant.copy(alpha = if (tokens.isDark) 0.42f else 0.55f)
     Column(
-        modifier = Modifier.aspectRatio(1f)
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(118.dp)
             .graphicsLayer {
                 scaleX = scale.value
                 scaleY = scale.value
             }
-            .clip(shape)
-            .background(if (index % 2 == 0) scheme.surfaceContainerLow else scheme.surfaceContainerLowest)
+            .clip(HomeTileShape)
+            .background(tileSurface)
+            .border(1.dp, borderColor, HomeTileShape)
             .testTag(tag)
             .semantics {
                 if (onLongClick != null) stateDescription = if (pinned) "已固定至底栏" else "未固定"
@@ -254,7 +260,7 @@ private fun HomeTile(
                 onLongClick = onLongClick,
                 onClick = onClick,
             )
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {

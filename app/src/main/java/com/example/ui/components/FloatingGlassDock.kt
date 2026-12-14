@@ -38,6 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -56,7 +59,16 @@ fun FloatingGlassDock(
     modifier: Modifier = Modifier,
 ) {
     val tokens = AppThemeTokens.colors
-    val surface by animateColorAsState(tokens.elevatedSurface.copy(alpha = 0.92f), label = "dockGlass")
+    val surface by animateColorAsState(tokens.elevatedSurface, label = "dockGlass")
+    val bg = MaterialTheme.colorScheme.background
+    val scrimBrush = remember(bg, tokens.isDark) {
+        Brush.verticalGradient(
+            0.00f to Color.Transparent,
+            0.24f to bg.copy(alpha = if (tokens.isDark) 0.42f else 0.48f),
+            0.62f to bg.copy(alpha = if (tokens.isDark) 0.76f else 0.80f),
+            1.00f to bg.copy(alpha = if (tokens.isDark) 0.84f else 0.86f),
+        )
+    }
     val activeTabs = remember(allCandidateTabs, enabledRoutes) {
         allCandidateTabs.filter { it.isFixed || it.route in enabledRoutes }
     }
@@ -76,8 +88,9 @@ fun FloatingGlassDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(scrimBrush)
             .navigationBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
+            .padding(top = 18.dp, start = 20.dp, end = 20.dp, bottom = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -85,6 +98,11 @@ fun FloatingGlassDock(
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .height(66.dp)
+                .shadow(
+                    elevation = if (tokens.isDark) 12.dp else 8.dp,
+                    shape = CircleShape,
+                    clip = false,
+                )
                 .clip(CircleShape)
                 .background(surface)
                 .glassBorder(cornerRadius = 33.dp)
