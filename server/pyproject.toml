@@ -5,10 +5,10 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
  "fastapi>=0.115,<1", "uvicorn>=0.34", "sqlalchemy>=2,<3", "alembic>=1.15",
  "pydantic-settings>=2", "email-validator>=2", "argon2-cffi>=23", "PyJWT>=2.10,<3",
- "apscheduler>=3.11,<4", "httpx>=0.28", "tzdata"
+ "apscheduler>=3.11,<4", "httpx>=0.28", "tzdata", "pyyaml>=6"
 ]
 [dependency-groups]
-dev = ["pytest>=8", "openapi-spec-validator>=0.7", "pyyaml>=6", "ruff"]
+dev = ["pytest>=8", "openapi-spec-validator>=0.7", "ruff"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

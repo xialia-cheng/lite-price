@@ -1,0 +1,443 @@
+spus:
+- id: 1
+  key: chatgpt-plus
+  name: ChatGPT Plus
+  category_key: subscription
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: chatgpt-plus
+  - source: aiprice
+    product_key: gpt-plus
+  - source: aiprice
+    title_keywords:
+    - ChatGPT Plus
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 2
+  key: claude-pro
+  name: Claude Pro
+  category_key: subscription
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: claude-pro
+  - source: aiprice
+    title_keywords:
+    - Claude Pro
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 3
+  key: cursor-pro
+  name: Cursor Pro
+  category_key: subscription
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: cursor-pro
+  - source: aiprice
+    title_keywords:
+    - Cursor Pro
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 4
+  key: gemini-pro
+  name: Google AI Pro
+  category_key: subscription
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: gemini-pro
+  - source: aiprice
+    title_keywords:
+    - Google AI Pro
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 5
+  key: perplexity-pro
+  name: Perplexity Pro
+  category_key: subscription
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: perplexity-pro
+  - source: aiprice
+    title_keywords:
+    - Perplexity Pro
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 6
+  key: baidu-svip
+  name: 百度网盘超级会员
+  category_key: storage
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: baidu-svip
+  - source: aiprice
+    title_keywords:
+    - 百度网盘超级会员
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 7
+  key: quark-vip
+  name: 夸克网盘会员
+  category_key: storage
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: quark-vip
+  - source: aiprice
+    title_keywords:
+    - 夸克网盘会员
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 8
+  key: aliyun-vip
+  name: 阿里云盘会员
+  category_key: storage
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: aliyun-vip
+  - source: aiprice
+    title_keywords:
+    - 阿里云盘会员
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 9
+  key: xunlei-vip
+  name: 迅雷会员
+  category_key: storage
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: xunlei-vip
+  - source: aiprice
+    title_keywords:
+    - 迅雷会员
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 10
+  key: wps-pro
+  name: WPS 超级会员 Pro
+  category_key: office
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: wps-pro
+  - source: aiprice
+    title_keywords:
+    - WPS 超级会员 Pro
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 11
+  key: notion-plus
+  name: Notion Plus
+  category_key: office
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: notion-plus
+  - source: aiprice
+    title_keywords:
+    - Notion Plus
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 12
+  key: microsoft-365
+  name: Microsoft 365 个人版
+  category_key: office
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: microsoft-365
+  - source: aiprice
+    title_keywords:
+    - Microsoft 365 个人版
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 13
+  key: bilibili
+  name: 哔哩哔哩大会员
+  category_key: media
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: bilibili
+  - source: aiprice
+    title_keywords:
+    - 哔哩哔哩大会员
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 14
+  key: iqiyi
+  name: 爱奇艺黄金会员
+  category_key: media
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: iqiyi
+  - source: aiprice
+    title_keywords:
+    - 爱奇艺黄金会员
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 15
+  key: tencent-video
+  name: 腾讯视频 VIP
+  category_key: media
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: tencent-video
+  - source: aiprice
+    title_keywords:
+    - 腾讯视频 VIP
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 16
+  key: youku
+  name: 优酷 VIP
+  category_key: media
+  risk_level: normal
+  spec:
+    duration_days: 30
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: youku
+  - source: aiprice
+    title_keywords:
+    - 优酷 VIP
+    - 月卡
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+    - 成品号
+    - 共享
+    - 拼车
+    - 账号
+- id: 17
+  key: claude-account
+  name: Claude Pro 成品号
+  category_key: subscription
+  risk_level: high
+  spec:
+    duration_days: null
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: claude-account
+  - source: aiprice
+    title_keywords:
+    - Claude Pro 成品号
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用
+- id: 18
+  key: chatgpt-shared
+  name: ChatGPT Plus 共享账号
+  category_key: subscription
+  risk_level: high
+  spec:
+    duration_days: null
+    delivery: any
+  bindings:
+  - source: aiprice
+    product_key: chatgpt-shared
+  - source: aiprice
+    title_keywords:
+    - ChatGPT Plus 共享账号
+    exclude_keywords:
+    - 日抛
+    - 不含
+    - 年卡
+    - 季卡
+    - 试用

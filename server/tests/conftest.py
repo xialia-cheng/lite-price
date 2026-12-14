@@ -15,6 +15,11 @@ os.environ.update(
     DATABASE_URL=f"sqlite:///{temp.name}/test.db",
     MAIL_PROVIDER="console",
     ENVIRONMENT="development",
+    COLLECTOR_ENABLED="false",
+    AIPRICE_LOWEST_URL="",
+    AIPRICE_OFFICIAL_URL="",
+    NEW_API_BASE="",
+    SUB2API_PRICING_URL="",
 )
 from app.auth import routes
 from app.core.db import engine
@@ -40,3 +45,15 @@ def client(monkeypatch):
             )
             c.admin = {"Authorization": "Bearer " + routes.token(admin)}
         yield c
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    """Allow in-process ASGI and MockTransport only."""
+    import httpx
+
+    def block(*args, **kwargs):
+        pytest.fail("Network disabled in tests")
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", block)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", block)

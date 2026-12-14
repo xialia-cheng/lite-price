@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: 简比价
   version: 1.0.0
-  description: x-batch=1 本批实现，其余为后续契约。人民币整数分，时间为 Unix 秒，倍率与每百万 token 人民币单价保留四位小数。本人数据越权返回404。单
+  description: x-batch=1 和 2 均已实现。人民币整数分，时间为 Unix 秒，倍率与每百万 token 人民币单价保留四位小数。本人数据越权返回404。单
     JWT 有效30天。
 security:
 - Bearer: []
@@ -356,18 +356,21 @@ paths:
       description: 管理员角色且来源在白名单内
       parameters:
       - name: cursor
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          default: ''
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
-        required: false
-        in: query
+          title: Limit
   /v1/admin/users/{id}/disable:
     post:
       summary: 禁用并撤销令牌
@@ -395,10 +398,11 @@ paths:
       description: 管理员角色且来源在白名单内
       parameters:
       - name: id
+        in: path
         required: true
         schema:
           type: string
-        in: path
+          title: Id
   /v1/favorites:
     post:
       summary: 写入本人记录
@@ -454,10 +458,11 @@ paths:
       x-batch: 2
       parameters:
       - name: id
+        in: query
+        required: true
         schema:
           type: integer
-        required: true
-        in: query
+          title: Id
     get:
       summary: 本人收藏
       operationId: get_v1_favorites
@@ -489,22 +494,26 @@ paths:
       x-batch: 2
       parameters:
       - name: cursor
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
+          title: Limit
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
   /v1/ledger:
     post:
       summary: 写入本人记录
@@ -560,10 +569,11 @@ paths:
       x-batch: 2
       parameters:
       - name: id
+        in: query
+        required: true
         schema:
           type: integer
-        required: true
-        in: query
+          title: Id
     put:
       summary: 更新本人台账
       operationId: put_v1_ledger
@@ -624,22 +634,26 @@ paths:
       x-batch: 2
       parameters:
       - name: cursor
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
+          title: Limit
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
   /v1/merchant-notes:
     post:
       summary: 写入本人记录
@@ -695,10 +709,11 @@ paths:
       x-batch: 2
       parameters:
       - name: id
+        in: query
+        required: true
         schema:
           type: integer
-        required: true
-        in: query
+          title: Id
     get:
       summary: 本人店铺备注
       operationId: get_v1_merchant_notes
@@ -730,22 +745,26 @@ paths:
       x-batch: 2
       parameters:
       - name: cursor
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
+          title: Limit
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
   /v1/relay/calc:
     post:
       summary: 倍率试算
@@ -803,10 +822,11 @@ paths:
       description: 管理员角色且来源在白名单内
       parameters:
       - name: source_key
+        in: path
         required: true
         schema:
           type: string
-        in: path
+          title: Source Key
   /v1/meta/categories:
     get:
       summary: 品类树
@@ -820,6 +840,7 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Category'
+                title: Response Category List V1 Meta Categories Get
           headers:
             ETag:
               schema:
@@ -840,10 +861,12 @@ paths:
                 $ref: '#/components/schemas/Error'
       x-batch: 2
       parameters:
-      - in: header
-        name: If-None-Match
+      - name: If-None-Match
+        in: header
+        required: false
         schema:
           type: string
+          title: If-None-Match
   /v1/meta/sources:
     get:
       summary: 数据源与署名
@@ -857,6 +880,7 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Source'
+                title: Response Source List V1 Meta Sources Get
           headers:
             ETag:
               schema:
@@ -877,10 +901,12 @@ paths:
                 $ref: '#/components/schemas/Error'
       x-batch: 2
       parameters:
-      - in: header
-        name: If-None-Match
+      - name: If-None-Match
+        in: header
+        required: false
         schema:
           type: string
+          title: If-None-Match
   /v1/deals:
     get:
       summary: 默认排除高风险
@@ -913,50 +939,59 @@ paths:
       x-batch: 2
       parameters:
       - name: category
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Category
       - name: q
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Q
       - name: sort
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Sort
       - name: budget_max_cents
+        in: query
+        required: false
         schema:
           type: integer
-        required: false
-        in: query
+          title: Budget Max Cents
       - name: section
+        in: query
+        required: false
         schema:
-          type: string
           enum:
           - standard
           - high_risk
-        required: false
-        in: query
+          type: string
+          title: Section
       - name: cursor
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
+          title: Limit
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
   /v1/spu/{id}:
     get:
       summary: 商品详情
@@ -989,14 +1024,17 @@ paths:
       x-batch: 2
       parameters:
       - name: id
+        in: path
         required: true
         schema:
           type: integer
-        in: path
-      - in: header
-        name: If-None-Match
+          title: Id
+      - name: If-None-Match
+        in: header
+        required: false
         schema:
           type: string
+          title: If-None-Match
   /v1/spu/{id}/history:
     get:
       summary: 历史图谱
@@ -1029,19 +1067,23 @@ paths:
       x-batch: 2
       parameters:
       - name: id
+        in: path
         required: true
         schema:
           type: integer
-        in: path
+          title: Id
       - name: days
+        in: query
+        required: false
         schema:
           type: integer
+          title: Days
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
   /v1/search:
     get:
       summary: 跨品类搜索
@@ -1074,27 +1116,32 @@ paths:
       x-batch: 2
       parameters:
       - name: q
-        schema:
-          type: string
+        in: query
         required: true
-        in: query
-      - name: cursor
         schema:
           type: string
-        required: false
+          title: Q
+      - name: cursor
         in: query
+        required: false
+        schema:
+          type: string
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
+          title: Limit
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
   /v1/relay/sites:
     get:
       summary: 精选或最低倍率
@@ -1127,35 +1174,41 @@ paths:
       x-batch: 2
       parameters:
       - name: sort
-        schema:
-          type: string
-        required: false
         in: query
-      - name: view
+        required: false
         schema:
           type: string
+          title: Sort
+      - name: view
+        in: query
+        required: false
+        schema:
           enum:
           - curated
           - lowest
-        required: false
-        in: query
+          type: string
+          title: View
       - name: cursor
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
+          title: Limit
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
   /v1/relay/sites/{id}:
     get:
       summary: 站点详情
@@ -1188,14 +1241,17 @@ paths:
       x-batch: 2
       parameters:
       - name: id
+        in: path
         required: true
         schema:
           type: integer
-        in: path
-      - in: header
-        name: If-None-Match
+          title: Id
+      - name: If-None-Match
+        in: header
+        required: false
         schema:
           type: string
+          title: If-None-Match
   /v1/relay/models/{model_key}:
     get:
       summary: 模型排行
@@ -1228,14 +1284,17 @@ paths:
       x-batch: 2
       parameters:
       - name: model_key
+        in: path
         required: true
         schema:
           type: string
-        in: path
-      - in: header
-        name: If-None-Match
+          title: Model Key
+      - name: If-None-Match
+        in: header
+        required: false
         schema:
           type: string
+          title: If-None-Match
   /v1/student-perks:
     get:
       summary: 学生优惠库
@@ -1267,10 +1326,12 @@ paths:
                 $ref: '#/components/schemas/Error'
       x-batch: 2
       parameters:
-      - in: header
-        name: If-None-Match
+      - name: If-None-Match
+        in: header
+        required: false
         schema:
           type: string
+          title: If-None-Match
   /v1/favorites/changes:
     get:
       summary: 收藏涨跌
@@ -1303,22 +1364,26 @@ paths:
       x-batch: 2
       parameters:
       - name: cursor
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
+          title: Limit
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
   /v1/ledger/expiring:
     get:
       summary: 到期提醒
@@ -1351,27 +1416,32 @@ paths:
       x-batch: 2
       parameters:
       - name: days
+        in: query
+        required: false
         schema:
           type: integer
-        required: false
-        in: query
+          title: Days
       - name: cursor
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
+          title: Limit
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
   /v1/admin/collector-runs:
     get:
       summary: 采集质量
@@ -1405,22 +1475,26 @@ paths:
       description: 管理员角色且来源在白名单内
       parameters:
       - name: cursor
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
+          title: Limit
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
   /v1/admin/unmatched:
     get:
       summary: 待归类池
@@ -1454,22 +1528,26 @@ paths:
       description: 管理员角色且来源在白名单内
       parameters:
       - name: cursor
+        in: query
+        required: false
         schema:
           type: string
-        required: false
-        in: query
+          title: Cursor
       - name: limit
+        in: query
+        required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
           default: 50
+          title: Limit
+      - name: If-None-Match
+        in: header
         required: false
-        in: query
-      - in: header
-        name: If-None-Match
         schema:
           type: string
+          title: If-None-Match
 components:
   securitySchemes:
     Bearer:
@@ -1795,12 +1873,30 @@ components:
       properties:
         code:
           type: string
-          enum: [invalid_invite, email_taken, invalid_credentials, unauthorized, forbidden, not_found, rate_limited, invalid_reset_code, reset_code_expired, invalid_request, internal, method_not_allowed]
+          enum:
+          - invalid_invite
+          - email_taken
+          - invalid_credentials
+          - unauthorized
+          - forbidden
+          - not_found
+          - rate_limited
+          - invalid_reset_code
+          - reset_code_expired
+          - invalid_request
+          - internal
+          - method_not_allowed
+          - source_disabled
+          - collector_busy
+          - invalid_cursor
+          title: Code
         message:
           type: string
+          title: Message
       required:
       - code
       - message
+      title: Error
       example:
         code: invalid_reset_code
         message: 验证码无效
@@ -1809,18 +1905,25 @@ components:
       properties:
         key:
           type: string
+          title: Key
         parent_key:
           anyOf:
           - type: string
           - type: 'null'
+          title: Parent Key
         name:
           type: string
+          title: Name
         price_basis:
           type: string
+          title: Price Basis
         spec_schema:
+          additionalProperties: true
           type: object
+          title: Spec Schema
         enabled:
           type: boolean
+          title: Enabled
       required:
       - key
       - parent_key
@@ -1828,15 +1931,19 @@ components:
       - price_basis
       - spec_schema
       - enabled
+      title: Category
     Source:
       type: object
       properties:
         id:
           type: integer
+          title: Id
         key:
           type: string
+          title: Key
         name:
           type: string
+          title: Name
         health:
           type: string
           enum:
@@ -1844,14 +1951,17 @@ components:
           - degraded
           - down
           - disabled
+          title: Health
         attribution:
           anyOf:
           - type: string
           - type: 'null'
+          title: Attribution
         last_ok_at:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Last Ok At
       required:
       - id
       - key
@@ -1859,81 +1969,107 @@ components:
       - health
       - attribution
       - last_ok_at
+      title: Source
     Quote:
       type: object
       properties:
         merchant_name:
           type: string
+          title: Merchant Name
         delivery:
           type: string
+          title: Delivery
         warranty_days:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Warranty Days
         price_cents:
           type: integer
+          title: Price Cents
         fee_cents:
           type: integer
+          title: Fee Cents
         shipping_cents:
           type: integer
+          title: Shipping Cents
         total_cents:
           type: integer
+          title: Total Cents
         currency:
+          type: string
           const: CNY
+          title: Currency
         tax_note:
           anyOf:
           - type: string
           - type: 'null'
+          title: Tax Note
         coupon_note:
           anyOf:
           - type: string
           - type: 'null'
+          title: Coupon Note
         usdt_price:
           anyOf:
           - type: string
           - type: 'null'
+          title: Usdt Price
         stock_status:
           type: string
           enum:
           - in_stock
           - out_of_stock
           - unknown
+          title: Stock Status
         spec_match:
           type: string
           enum:
           - exact
           - variant
           - nonstandard
+          title: Spec Match
         risk_flags:
-          type: array
           items:
             type: string
+          type: array
+          title: Risk Flags
         sponsored:
           type: boolean
+          title: Sponsored
         self_operated:
           type: boolean
+          title: Self Operated
         source_name:
           type: string
+          title: Source Name
         source_url:
           anyOf:
           - type: string
           - type: 'null'
+          title: Source Url
         collected_at:
           type: integer
+          title: Collected At
         verified_at:
           type: integer
+          title: Verified At
         fresh:
           type: boolean
+          title: Fresh
         degraded:
           type: boolean
+          title: Degraded
         attribution:
           anyOf:
           - type: string
           - type: 'null'
+          title: Attribution
         my_label:
           anyOf:
           - type: string
           - type: 'null'
+          title: My Label
       required:
       - merchant_name
       - delivery
@@ -1959,86 +2095,109 @@ components:
       - degraded
       - attribution
       - my_label
+      title: Quote
       description: 凭据类 source_url 必须为空，仅供风险观察。过期不参与统计，超过30天不下发。缺失信任信息时标记 degraded。
     Point:
       type: object
       properties:
         date_label:
           type: string
+          title: Date Label
           example: 12-14
         min_cents:
           type: integer
+          title: Min Cents
         avg_cents:
           type: integer
+          title: Avg Cents
       required:
       - date_label
       - min_cents
       - avg_cents
+      title: Point
     History:
       type: object
       properties:
         spu_id:
           type: integer
+          title: Spu Id
         daily_ratio:
           anyOf:
           - type: number
           - type: 'null'
+          title: Daily Ratio
         points:
-          type: array
           items:
             $ref: '#/components/schemas/Point'
+          type: array
+          title: Points
       required:
       - spu_id
       - daily_ratio
       - points
+      title: History
     Deal:
       type: object
       properties:
         id:
           type: integer
+          title: Id
         category_key:
           type: string
+          title: Category Key
         name:
           type: string
+          title: Name
         risk_level:
           type: string
           enum:
           - normal
           - high
+          title: Risk Level
         lowest_cents:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Lowest Cents
         channel_count:
           type: integer
+          title: Channel Count
         median_cents:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Median Cents
         insufficient:
           type: boolean
+          title: Insufficient
         usual_cents:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Usual Cents
         low_30d_cents:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Low 30D Cents
         historical_low_cents:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Historical Low Cents
         historical_low_at:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Historical Low At
         attribution:
           anyOf:
           - type: string
           - type: 'null'
+          title: Attribution
         currency:
           type: string
+          title: Currency
       required:
       - id
       - category_key
@@ -2054,17 +2213,21 @@ components:
       - historical_low_at
       - attribution
       - currency
+      title: Deal
     Detail:
       type: object
       properties:
         deal:
           $ref: '#/components/schemas/Deal'
         spec:
+          additionalProperties: true
           type: object
+          title: Spec
         quotes:
-          type: array
           items:
             $ref: '#/components/schemas/Quote'
+          type: array
+          title: Quotes
         history:
           $ref: '#/components/schemas/History'
       required:
@@ -2072,6 +2235,7 @@ components:
       - spec
       - quotes
       - history
+      title: Detail
     Result:
       type: object
       properties:
@@ -2081,51 +2245,66 @@ components:
           - spu
           - model
           - merchant
+          title: Type
         key:
           type: string
+          title: Key
         name:
           type: string
+          title: Name
       required:
       - type
       - key
       - name
+      title: Result
     Calc:
       type: object
       properties:
         recharge_price:
           type: number
+          title: Recharge Price
         group_ratio:
           type: number
+          title: Group Ratio
         model_key:
           type: string
+          title: Model Key
       required:
       - recharge_price
       - group_ratio
+      title: Calc
     Rate:
       type: object
       properties:
         model_key:
           type: string
+          title: Model Key
         group_name:
           type: string
+          title: Group Name
         effective_ratio:
           type: number
+          title: Effective Ratio
         input_cny_per_m:
           anyOf:
           - type: number
           - type: 'null'
+          title: Input Cny Per M
         output_cny_per_m:
           anyOf:
           - type: number
           - type: 'null'
+          title: Output Cny Per M
         cache_cny_per_m:
           anyOf:
           - type: number
           - type: 'null'
+          title: Cache Cny Per M
         official_discount:
           anyOf:
           - type: number
           - type: 'null'
+          title: Official Discount
       required:
       - model_key
       - group_name
@@ -2134,27 +2313,36 @@ components:
       - output_cny_per_m
       - cache_cny_per_m
       - official_discount
+      title: Rate
     Site:
       type: object
       properties:
         id:
           type: integer
+          title: Id
         site_name:
           type: string
+          title: Site Name
         recharge_verified:
           type: boolean
+          title: Recharge Verified
         effective_ratio:
           type: number
+          title: Effective Ratio
         sponsored:
           type: boolean
+          title: Sponsored
         self_operated:
           type: boolean
+          title: Self Operated
         fresh:
           type: boolean
+          title: Fresh
         attribution:
           anyOf:
           - type: string
           - type: 'null'
+          title: Attribution
       required:
       - id
       - site_name
@@ -2164,18 +2352,21 @@ components:
       - self_operated
       - fresh
       - attribution
+      title: Site
     SiteDetail:
       type: object
       properties:
         site:
           $ref: '#/components/schemas/Site'
         rates:
-          type: array
           items:
             $ref: '#/components/schemas/Rate'
+          type: array
+          title: Rates
       required:
       - site
       - rates
+      title: SiteDetail
     Ranking:
       type: object
       properties:
@@ -2183,40 +2374,55 @@ components:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Official Input Cents
         sites:
-          type: array
           items:
             $ref: '#/components/schemas/Site'
+          type: array
+          title: Sites
       required:
       - official_input_cents
       - sites
+      title: Ranking
     Calculation:
       type: object
       properties:
         effective_ratio:
           type: number
+          title: Effective Ratio
         rates:
-          type: array
           items:
             $ref: '#/components/schemas/Rate'
+          type: array
+          title: Rates
       required:
       - effective_ratio
       - rates
+      title: Calculation
     Perk:
       type: object
       properties:
+        stale:
+          type: boolean
+          title: Stale
         key:
           type: string
+          title: Key
         name:
           type: string
+          title: Name
         category:
           type: string
+          title: Category
         value_note:
           type: string
+          title: Value Note
         entry_url:
           type: string
+          title: Entry Url
         entry_hint:
           type: string
+          title: Entry Hint
         verify_method:
           type: string
           enum:
@@ -2226,31 +2432,40 @@ components:
           - jd_campus
           - taobao
           - other
+          title: Verify Method
         required_credentials:
-          type: array
           items:
             type: string
+          type: array
+          title: Required Credentials
         expires_at:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Expires At
         reverify_cycle_days:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Reverify Cycle Days
         checked_at:
           type: integer
+          title: Checked At
         maintain_cycle_days:
           type: integer
+          title: Maintain Cycle Days
         status:
           type: string
           enum:
           - active
           - expired
           - unverified
+          title: Status
         note:
           type: string
+          title: Note
       required:
+      - stale
       - key
       - name
       - category
@@ -2265,21 +2480,26 @@ components:
       - maintain_cycle_days
       - status
       - note
+      title: Perk
     Library:
       type: object
       properties:
         version:
           type: string
+          title: Version
         updated_at:
           type: integer
+          title: Updated At
         perks:
-          type: array
           items:
             $ref: '#/components/schemas/Perk'
+          type: array
+          title: Perks
       required:
       - version
       - updated_at
       - perks
+      title: Library
     FavoriteInput:
       type: object
       properties:
@@ -2289,16 +2509,20 @@ components:
           - spu
           - source
           - merchant
+          title: Target Type
         target_id:
           type: string
+          title: Target Id
         target_price_cents:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Target Price Cents
       required:
       - target_type
       - target_id
       - target_price_cents
+      title: FavoriteInput
     LedgerInput:
       type: object
       properties:
@@ -2306,32 +2530,41 @@ components:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Spu Id
         title:
           type: string
+          title: Title
         merchant:
           type: string
+          title: Merchant
         paid_cents:
           type: integer
+          title: Paid Cents
         list_price_cents:
           anyOf:
           - type: integer
           - type: 'null'
+          title: List Price Cents
         warranty_until:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Warranty Until
         expires_at:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Expires At
         order_no:
           anyOf:
           - type: string
           - type: 'null'
+          title: Order No
         note:
           anyOf:
           - type: string
           - type: 'null'
+          title: Note
         status:
           type: string
           enum:
@@ -2339,6 +2572,7 @@ components:
           - expired
           - failed
           - refunded
+          title: Status
       required:
       - spu_id
       - title
@@ -2350,79 +2584,101 @@ components:
       - order_no
       - note
       - status
+      title: LedgerInput
     NoteInput:
       type: object
       properties:
         merchant_key:
           type: string
+          title: Merchant Key
         label:
           type: string
           enum:
           - trusted
           - backup
           - blacklist
+          title: Label
         note:
           anyOf:
           - type: string
           - type: 'null'
+          title: Note
       required:
       - merchant_key
       - label
       - note
+      title: NoteInput
     ChangeItem:
       type: object
       properties:
         id:
           type: integer
+          title: Id
         previous_cents:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Previous Cents
         current_cents:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Current Cents
       required:
       - id
       - previous_cents
       - current_cents
+      title: ChangeItem
     Run:
       type: object
       properties:
         id:
           type: integer
+          title: Id
         source_id:
           type: integer
+          title: Source Id
         started_at:
           type: integer
+          title: Started At
         finished_at:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Finished At
         status:
           type: string
           enum:
           - ok
           - partial
           - failed
+          title: Status
         fetched_count:
           type: integer
+          title: Fetched Count
         matched_count:
           type: integer
+          title: Matched Count
         error_summary:
           anyOf:
           - type: string
           - type: 'null'
+          title: Error Summary
         match_accuracy:
           anyOf:
           - type: number
           - type: 'null'
+          title: Match Accuracy
         freshness:
+          additionalProperties: true
           type: object
+          title: Freshness
         deviations:
-          type: array
           items:
+            additionalProperties: true
             type: object
+          type: array
+          title: Deviations
       required:
       - id
       - source_id
@@ -2435,177 +2691,304 @@ components:
       - match_accuracy
       - freshness
       - deviations
+      title: Run
     Raw:
       type: object
       properties:
         id:
           type: integer
+          title: Id
         source_id:
           type: integer
+          title: Source Id
         raw_title:
           type: string
+          title: Raw Title
         raw_price_cents:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Raw Price Cents
         fetched_at:
           type: integer
+          title: Fetched At
       required:
       - id
       - source_id
       - raw_title
       - raw_price_cents
       - fetched_at
+      title: Raw
     Favorite:
-      allOf:
-      - $ref: '#/components/schemas/FavoriteInput'
-      - type: object
-        properties:
-          id:
-            type: integer
-        required:
-        - id
+      type: object
+      properties:
+        target_type:
+          type: string
+          enum:
+          - spu
+          - source
+          - merchant
+          title: Target Type
+        target_id:
+          type: string
+          title: Target Id
+        target_price_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Target Price Cents
+        id:
+          type: integer
+          title: Id
+      required:
+      - target_type
+      - target_id
+      - target_price_cents
+      - id
+      title: Favorite
     Ledger:
-      allOf:
-      - $ref: '#/components/schemas/LedgerInput'
-      - type: object
-        properties:
-          id:
-            type: integer
-        required:
-        - id
+      type: object
+      properties:
+        spu_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Spu Id
+        title:
+          type: string
+          title: Title
+        merchant:
+          type: string
+          title: Merchant
+        paid_cents:
+          type: integer
+          title: Paid Cents
+        list_price_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: List Price Cents
+        warranty_until:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Warranty Until
+        expires_at:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Expires At
+        order_no:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Order No
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+        status:
+          type: string
+          enum:
+          - active
+          - expired
+          - failed
+          - refunded
+          title: Status
+        id:
+          type: integer
+          title: Id
+      required:
+      - spu_id
+      - title
+      - merchant
+      - paid_cents
+      - list_price_cents
+      - warranty_until
+      - expires_at
+      - order_no
+      - note
+      - status
+      - id
+      title: Ledger
     Note:
-      allOf:
-      - $ref: '#/components/schemas/NoteInput'
-      - type: object
-        properties:
-          id:
-            type: integer
-        required:
-        - id
+      type: object
+      properties:
+        merchant_key:
+          type: string
+          title: Merchant Key
+        label:
+          type: string
+          enum:
+          - trusted
+          - backup
+          - blacklist
+          title: Label
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+        id:
+          type: integer
+          title: Id
+      required:
+      - merchant_key
+      - label
+      - note
+      - id
+      title: Note
     PageDeal:
       type: object
       properties:
         items:
-          type: array
           items:
             $ref: '#/components/schemas/Deal'
+          type: array
+          title: Items
         next_cursor:
           anyOf:
           - type: string
           - type: 'null'
+          title: Next Cursor
       required:
       - items
       - next_cursor
+      title: PageDeal
     PageResult:
       type: object
       properties:
         items:
-          type: array
           items:
             $ref: '#/components/schemas/Result'
+          type: array
+          title: Items
         next_cursor:
           anyOf:
           - type: string
           - type: 'null'
+          title: Next Cursor
       required:
       - items
       - next_cursor
+      title: PageResult
     PageSite:
       type: object
       properties:
         items:
-          type: array
           items:
             $ref: '#/components/schemas/Site'
+          type: array
+          title: Items
         next_cursor:
           anyOf:
           - type: string
           - type: 'null'
+          title: Next Cursor
       required:
       - items
       - next_cursor
+      title: PageSite
     PageFavorite:
       type: object
       properties:
         items:
-          type: array
           items:
             $ref: '#/components/schemas/Favorite'
+          type: array
+          title: Items
         next_cursor:
           anyOf:
           - type: string
           - type: 'null'
+          title: Next Cursor
       required:
       - items
       - next_cursor
+      title: PageFavorite
     PageChangeItem:
       type: object
       properties:
         items:
-          type: array
           items:
             $ref: '#/components/schemas/ChangeItem'
+          type: array
+          title: Items
         next_cursor:
           anyOf:
           - type: string
           - type: 'null'
+          title: Next Cursor
       required:
       - items
       - next_cursor
+      title: PageChangeItem
     PageLedger:
       type: object
       properties:
         items:
-          type: array
           items:
             $ref: '#/components/schemas/Ledger'
+          type: array
+          title: Items
         next_cursor:
           anyOf:
           - type: string
           - type: 'null'
+          title: Next Cursor
       required:
       - items
       - next_cursor
+      title: PageLedger
     PageNote:
       type: object
       properties:
         items:
-          type: array
           items:
             $ref: '#/components/schemas/Note'
+          type: array
+          title: Items
         next_cursor:
           anyOf:
           - type: string
           - type: 'null'
+          title: Next Cursor
       required:
       - items
       - next_cursor
+      title: PageNote
     PageRun:
       type: object
       properties:
         items:
-          type: array
           items:
             $ref: '#/components/schemas/Run'
+          type: array
+          title: Items
         next_cursor:
           anyOf:
           - type: string
           - type: 'null'
+          title: Next Cursor
       required:
       - items
       - next_cursor
+      title: PageRun
     PageRaw:
       type: object
       properties:
         items:
-          type: array
           items:
             $ref: '#/components/schemas/Raw'
+          type: array
+          title: Items
         next_cursor:
           anyOf:
           - type: string
           - type: 'null'
+          title: Next Cursor
       required:
       - items
       - next_cursor
+      title: PageRaw

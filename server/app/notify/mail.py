@@ -12,6 +12,12 @@ from app.core.config import settings as cfg
 class MailSender:
     def send(self, email, code):
         body = f"简比价重置验证码 {code}，10 分钟内有效。请勿转发。"
+        self.deliver(email, "简比价验证码", body)
+
+    def alert(self, email, body):
+        self.deliver(email, "简比价采集告警", body)
+
+    def deliver(self, email, subject, body):
         try:
             if cfg.mail_provider == "console":
                 logging.warning(
@@ -26,7 +32,7 @@ class MailSender:
                     json={
                         "from": cfg.mail_from,
                         "to": [email],
-                        "subject": "简比价验证码",
+                        "subject": subject,
                         "text": body,
                     },
                     timeout=10,
@@ -35,7 +41,7 @@ class MailSender:
                 msg = EmailMessage()
                 msg["From"] = cfg.mail_from
                 msg["To"] = email
-                msg["Subject"] = "简比价验证码"
+                msg["Subject"] = subject
                 msg.set_content(body)
                 with smtplib.SMTP_SSL(
                     cfg.smtp_host, 465, context=ssl.create_default_context(), timeout=10

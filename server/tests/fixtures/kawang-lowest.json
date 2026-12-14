@@ -1,0 +1,56 @@
+{
+  "source": "https://aiprice.club/",
+  "license": "CC BY 4.0，转载请注明来源 AI价网（aiprice.club）并附 https://aiprice.club/ 链接",
+  "updated_at": "2026-12-13T22:29:22+08:00",
+  "count": 5,
+  "fields": [
+    "date",
+    "product",
+    "url",
+    "lowest_cny",
+    "shops",
+    "in_stock_offers"
+  ],
+  "items": [
+    {
+      "date": "2026-12-13",
+      "product": "GPT Plus",
+      "url": "https://aiprice.club/market/category/gpt-plus",
+      "lowest_cny": 11.5,
+      "shops": 1355,
+      "in_stock_offers": 11001
+    },
+    {
+      "date": "2026-12-13",
+      "product": "接码",
+      "url": "https://aiprice.club/market/category/phone-verification",
+      "lowest_cny": 0.02,
+      "shops": 877,
+      "in_stock_offers": 6030
+    },
+    {
+      "date": "2026-12-13",
+      "product": "Gmail",
+      "url": "https://aiprice.club/market/category/gmail",
+      "lowest_cny": 0.03,
+      "shops": 626,
+      "in_stock_offers": 2555
+    },
+    {
+      "date": "2026-12-13",
+      "product": "Claude Pro",
+      "url": "https://aiprice.club/market/category/claude-pro",
+      "lowest_cny": 139.0,
+      "shops": 392,
+      "in_stock_offers": 917
+    },
+    {
+      "date": "2026-12-13",
+      "product": "Cursor",
+      "url": "https://aiprice.club/market/category/cursor",
+      "lowest_cny": 49.9,
+      "shops": 154,
+      "in_stock_offers": 342
+    }
+  ]
+}

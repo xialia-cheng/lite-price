@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     admin_email: str = ""
     collector_enabled: bool = False
+    aiprice_lowest_url: str = "https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/kawang-lowest.json"
+    aiprice_official_url: str = "https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/official-price.json"
+    new_api_base: str = ""
+    sub2api_pricing_url: str = ""
     backup_target: str = ""
     backup_passphrase: SecretStr = SecretStr("")
     log_level: str = "INFO"

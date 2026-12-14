@@ -113,7 +113,7 @@ def issue(db, admin, max_uses):
     return m.Issued(invite_code=code, expires_at=expires)
 
 
-@router.post("/auth/register")
+@router.post("/auth/register", response_description="成功")
 def register(body: m.Register, request: Request) -> m.Session:
     email = body.email.lower()
     guard(request, digest("email", email), "register", 5, 3600)
@@ -140,7 +140,7 @@ def register(body: m.Register, request: Request) -> m.Session:
         return m.Session(token=token(user), user=public(user))
 
 
-@router.post("/auth/login")
+@router.post("/auth/login", response_description="成功")
 def login(body: m.Login, request: Request) -> m.Session:
     email = body.email.lower()
     key = digest("email", email)
@@ -198,7 +198,7 @@ def login(body: m.Login, request: Request) -> m.Session:
     error("invalid_credentials", 401)
 
 
-@router.post("/auth/reset-request")
+@router.post("/auth/reset-request", response_description="成功")
 def reset_request(body: m.Email, request: Request, tasks: BackgroundTasks) -> m.Ok:
     email = body.email.lower()
     addr = ip(request)
@@ -267,7 +267,7 @@ def rotate(db, uid, hashed):
     ).one()
 
 
-@router.post("/auth/reset-confirm")
+@router.post("/auth/reset-confirm", response_description="成功")
 def reset_confirm(body: m.Confirm, request: Request) -> m.Ok:
     email = body.email.lower()
     guard(request, digest("email", email), "confirm")
@@ -295,13 +295,13 @@ def reset_confirm(body: m.Confirm, request: Request) -> m.Ok:
     error("invalid_reset_code")
 
 
-@router.get("/me")
+@router.get("/me", response_description="成功")
 def me(request: Request) -> m.User:
     with transaction(False) as db:
         return public(current(db, request))
 
 
-@router.post("/me/change-password")
+@router.post("/me/change-password", response_description="成功")
 def change(body: m.Change, request: Request) -> m.Token:
     with transaction() as db:
         user = current(db, request)
@@ -312,7 +312,7 @@ def change(body: m.Change, request: Request) -> m.Token:
         return m.Token(token=token(updated))
 
 
-@router.delete("/me")
+@router.delete("/me", response_description="成功")
 def remove(body: m.Delete, request: Request) -> m.Ok:
     with transaction() as db:
         user = current(db, request)
@@ -334,13 +334,13 @@ def remove(body: m.Delete, request: Request) -> m.Ok:
         return m.Ok()
 
 
-@router.get("/me/profile")
+@router.get("/me/profile", response_description="成功")
 def profile(request: Request) -> m.Profile:
     with transaction(False) as db:
         return public(repository.get(db, profiles, current(db, request).id), m.Profile)
 
 
-@router.put("/me/profile")
+@router.put("/me/profile", response_description="成功")
 def put_profile(body: m.Profile, request: Request) -> m.Profile:
     with transaction() as db:
         repository.replace_profile(
@@ -349,7 +349,7 @@ def put_profile(body: m.Profile, request: Request) -> m.Profile:
         return body
 
 
-@router.post("/admin/invite-codes")
+@router.post("/admin/invite-codes", response_description="成功")
 def invite(body: m.Invite, request: Request) -> m.Issued:
     with transaction() as db:
         admin = current(db, request, True)
@@ -357,7 +357,7 @@ def invite(body: m.Invite, request: Request) -> m.Issued:
         return issue(db, admin.id, body.max_uses)
 
 
-@router.get("/admin/users")
+@router.get("/admin/users", response_description="成功")
 def listing(
     request: Request, cursor: str = "", limit: int = Query(50, ge=1, le=100)
 ) -> m.Users:
@@ -375,7 +375,7 @@ def listing(
         )
 
 
-@router.post("/admin/users/{id}/disable")
+@router.post("/admin/users/{id}/disable", response_description="成功")
 def disable(id: str, request: Request) -> m.Ok:
     with transaction() as db:
         admin = current(db, request, True)

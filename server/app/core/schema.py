@@ -439,3 +439,10 @@ app_meta = Table(
     Column("key", Text, primary_key=True),
     Column("value", Text, nullable=False),
 )
+
+quotes.append_column(Column("baseline_cents", Integer))
+relay_quotes.append_column(
+    Column("rankable", Integer, nullable=False, server_default="0")
+)
+official_prices.append_column(Column("input_per_m", Numeric(20, 8)))
+collector_runs.append_column(Column("quality", JSON))

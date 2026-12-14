@@ -328,6 +328,7 @@ dependencies = [
     { name = "httpx" },
     { name = "pydantic-settings" },
     { name = "pyjwt" },
+    { name = "pyyaml" },
     { name = "sqlalchemy" },
     { name = "tzdata" },
     { name = "uvicorn" },
@@ -337,7 +338,6 @@ dependencies = [
 dev = [
     { name = "openapi-spec-validator" },
     { name = "pytest" },
-    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -351,6 +351,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28" },
     { name = "pydantic-settings", specifier = ">=2" },
     { name = "pyjwt", specifier = ">=2.10,<3" },
+    { name = "pyyaml", specifier = ">=6" },
     { name = "sqlalchemy", specifier = ">=2,<3" },
     { name = "tzdata" },
     { name = "uvicorn", specifier = ">=0.34" },
@@ -360,7 +361,6 @@ requires-dist = [
 dev = [
     { name = "openapi-spec-validator", specifier = ">=0.7" },
     { name = "pytest", specifier = ">=8" },
-    { name = "pyyaml", specifier = ">=6" },
     { name = "ruff" },
 ]
 

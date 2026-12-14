@@ -1,5 +1,6 @@
 import json
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -10,13 +11,35 @@ from starlette.exceptions import HTTPException
 
 from app.auth.models import Health
 from app.auth.routes import router
+from app.catalog.models import Error
+from app.catalog.registry import sync
+from app.catalog.routes import router as business
 from app.core.config import settings
 from app.core.db import engine
 from app.core.schema import app_meta, sources
 
-app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
+
+@asynccontextmanager
+async def lifespan(app):
+    with engine.begin() as db:
+        sync(db)
+    yield
+
+
+app = FastAPI(
+    lifespan=lifespan,
+    responses={"default": {"model": Error}},
+    openapi_url=None,
+    docs_url=None,
+    redoc_url=None,
+    redirect_slashes=False,
+)
 app.include_router(router)
+app.include_router(business)
 messages = dict(
+    source_disabled="数据源未启用",
+    collector_busy="采集任务等待中",
+    invalid_cursor="分页游标无效",
     invalid_invite="邀请码无效",
     email_taken="邮箱已注册",
     invalid_credentials="邮箱或密码错误",
@@ -72,11 +95,11 @@ async def safe_log(request: Request, call_next):
             )
         )
     )
-    response.headers["Cache-Control"] = "no-store"
+    response.headers.setdefault("Cache-Control", "no-store")
     return response
 
 
-@app.get("/health")
+@app.get("/health", response_description="成功")
 def health() -> Health:
     counts = {"healthy": 0, "degraded": 0, "down": 0}
     try:

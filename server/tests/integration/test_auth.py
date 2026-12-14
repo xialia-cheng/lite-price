@@ -60,7 +60,9 @@ def confirm(c, code, name=email):
 
 def test_health_and_errors(client):
     c = client
-    assert c.get("/health").json()["sources"] == dict(healthy=0, degraded=0, down=0)
+    assert c.get("/health").json()["sources"] == dict(
+        healthy=0, degraded=0, down=0, disabled=5
+    )
     assert c.get("/docs").json()["code"] == "not_found"
     assert c.get(me).status_code == 401
     assert c.post(auth + "register", json={}).json()["code"] == "invalid_request"
@@ -237,9 +239,10 @@ def test_private_data(client):
 
 
 def test_ip_limits_and_audit(client, caplog):
+    import logging
+
     from app.core.schema import login_attempts
     from app.core.security import digest
-    import logging
 
     c = client
     caplog.set_level(logging.INFO)
@@ -307,3 +310,52 @@ def test_jwt_and_worker(client):
     assert len(c.sent) == 1
     with routes.transaction(False) as db:
         assert db.scalar(select(func.count()).select_from(reset_codes)) == 0
+
+
+def test_private_api_and_etags(client):
+    c = client
+    a = signup(c)
+    b = signup(c, "other@example.com")
+    assert c.get("/v1/admin/unmatched", headers=a).status_code == 403
+    assert c.post("/v1/admin/collectors/litellm/run", headers=b).status_code == 403
+    payloads = {
+        "ledger": dict(
+            title="会员",
+            merchant="one",
+            spu_id=1,
+            paid_cents=2000,
+            list_price_cents=None,
+            warranty_until=None,
+            expires_at=routes.now() + 3600,
+            order_no=None,
+            note=None,
+            status="active",
+        ),
+        "favorites": dict(target_type="spu", target_id="1", target_price_cents=None),
+        "merchant-notes": dict(merchant_key="one", label="trusted", note="private"),
+    }
+    for name, body in payloads.items():
+        url = "/v1/" + name
+        r = c.post(url, json=body, headers=a)
+        assert r.status_code == 200, r.text
+        rid = r.json()["id"]
+        listing = c.get(url, headers=a)
+        assert listing.json()["items"] == [r.json()]
+        assert (
+            c.get(url, headers={**b, "If-None-Match": listing.headers["etag"]}).json()[
+                "items"
+            ]
+            == []
+        )
+        if name == "ledger":
+            assert c.get(url + "/expiring", headers=a).json()["items"] == [r.json()]
+            assert c.put(url, headers=b, json=r.json()).status_code == 404
+            assert (
+                c.put(url, headers=a, json={**r.json(), "paid_cents": 3000}).json()[
+                    "paid_cents"
+                ]
+                == 3000
+            )
+        assert c.delete(url, params=dict(id=rid), headers=b).status_code == 404
+        assert c.delete(url, params=dict(id=rid), headers=a).status_code == 200
+        assert not c.get(url, headers=a).json()["items"]

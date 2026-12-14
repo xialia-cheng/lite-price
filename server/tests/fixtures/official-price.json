@@ -1,0 +1,35 @@
+{
+  "source": "https://aiprice.club/",
+  "license": "CC BY 4.0，转载请注明来源 AI价网（aiprice.club）并附 https://aiprice.club/ 链接",
+  "updated_at": "2026-12-13T22:29:22+08:00",
+  "count": 2,
+  "fields": [
+    "date",
+    "plan",
+    "url",
+    "us_price",
+    "cheapest_region",
+    "cheapest_cny",
+    "regions"
+  ],
+  "items": [
+    {
+      "date": "2026-12-13",
+      "plan": "GPT Plus",
+      "url": "https://aiprice.club/official-price/gpt-plus",
+      "us_price": "$20.00（约 ¥134）",
+      "cheapest_region": "菲律宾 App Store ₱ 999.00（约 ¥104）",
+      "cheapest_cny": 104,
+      "regions": 233
+    },
+    {
+      "date": "2026-12-13",
+      "plan": "Claude Pro",
+      "url": "https://aiprice.club/official-price/claude-pro",
+      "us_price": "$20.00（约 ¥134）",
+      "cheapest_region": "巴基斯坦 App Store Rs 4,900.00（约 ¥118）",
+      "cheapest_cny": 118,
+      "regions": 237
+    }
+  ]
+}

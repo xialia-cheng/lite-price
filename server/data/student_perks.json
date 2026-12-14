@@ -1,0 +1,330 @@
+{
+  "version": "2026-12-14.1",
+  "updated_at": 1797177600,
+  "perks": [
+    {
+      "key": "github",
+      "name": "GitHub学生开发包",
+      "category": "dev",
+      "value_note": "核对在读证明和学校邮箱",
+      "entry_url": "https://education.github.com/pack",
+      "entry_hint": "核对在读证明和学校邮箱",
+      "verify_method": "school_email",
+      "required_credentials": [
+        "school_email"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 1796659200,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "日期沿用客户端样本，待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "jetbrains",
+      "name": "JetBrains教育许可",
+      "category": "dev",
+      "value_note": "通过学校邮箱申请个人教育授权",
+      "entry_url": "https://www.jetbrains.com/community/education/",
+      "entry_hint": "通过学校邮箱申请个人教育授权",
+      "verify_method": "school_email",
+      "required_credentials": [
+        "school_email"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 1796832000,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "日期沿用客户端样本，待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "notion",
+      "name": "Notion教育计划",
+      "category": "office",
+      "value_note": "使用高校邮箱申请个人工作区升级",
+      "entry_url": "https://www.notion.com/product/notion-for-education",
+      "entry_hint": "使用高校邮箱申请个人工作区升级",
+      "verify_method": "school_email",
+      "required_credentials": [
+        "school_email"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 1796400000,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "日期沿用客户端样本，待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "azure",
+      "name": "Azure学生计划",
+      "category": "cloud",
+      "value_note": "使用学校账号验证学生资格",
+      "entry_url": "https://azure.microsoft.com/en-us/free/students/",
+      "entry_hint": "使用学校账号验证学生资格",
+      "verify_method": "school_email",
+      "required_credentials": [
+        "school_email"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 1796054400,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "日期沿用客户端样本，待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "figma",
+      "name": "Figma教育计划",
+      "category": "design",
+      "value_note": "核对院校并提交学生身份",
+      "entry_url": "https://www.figma.com/education/",
+      "entry_hint": "核对院校并提交学生身份",
+      "verify_method": "student_id",
+      "required_credentials": [
+        "student_id"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 1796486400,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "日期沿用客户端样本，待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "cursor",
+      "name": "Cursor学生计划",
+      "category": "dev",
+      "value_note": "在学生入口核对支持地区和学校",
+      "entry_url": "https://cursor.com/students",
+      "entry_hint": "在学生入口核对支持地区和学校",
+      "verify_method": "school_email",
+      "required_credentials": [
+        "school_email"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 1796918400,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "日期沿用客户端样本，待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "music",
+      "name": "AppleMusic学生订阅",
+      "category": "music",
+      "value_note": "在订阅选项中验证高校身份",
+      "entry_url": "https://support.apple.com/en-us/106008",
+      "entry_hint": "在订阅选项中验证高校身份",
+      "verify_method": "student_id",
+      "required_credentials": [
+        "student_id"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 1795881600,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "日期沿用客户端样本，待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "aliyun",
+      "name": "阿里云高校计划",
+      "category": "cloud",
+      "value_note": "进入高校计划完成学生认证",
+      "entry_url": "https://university.aliyun.com/",
+      "entry_hint": "进入高校计划完成学生认证",
+      "verify_method": "student_id",
+      "required_credentials": [
+        "student_id"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 1796745600,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "日期沿用客户端样本，待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "wps",
+      "name": "WPS校园服务",
+      "category": "office",
+      "value_note": "通过学校信息中心核实校园授权",
+      "entry_url": "https://edu.wps.cn/",
+      "entry_hint": "通过学校信息中心核实校园授权",
+      "verify_method": "other",
+      "required_credentials": [
+        "campus_license"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 0,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "tencent",
+      "name": "腾讯云校园计划",
+      "category": "cloud",
+      "value_note": "核对学生认证与当前活动",
+      "entry_url": "https://cloud.tencent.com/act/campus",
+      "entry_hint": "核对学生认证与当前活动",
+      "verify_method": "student_id",
+      "required_credentials": [
+        "student_id"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 0,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "autodesk",
+      "name": "Autodesk教育许可",
+      "category": "design",
+      "value_note": "提交在读信息验证教育资格",
+      "entry_url": "https://www.autodesk.com/education/edu-software/overview",
+      "entry_hint": "提交在读信息验证教育资格",
+      "verify_method": "student_id",
+      "required_credentials": [
+        "student_id"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 0,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "adobe",
+      "name": "Adobe学生与教师计划",
+      "category": "design",
+      "value_note": "在教育定价页面核对学生折扣",
+      "entry_url": "https://www.adobe.com/creativecloud/buy/students.html",
+      "entry_hint": "在教育定价页面核对学生折扣",
+      "verify_method": "student_id",
+      "required_credentials": [
+        "student_id"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 0,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "microsoft",
+      "name": "Microsoft365教育版",
+      "category": "office",
+      "value_note": "使用学校邮箱查询所在院校资格",
+      "entry_url": "https://www.microsoft.com/en-us/education/products/office",
+      "entry_hint": "使用学校邮箱查询所在院校资格",
+      "verify_method": "school_email",
+      "required_credentials": [
+        "school_email"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 0,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "spotify",
+      "name": "Spotify学生订阅",
+      "category": "music",
+      "value_note": "按所在地区完成在读身份验证",
+      "entry_url": "https://www.spotify.com/us/student/",
+      "entry_hint": "按所在地区完成在读身份验证",
+      "verify_method": "student_id",
+      "required_credentials": [
+        "student_id"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 0,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "apple",
+      "name": "Apple教育商店",
+      "category": "hardware",
+      "value_note": "在教育商店核对高校资格",
+      "entry_url": "https://www.apple.com.cn/cn-edu/store",
+      "entry_hint": "在教育商店核对高校资格",
+      "verify_method": "student_id",
+      "required_credentials": [
+        "student_id"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 0,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "mathworks",
+      "name": "MATLAB校园许可",
+      "category": "dev",
+      "value_note": "用高校邮箱查询校园授权",
+      "entry_url": "https://www.mathworks.com/academia/tah-portal.html",
+      "entry_hint": "用高校邮箱查询校园授权",
+      "verify_method": "school_email",
+      "required_credentials": [
+        "school_email"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 0,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "unidays",
+      "name": "UNiDAYS学生认证",
+      "category": "campus",
+      "value_note": "选择学校并完成在读验证",
+      "entry_url": "https://www.unidays.com/",
+      "entry_hint": "选择学校并完成在读验证",
+      "verify_method": "school_email",
+      "required_credentials": [
+        "school_email"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 0,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "待官方复核，实际资格和有效期以官方为准"
+    },
+    {
+      "key": "solidworks",
+      "name": "SOLIDWORKS学生版",
+      "category": "design",
+      "value_note": "通过学校确认学生许可及获取方式",
+      "entry_url": "https://www.solidworks.com/product/students",
+      "entry_hint": "通过学校确认学生许可及获取方式",
+      "verify_method": "other",
+      "required_credentials": [
+        "campus_license"
+      ],
+      "expires_at": null,
+      "reverify_cycle_days": null,
+      "checked_at": 0,
+      "maintain_cycle_days": 90,
+      "status": "unverified",
+      "note": "待官方复核，实际资格和有效期以官方为准"
+    }
+  ]
+}
