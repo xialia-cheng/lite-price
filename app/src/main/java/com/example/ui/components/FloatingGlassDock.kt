@@ -39,8 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -49,6 +47,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AppThemeTokens
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 
 @Composable
 fun FloatingGlassDock(
@@ -57,16 +59,25 @@ fun FloatingGlassDock(
     currentRoute: String?,
     onSelectTab: (BottomNavTab) -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
 ) {
     val tokens = AppThemeTokens.colors
     val surface by animateColorAsState(tokens.elevatedSurface, label = "dockGlass")
-    val bg = MaterialTheme.colorScheme.background
-    val scrimBrush = remember(bg, tokens.isDark) {
-        Brush.verticalGradient(
-            0.00f to Color.Transparent,
-            0.24f to bg.copy(alpha = if (tokens.isDark) 0.42f else 0.48f),
-            0.62f to bg.copy(alpha = if (tokens.isDark) 0.76f else 0.80f),
-            1.00f to bg.copy(alpha = if (tokens.isDark) 0.84f else 0.86f),
+    val glassTint by animateColorAsState(
+        tokens.elevatedSurface.copy(alpha = if (tokens.isDark) 0.78f else 0.74f),
+        label = "dockGlassTint",
+    )
+    val fallbackTintColor by animateColorAsState(
+        tokens.elevatedSurface.copy(alpha = 0.96f),
+        label = "dockFallbackTint",
+    )
+    val hazeStyle = remember(surface, glassTint, fallbackTintColor) {
+        HazeStyle(
+            backgroundColor = surface,
+            tint = HazeTint(glassTint),
+            blurRadius = 22.dp,
+            noiseFactor = 0.06f,
+            fallbackTint = HazeTint(fallbackTintColor),
         )
     }
     val activeTabs = remember(allCandidateTabs, enabledRoutes) {
@@ -88,9 +99,8 @@ fun FloatingGlassDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(scrimBrush)
             .navigationBarsPadding()
-            .padding(top = 18.dp, start = 20.dp, end = 20.dp, bottom = 14.dp),
+            .padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -104,7 +114,13 @@ fun FloatingGlassDock(
                     clip = false,
                 )
                 .clip(CircleShape)
-                .background(surface)
+                .then(
+                    if (hazeState != null) {
+                        Modifier.hazeEffect(state = hazeState, style = hazeStyle)
+                    } else {
+                        Modifier.background(surface)
+                    },
+                )
                 .glassBorder(cornerRadius = 33.dp)
                 .clickable(
                     interactionSource = dockBlockInteraction,

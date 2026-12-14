@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -234,11 +235,14 @@ private fun HomeTile(
     val scheme = MaterialTheme.colorScheme
     val tokens = AppThemeTokens.colors
     val palette = tokens[accent]
-    val tileSurface = scheme.surfaceContainerLowest.copy(alpha = if (tokens.isDark) 0.88f else 0.90f)
+    val pastelBase = palette.tint
+        .copy(alpha = if (tokens.isDark) 0.10f else 0.06f)
+        .compositeOver(scheme.surfaceContainerLowest)
+    val tileSurface = pastelBase.copy(alpha = if (tokens.isDark) 0.92f else 0.94f)
     val borderColor = if (pinned) {
-        palette.tint.copy(alpha = if (tokens.isDark) 0.42f else 0.35f)
+        palette.tint.copy(alpha = if (tokens.isDark) 0.50f else 0.42f)
     } else {
-        scheme.outlineVariant.copy(alpha = if (tokens.isDark) 0.42f else 0.55f)
+        palette.tint.copy(alpha = if (tokens.isDark) 0.22f else 0.18f)
     }
     Column(
         modifier = Modifier

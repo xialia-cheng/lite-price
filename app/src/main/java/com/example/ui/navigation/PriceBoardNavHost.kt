@@ -61,6 +61,8 @@ import com.example.viewmodel.OfferDetailViewModel
 import com.example.viewmodel.ProfileViewModel
 import com.example.viewmodel.QuickTabViewModel
 import com.example.viewmodel.StudentPerksViewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 
 @Composable
@@ -272,20 +274,27 @@ fun PriceBoardApp(
         }
     }
 
+    val hazeState = remember { HazeState() }
+
     Box(modifier = Modifier.fillMaxSize()) {
         val activeRoute = if (currentRoute == AppRoutes.SUBPAGE_PATTERN) {
             val name = backStackEntry?.arguments?.getString(AppRoutes.ARG_TAB_ID)
             QuickTabId.entries.firstOrNull { it.name == name }?.route
         } else currentRoute
-        AmbientBackground(
-            activeRoute = activeRoute,
-            accent = allCandidateTabs.firstOrNull { it.route == activeRoute }?.accent ?: Accent.YELLOW,
-        )
-        NavHost(
-            navController = navController,
-            startDestination = AppRoutes.TAB_HOME,
-            modifier = Modifier.fillMaxSize(),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState),
         ) {
+            AmbientBackground(
+                activeRoute = activeRoute,
+                accent = allCandidateTabs.firstOrNull { it.route == activeRoute }?.accent ?: Accent.YELLOW,
+            )
+            NavHost(
+                navController = navController,
+                startDestination = AppRoutes.TAB_HOME,
+                modifier = Modifier.fillMaxSize(),
+            ) {
             composable(AppRoutes.AUTH_LOGIN) {
                 val authVm: AuthViewModel = viewModel(
                     factory = AuthViewModel.factory(appContainer.authRepository),
@@ -478,6 +487,7 @@ fun PriceBoardApp(
                     onSignedOut = { navigateClearingBackStack(AppRoutes.AUTH_LOGIN) },
                 )
             }
+            }
         }
 
         if (showBottomBar) {
@@ -486,6 +496,7 @@ fun PriceBoardApp(
                 enabledRoutes = enabledRoutes,
                 currentRoute = currentRoute,
                 onSelectTab = { tab -> switchToDockTab(tab.route) },
+                hazeState = hazeState,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

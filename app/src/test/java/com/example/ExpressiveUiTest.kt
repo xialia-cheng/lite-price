@@ -1,10 +1,22 @@
 package com.example
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,11 +30,17 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.example.data.model.EligibilityStatus
 import com.example.data.repository.FakeStudentPerkRepository
+import com.example.ui.components.BottomNavTab
 import com.example.ui.components.BrandBadge
+import com.example.ui.components.FloatingGlassDock
 import com.example.ui.screens.home.HomeHubScreen
 import com.example.ui.screens.perks.StudentPerksScreen
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppTheme
+import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.StudentPerksViewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -131,5 +149,74 @@ class ExpressiveUiTest {
         compose.runOnIdle { assertEquals(EligibilityStatus.ONE_STEP_AWAY, model.uiState.value.selectedStatus) }
         compose.onNodeWithTag("perk_status_暂不符合").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(EligibilityStatus.NOT_ELIGIBLE, model.uiState.value.selectedStatus) }
+    }
+
+    @Test fun homePastelTileSurfacesMaintainWcagContrastInBothThemes() {
+        val dark = mutableStateOf(false)
+        compose.setContent {
+            AppTheme(darkTheme = dark.value) {
+                val scheme = MaterialTheme.colorScheme
+                val tokens = AppThemeTokens.colors
+                Accent.entries.forEach { accent ->
+                    val pastel = tokens[accent].tint
+                        .copy(alpha = if (tokens.isDark) 0.10f else 0.06f)
+                        .compositeOver(scheme.surfaceContainerLowest)
+                    val bgLum = pastel.luminance()
+                    val primaryContrast = (maxOf(bgLum, scheme.onSurface.luminance()) + 0.05f) /
+                        (minOf(bgLum, scheme.onSurface.luminance()) + 0.05f)
+                    val secondaryContrast = (maxOf(bgLum, scheme.onSurfaceVariant.luminance()) + 0.05f) /
+                        (minOf(bgLum, scheme.onSurfaceVariant.luminance()) + 0.05f)
+                    assertTrue("$accent primary contrast $primaryContrast < 4.5 (dark=${dark.value})", primaryContrast >= 4.5f)
+                    assertTrue("$accent secondary contrast $secondaryContrast < 4.5 (dark=${dark.value})", secondaryContrast >= 4.5f)
+                }
+            }
+        }
+        compose.waitForIdle()
+        dark.value = true
+        compose.waitForIdle()
+    }
+
+    @Test fun floatingGlassDockRendersAndClicksWithNullAndLiveHazeState() {
+        val dark = mutableStateOf(false)
+        val useHaze = mutableStateOf(false)
+        val selectedRoute = mutableStateOf("tab_home")
+        val tabs = listOf(
+            BottomNavTab("tab_home", "主页", Icons.Rounded.Home, "dock_home", Accent.BLUE, isFixed = true),
+            BottomNavTab("tab_compare", "比价", Icons.Rounded.CompareArrows, "dock_compare", Accent.RED, isFixed = true),
+            BottomNavTab("tab_profile", "我的", Icons.Rounded.Person, "dock_profile", Accent.GREEN, isFixed = true),
+        )
+        compose.setContent {
+            AppTheme(darkTheme = dark.value) {
+                val hazeState = remember { HazeState() }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(state = hazeState)
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        Text("底层文字内容", modifier = Modifier.align(Alignment.BottomCenter))
+                    }
+                    FloatingGlassDock(
+                        allCandidateTabs = tabs,
+                        enabledRoutes = setOf("tab_home", "tab_compare", "tab_profile"),
+                        currentRoute = selectedRoute.value,
+                        onSelectTab = { selectedRoute.value = it.route },
+                        hazeState = if (useHaze.value) hazeState else null,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("dock_compare").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals("tab_compare", selectedRoute.value) }
+
+        useHaze.value = true
+        compose.onNodeWithTag("dock_profile").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals("tab_profile", selectedRoute.value) }
+
+        dark.value = true
+        compose.onNodeWithTag("dock_home").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals("tab_home", selectedRoute.value) }
     }
 }
