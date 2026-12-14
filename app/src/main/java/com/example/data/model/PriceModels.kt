@@ -76,6 +76,13 @@ data class OfferSummary(
     val isFavorite: Boolean,
 )
 
+val OfferSummary.isNonStandardOrRisky: Boolean
+    get() = isNonStandard || specBadge.contains("拼车") ||
+        specBadge.contains("短质保") || riskLevel == RiskLevel.MEDIUM
+
+val OfferSummary.isNear30dLow: Boolean
+    get() = !isNonStandardOrRisky && lowestInStockPrice <= history30dLowPrice * 1.05
+
 @Serializable
 data class FavoriteOfferItem(
     @SerialName("summary")

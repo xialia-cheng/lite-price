@@ -153,6 +153,42 @@ class FakeAuthRepository : AuthRepository {
     }
 }
 
+internal fun OfferDetail.filteredSummary(filter: OfferFilterState): OfferSummary? {
+    val delivery = when (filter.deliveryType) {
+        null, "全部" -> null
+        "官方直充" -> "直充"
+        "官方卡密" -> "卡密"
+        "独享代充" -> "代充"
+        else -> filter.deliveryType
+    }
+    val matches = quotes.filter { quote ->
+        !quote.sponsored && !quote.selfOperated &&
+            (delivery == null || quote.deliveryType == delivery) &&
+            (!filter.onlyInStock || quote.stockStatus == StockStatus.IN_STOCK) &&
+            quote.warrantyDays >= filter.minWarrantyDays &&
+            (filter.maxBudget == null || quote.totalPrice <= filter.maxBudget)
+    }
+    if (matches.isEmpty()) return null
+
+    val stocked = matches.filter { it.stockStatus == StockStatus.IN_STOCK }
+    // With onlyInStock enabled, matches can never contain an unavailable quote.
+    val prices = stocked.ifEmpty { matches }.map { it.totalPrice }.sorted()
+    val middle = prices.size / 2
+    val median = if (prices.size % 2 == 1) prices[middle] else (prices[middle - 1] + prices[middle]) / 2
+    val lowest = prices.first()
+    val daily = when {
+        summary.lowestInStockPrice <= 0.0 -> 0.0
+        lowest == summary.lowestInStockPrice -> summary.dailyEquivalentPrice
+        else -> lowest * (summary.dailyEquivalentPrice / summary.lowestInStockPrice)
+    }
+    return summary.copy(
+        lowestInStockPrice = lowest,
+        dailyEquivalentPrice = daily,
+        inStockChannelCount = stocked.size,
+        medianPrice = median,
+    )
+}
+
 class FakePriceRepository : PriceRepository {
     // Anchor the demo series to the fixture date, independent of device time and locale.
     private val sampleEnd = LocalDate.of(2026, 12, 13)
@@ -197,8 +233,8 @@ class FakePriceRepository : PriceRepository {
     override fun observeOffers(query: String, filter: OfferFilterState): Flow<List<OfferSummary>> {
         return _detailsMap.map { map ->
             val q = query.trim().lowercase()
-            val filtered = map.values.map { it.summary }.filter { offer ->
-                val quotes = map[offer.spuId]?.quotes.orEmpty()
+            val filtered = map.values.mapNotNull { detail ->
+                val offer = detail.summary
                 val matchesQuery = q.isEmpty() ||
                     offer.title.lowercase().contains(q) ||
                     offer.category.lowercase().contains(q) ||
@@ -209,26 +245,11 @@ class FakePriceRepository : PriceRepository {
                     "网盘" -> offer.category.startsWith("网盘")
                     else -> offer.category == filter.category
                 }
-                val matchesInStock = !filter.onlyInStock || offer.inStockChannelCount > 0
-                val matchesStandard = !filter.hideNonStandard || !offer.isNonStandard
-                val matchesVerified24h = !filter.onlyVerified24h || offer.verifiedMinutesAgo <= 24 * 60
-                val matchesWarranty = offer.warrantyDays >= filter.minWarrantyDays
-                val matchesBudget = filter.maxBudget == null || offer.lowestInStockPrice <= filter.maxBudget
-                val matchesDelivery = when (val delivery = filter.deliveryType) {
-                    null, "全部" -> true
-                    "官方直充" -> offer.specBadge.contains("直充") || quotes.any { it.deliveryType.contains("直充") }
-                    "官方卡密" -> offer.specBadge.contains("卡密") || quotes.any { it.deliveryType.contains("卡密") }
-                    "独享代充" -> offer.specBadge.contains("代充") || quotes.any { it.deliveryType.contains("代充") }
-                    else -> quotes.any { it.deliveryType == delivery }
-                }
-                matchesQuery &&
-                    matchesCategory &&
-                    matchesInStock &&
-                    matchesStandard &&
-                    matchesVerified24h &&
-                    matchesWarranty &&
-                    matchesBudget &&
-                    matchesDelivery
+                if (!matchesQuery || !matchesCategory ||
+                    (filter.hideNonStandard && offer.isNonStandard) ||
+                    (filter.onlyVerified24h && offer.verifiedMinutesAgo > 24 * 60)
+                ) return@mapNotNull null
+                detail.filteredSummary(filter)
             }
 
             when (filter.sortMode) {
@@ -950,9 +971,8 @@ class FakePriceRepository : PriceRepository {
 
 class FakeStudentPerkRepository : StudentPerkRepository {
 
-    override val totalCatalogCount: Int = 30
-
     private val _perks = MutableStateFlow(seedStudentPerks())
+    override val totalCatalogCount: Int get() = _perks.value.size
 
     override fun observeStudentPerks(
         statusFilter: EligibilityStatus?,

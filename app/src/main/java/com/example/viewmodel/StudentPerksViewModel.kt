@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class StudentPerksUiState(
-    val totalCatalogCount: Int = 30,
+    val totalCatalogCount: Int = 0,
     val selectedStatus: EligibilityStatus? = null,
     val selectedCategory: String = "全部",
     val perks: List<StudentPerk> = emptyList(),

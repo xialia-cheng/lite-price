@@ -10,6 +10,7 @@ import com.example.data.model.OfficialPriceBenchmark
 import com.example.data.model.PriceHistorySeries
 import com.example.data.model.PurchasedOrderItem
 import com.example.data.model.SourceLatencyItem
+import com.example.data.model.isNear30dLow
 import com.example.data.repository.PriceRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,9 +73,8 @@ class QuickTabViewModel(
                     if (available.none { it.spuId == uiState.value.atlasId }) {
                         selectAtlas(available.firstOrNull()?.spuId)
                     }
-                    val curatedLow = available.filter {
-                        !it.isNonStandard && it.lowestInStockPrice <= it.history30dLowPrice * 1.08
-                    }.sortedBy { it.lowestInStockPrice / it.history30dLowPrice.coerceAtLeast(1.0) }
+                    val curatedLow = available.filter { it.isNear30dLow }
+                        .sortedBy { it.lowestInStockPrice / it.history30dLowPrice.coerceAtLeast(1.0) }
                     _uiState.update {
                         it.copy(
                             membershipOffers = available,

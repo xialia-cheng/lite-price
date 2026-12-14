@@ -63,7 +63,7 @@ fun FloatingGlassDock(
     val tokens = AppThemeTokens.colors
     val surface by animateColorAsState(tokens.elevatedSurface, label = "dockGlass")
     val glassTint by animateColorAsState(
-        tokens.elevatedSurface.copy(alpha = 0.58f),
+        tokens.elevatedSurface.copy(alpha = 0.72f),
         label = "dockGlassTint",
     )
     val fallbackTintColor by animateColorAsState(
@@ -75,7 +75,7 @@ fun FloatingGlassDock(
         HazeStyle(
             backgroundColor = background,
             tint = HazeTint(glassTint),
-            blurRadius = 14.dp,
+            blurRadius = 8.dp,
             noiseFactor = 0f,
             fallbackTint = HazeTint(fallbackTintColor),
         )

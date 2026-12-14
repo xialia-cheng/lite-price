@@ -77,6 +77,14 @@ fun glassSurfaceBrush(): Brush {
 }
 
 @Composable
+internal fun Modifier.solidCard(shape: Shape, elevated: Boolean = false): Modifier {
+    val tokens = AppThemeTokens.colors
+    val fill = if (elevated) tokens.elevatedSurface else MaterialTheme.colorScheme.surfaceContainerLowest
+    val edge = if (tokens.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE3E7EE)
+    return clip(shape).background(fill.copy(alpha = 1f)).border(1.dp, edge, shape)
+}
+
+@Composable
 fun FinancialCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
@@ -86,18 +94,13 @@ fun FinancialCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val tokens = AppThemeTokens.colors
     val cardBgModifier = if (liquidGlass) {
         Modifier
             .clip(shape)
             .background(glassSurfaceBrush())
             .glassBorder(cornerRadius = 14.dp)
     } else {
-        val surfaceColor = if (elevated) tokens.elevatedSurface else tokens.cardSurface
-        Modifier
-            .clip(shape)
-            .background(surfaceColor.copy(alpha = 0.80f))
-            .glassBorder(cornerRadius = 14.dp)
+        Modifier.solidCard(shape, elevated)
     }
 
     val clickableModifier = if (onClick != null) {

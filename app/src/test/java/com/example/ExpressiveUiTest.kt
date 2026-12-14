@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,6 +37,9 @@ import com.example.data.model.EligibilityStatus
 import com.example.data.model.OfferFilterState
 import com.example.data.repository.FakePriceRepository
 import com.example.data.repository.FakeStudentPerkRepository
+import com.example.data.repository.PriceRepository
+import com.example.ui.screens.compare.PriceCardItem
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.BrandBadge
@@ -270,6 +274,28 @@ class ExpressiveUiTest {
         compose.waitForIdle()
         dark.value = true
         compose.waitForIdle()
+    }
+
+    @Test fun cardAndLowPriceSelectionShareFivePercentCutoff() {
+        val repo = FakePriceRepository()
+        val base = runBlocking { repo.observeOffers("", OfferFilterState()).first().first() }
+        val offers = MutableStateFlow(listOf(base.copy(history30dLowPrice = 100.0, lowestInStockPrice = 105.0)))
+        val model = QuickTabViewModel(object : PriceRepository by repo {
+            override fun observeOffers(query: String, filter: OfferFilterState) = offers
+        })
+        compose.setContent {
+            AppTheme(darkTheme = false) {
+                model.uiState.collectAsState().value.membershipOffers.firstOrNull()?.let {
+                    PriceCardItem(it, {}, {})
+                }
+            }
+        }
+        compose.onNodeWithText("接近30天低价").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(offers.value, model.uiState.value.lowPriceOffers) }
+        offers.value = listOf(offers.value.single().copy(lowestInStockPrice = 105.01))
+        compose.waitForIdle()
+        compose.onNodeWithText("接近30天低价").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(model.uiState.value.lowPriceOffers.isEmpty()) }
     }
 
     @Test fun historyMatchesEveryAvailableOffer() = runBlocking {

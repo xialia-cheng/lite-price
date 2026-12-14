@@ -1,10 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateOffsetAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -26,16 +22,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 val GoogleBlue = Color(0xFF4285F4)
 val GoogleRed = Color(0xFFEA4335)
 val GoogleYellow = Color(0xFFFBBC04)
 val GoogleGreen = Color(0xFF34A853)
-
-private const val TWO_PI = (2.0 * PI).toFloat()
 
 internal data class AmbientOrbSpec(
     val accent: Accent,
@@ -61,7 +52,6 @@ internal fun ambientOrbSpecs(isDark: Boolean): List<AmbientOrbSpec> = if (isDark
 fun AmbientBackground(activeRoute: String?, accent: Accent, modifier: Modifier = Modifier) {
     val dark = AppThemeTokens.colors.isDark
     val specs = ambientOrbSpecs(dark)
-    val transition = rememberInfiniteTransition(label = "ambient")
     BoxWithConstraints(
         modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
@@ -93,22 +83,13 @@ fun AmbientBackground(activeRoute: String?, accent: Accent, modifier: Modifier =
             key(spec.accent, dark) {
                 val offset = animateOffsetAsState(
                     targetValue = Offset(anchor.x * width, anchor.y * height),
-                    animationSpec = tween(600),
+                    animationSpec = tween(450),
                     label = "orbPosition",
-                )
-                val phase = transition.animateFloat(
-                    initialValue = index * 1.6f,
-                    targetValue = index * 1.6f + TWO_PI,
-                    animationSpec = infiniteRepeatable(
-                        tween(16000 + index * 1800, easing = LinearEasing),
-                    ),
-                    label = "orbBreathing",
                 )
                 AmbientGlowOrb(
                     color = spec.color,
                     glowAlpha = spec.alpha,
                     orbSize = orbSize,
-                    phaseState = phase,
                     offset = offset,
                 )
             }
@@ -121,17 +102,14 @@ private fun AmbientGlowOrb(
     color: Color,
     glowAlpha: Float,
     orbSize: Dp,
-    phaseState: State<Float>,
     offset: State<Offset>,
 ) {
     Box(
         modifier = Modifier
             .size(orbSize)
             .graphicsLayer {
-                val angle = phaseState.value
-                translationX = offset.value.x + sin(angle) * 18.dp.toPx()
-                translationY = offset.value.y + cos(angle) * 24.dp.toPx()
-                alpha = 0.90f + 0.10f * sin(angle)
+                translationX = offset.value.x
+                translationY = offset.value.y
             }
             .drawWithCache {
                 val radius = size.minDimension / 2f

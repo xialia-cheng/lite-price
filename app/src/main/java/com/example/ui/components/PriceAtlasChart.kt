@@ -16,12 +16,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -136,13 +136,20 @@ private fun Plot(points: List<PriceHistoryPoint>, low: Double, high: Double, ave
         Column(Modifier.weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxWidth().height(plotHeight + 34.dp)) {
                 val width = maxWidth
-                val coords = remember(points, width) {
-                    points.mapIndexed { i, point -> Offset(i.toFloat() / last, y(point.minPrice)) }
+                // Keep the cache modifier stable across cursor/tooltip recompositions.
+                val trend = remember(points, line, tokens.blue.tint, scheme.onSurfaceVariant) {
+                    val coords = points.mapIndexed { i, point -> Offset(i.toFloat() / last, y(point.minPrice)) }
+                    Modifier.cachedTrend(
+                        coords, line, tokens.blue.tint,
+                        references = listOf(y(average), y(low)),
+                        referenceColor = scheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    )
                 }
                 fun select(x: Float, pixels: Int) {
                     selected = (x / pixels.coerceAtLeast(1) * last).roundToInt().coerceIn(points.indices)
                 }
                 Canvas(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(plotHeight)
+                    .then(trend)
                     .testTag("atlas_plot")
                     .pointerInput(points) { detectTapGestures { select(it.x, size.width) } }
                     .pointerInput(points) {
@@ -151,13 +158,6 @@ private fun Plot(points: List<PriceHistoryPoint>, low: Double, high: Double, ave
                             select(change.position.x, size.width)
                         }
                     }) {
-                    drawTrend(coords, line, tokens.blue.tint)
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
-                    listOf(average, low).forEach { ref ->
-                        val h = size.height * y(ref)
-                        drawLine(scheme.onSurfaceVariant.copy(alpha = 0.55f), Offset(0f, h),
-                            Offset(size.width, h), 1.dp.toPx(), pathEffect = dash)
-                    }
                     if (selected in points.indices) {
                         val pos = Offset(size.width * selected / last, size.height * y(points[selected].minPrice))
                         drawLine(line.copy(alpha = 0.5f), pos, Offset(pos.x, size.height), 1.dp.toPx())
@@ -200,7 +200,13 @@ private fun Plot(points: List<PriceHistoryPoint>, low: Double, high: Double, ave
 }
 
 // Horizontal tangents keep each segment inside its endpoints' price range.
-private fun DrawScope.drawTrend(points: List<Offset>, line: Color, fill: Color) {
+private fun Modifier.cachedTrend(
+    points: List<Offset>,
+    line: Color,
+    fill: Color,
+    references: List<Float> = emptyList(),
+    referenceColor: Color = Color.Transparent,
+): Modifier = drawWithCache {
     val curve = Path()
     var previous = Offset.Zero
     points.forEachIndexed { index, fraction ->
@@ -217,10 +223,20 @@ private fun DrawScope.drawTrend(points: List<Offset>, line: Color, fill: Color) 
         lineTo(0f, size.height)
         close()
     }
-    drawPath(area, Brush.verticalGradient(listOf(line.copy(alpha = 0.26f), fill.copy(alpha = 0.05f))))
-    drawPath(curve, line, style = Stroke(2.dp.toPx()))
-    drawCircle(line.copy(alpha = 0.2f), 6.dp.toPx(), previous)
-    drawCircle(line, 3.dp.toPx(), previous)
+    val gradient = Brush.verticalGradient(listOf(line.copy(alpha = 0.26f), fill.copy(alpha = 0.05f)))
+    val stroke = Stroke(2.dp.toPx())
+    val dash = if (references.isEmpty()) null else
+        PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+    val heights = FloatArray(references.size) { references[it] * size.height }
+    onDrawBehind {
+        drawPath(area, gradient)
+        drawPath(curve, line, style = stroke)
+        drawCircle(line.copy(alpha = 0.2f), 6.dp.toPx(), previous)
+        drawCircle(line, 3.dp.toPx(), previous)
+        for (h in heights) {
+            drawLine(referenceColor, Offset(0f, h), Offset(size.width, h), 1.dp.toPx(), pathEffect = dash)
+        }
+    }
 }
 
 @Composable
@@ -230,5 +246,6 @@ internal fun PriceSparkline(modifier: Modifier) {
         listOf(.64f, .45f, .58f, .28f, .46f, .38f, .68f, .48f, .57f, .24f)
             .mapIndexed { index, y -> Offset(index / 9f, y) }
     }
-    Canvas(modifier.padding(horizontal = 6.dp)) { drawTrend(points, green, green) }
+    val trend = remember(green, points) { Modifier.cachedTrend(points, green, green) }
+    Spacer(modifier.padding(horizontal = 6.dp).then(trend))
 }

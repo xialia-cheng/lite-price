@@ -41,13 +41,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.OfferSummary
-import com.example.data.model.RiskLevel
+import com.example.data.model.isNear30dLow
+import com.example.data.model.isNonStandardOrRisky
 import com.example.ui.components.BrandBadge
 import com.example.ui.components.GoogleGreen
 import com.example.ui.components.GoogleRed
 import com.example.ui.components.GoogleYellow
 import com.example.ui.components.PriceNumberText
-import com.example.ui.components.glassBorder
+import com.example.ui.components.solidCard
 import com.example.ui.theme.AppThemeTokens
 import java.util.Locale
 
@@ -80,13 +81,6 @@ fun PriceCardItem(
         label = "priceCardPressScale",
     )
 
-    val isCarpoolOrShort = offer.isNonStandard ||
-        offer.specBadge.contains("拼车") ||
-        offer.specBadge.contains("短质保") ||
-        offer.riskLevel == RiskLevel.MEDIUM
-
-    val isNear30dLow = !isCarpoolOrShort && offer.lowestInStockPrice <= offer.history30dLowPrice * 1.05
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -95,9 +89,7 @@ fun PriceCardItem(
                 scaleX = s
                 scaleY = s
             }
-            .clip(CardShape)
-            .background(AppThemeTokens.colors.cardSurface.copy(alpha = 0.86f))
-            .glassBorder(cornerRadius = 14.dp)
+            .solidCard(CardShape)
             .testTag("offer_card_${offer.spuId}")
             .clickable(
                 interactionSource = interactionSource,
@@ -183,12 +175,12 @@ fun PriceCardItem(
         ) {
             val specBg = when {
                 offer.specBadge.contains("短质保") -> GoogleRed.copy(alpha = 0.18f)
-                isCarpoolOrShort -> GoogleYellow.copy(alpha = 0.18f)
+                offer.isNonStandardOrRisky -> GoogleYellow.copy(alpha = 0.18f)
                 else -> AppThemeTokens.colors.neutralBg
             }
             val specFg = when {
                 offer.specBadge.contains("短质保") -> AppThemeTokens.colors.redText
-                isCarpoolOrShort -> AppThemeTokens.colors.amberText
+                offer.isNonStandardOrRisky -> AppThemeTokens.colors.amberText
                 else -> AppThemeTokens.colors.secondaryText
             }
             CardTagBadge(
@@ -197,14 +189,14 @@ fun PriceCardItem(
                 contentColor = specFg,
             )
 
-            if (isCarpoolOrShort) {
+            if (offer.isNonStandardOrRisky) {
                 CardTagBadge(
                     text = "非标/中风险",
                     backgroundColor = GoogleRed.copy(alpha = 0.18f),
                     contentColor = AppThemeTokens.colors.redText,
                     leadingIcon = Icons.Rounded.WarningAmber,
                 )
-            } else if (isNear30dLow) {
+            } else if (offer.isNear30dLow) {
                 CardTagBadge(
                     text = "接近30天低价",
                     backgroundColor = GoogleGreen.copy(alpha = 0.18f),
