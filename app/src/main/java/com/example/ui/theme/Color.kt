@@ -4,15 +4,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 // Brand Electric / Google Blue
-val ElectricBlue = Color(0xFF0000FF)
-val ElectricBluePressed = Color(0xFF0001BB)
+val ElectricBlue = Color(0xFF1A73E8)
+val ElectricBluePressed = Color(0xFF1557B0)
 val ElectricBlueDark = Color(0xFF4285F4)
 val ElectricBlueDarkPressed = Color(0xFF2B6DE0)
 
 // Icon Badge Soft Lavender-Blue
-val LavenderBadgeLight = Color(0xFFE0E0FF)
+val LavenderBadgeLight = Color(0xFFE8F0FE)
 val LavenderBadgeDark = Color(0x2E4285F4)
-val LavenderBadgeTintLight = Color(0xFF0000FF)
+val LavenderBadgeTintLight = Color(0xFF1A73E8)
 val LavenderBadgeTintDark = Color(0xFF8AB4F8)
 
 // Light Mode Warm Financial Paper Surfaces
@@ -52,8 +52,17 @@ val SemanticRedTextLight = Color(0xFFC4262B)
 val SemanticRedBgDark = Color(0xFF3D1A1D)
 val SemanticRedTextDark = Color(0xFFFF8C8E)
 
+enum class Accent { BLUE, RED, YELLOW, GREEN }
+
+@Immutable
+data class AccentColors(val tint: Color, val container: Color, val onContainer: Color)
+
 @Immutable
 data class AppExtendedColors(
+    val blue: AccentColors,
+    val red: AccentColors,
+    val yellow: AccentColors,
+    val green: AccentColors,
     val isDark: Boolean,
     val cardSurface: Color,
     val segmentSurface: Color,
@@ -79,10 +88,21 @@ data class AppExtendedColors(
     val glassHighlightEdge: Color,
     val ambientGlowBlue: Color,
     val ambientGlowWarm: Color,
-)
+) {
+    operator fun get(accent: Accent): AccentColors = when (accent) {
+        Accent.BLUE -> blue
+        Accent.RED -> red
+        Accent.YELLOW -> yellow
+        Accent.GREEN -> green
+    }
+}
 
 val LightExtendedColors = AppExtendedColors(
     isDark = false,
+    blue = AccentColors(ElectricBlue, LavenderBadgeLight, ElectricBluePressed),
+    red = AccentColors(Color(0xFFD93025), Color(0xFFFCE8E6), SemanticRedTextLight),
+    yellow = AccentColors(Color(0xFFE37400), Color(0xFFFEF7E0), SemanticAmberTextLight),
+    green = AccentColors(Color(0xFF1E8E3E), Color(0xFFE6F4EA), SemanticGreenTextLight),
     cardSurface = WarmCardLight,
     segmentSurface = WarmSegmentBgLight,
     elevatedSurface = ElevatedWhiteLight,
@@ -105,12 +125,16 @@ val LightExtendedColors = AppExtendedColors(
     glassTopSheen = Color(0xEBFFFFFF),
     glassBottomFill = Color(0xCCF6F3F2),
     glassHighlightEdge = Color(0xFFFFFFFF),
-    ambientGlowBlue = Color(0x160000FF),
+    ambientGlowBlue = Color(0x161A73E8),
     ambientGlowWarm = Color(0x1EE8D9CE),
 )
 
 val DarkExtendedColors = AppExtendedColors(
     isDark = true,
+    blue = AccentColors(LavenderBadgeTintDark, LavenderBadgeDark, LavenderBadgeTintDark),
+    red = AccentColors(Color(0xFFF28B82), SemanticRedBgDark, SemanticRedTextDark),
+    yellow = AccentColors(Color(0xFFFDD663), SemanticAmberBgDark, SemanticAmberTextDark),
+    green = AccentColors(Color(0xFF81C995), SemanticGreenBgDark, SemanticGreenTextDark),
     cardSurface = DarkCardSurface,
     segmentSurface = DarkSegmentBg,
     elevatedSurface = ElevatedCardDark,

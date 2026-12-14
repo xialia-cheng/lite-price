@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,7 +34,7 @@ import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -60,49 +61,48 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.QuickTabId
 import com.example.data.repository.MAX_OPTIONAL_QUICK_TABS
-import com.example.ui.components.FinancialCard
-import com.example.ui.components.GoogleBlue
-import com.example.ui.components.GoogleGreen
-import com.example.ui.components.GoogleRed
-import com.example.ui.components.GoogleYellow
+import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.glassBorder
+import com.example.ui.components.glassSurfaceBrush
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
+import com.example.ui.theme.ExpressiveShapes
 
 private val FeatureCardShape = RoundedCornerShape(14.dp)
-private val CategoryStripShape = RoundedCornerShape(10.dp)
 
 private data class HomeFeatureEntry(
     val tabId: QuickTabId,
     val subtitle: String,
     val icon: ImageVector,
-    val accentColor: Color,
+    val accent: Accent,
+    val shape: Shape,
 )
 
-enum class HomeCategoryTarget(val label: String, val accentColor: Color) {
-    AI_SUBSCRIPTION("AI 订阅", GoogleBlue),
-    RELAY_COMPUTE("中转算力", GoogleRed),
-    CLOUD_DRIVE("网盘会员", GoogleGreen),
-    MEDIA_OFFICE("影音办公", GoogleYellow),
-    EDU_PERKS("教育权益", GoogleBlue),
-    OFFICIAL_MSRP("官方原价", GoogleGreen),
+enum class HomeCategoryTarget(val label: String, val accent: Accent) {
+    AI_SUBSCRIPTION("AI 订阅", Accent.BLUE),
+    RELAY_COMPUTE("中转算力", Accent.RED),
+    CLOUD_DRIVE("网盘会员", Accent.GREEN),
+    MEDIA_OFFICE("影音办公", Accent.YELLOW),
+    EDU_PERKS("教育权益", Accent.BLUE),
+    OFFICIAL_MSRP("官方原价", Accent.GREEN),
 }
 
 private val FeatureRows = listOf(
     listOf(
-        HomeFeatureEntry(QuickTabId.WATCHLIST, "收藏价差实时看", Icons.Rounded.Star, GoogleYellow),
-        HomeFeatureEntry(QuickTabId.LOW_PRICE, "近30天史低精选", Icons.Rounded.LocalOffer, GoogleGreen),
+        HomeFeatureEntry(QuickTabId.WATCHLIST, "收藏价差实时看", Icons.Rounded.Star, Accent.YELLOW, ExpressiveShapes.Clover),
+        HomeFeatureEntry(QuickTabId.LOW_PRICE, "近30天史低精选", Icons.Rounded.LocalOffer, Accent.GREEN, ExpressiveShapes.Label),
     ),
     listOf(
-        HomeFeatureEntry(QuickTabId.MEMBERSHIP, "订阅会员全量览", Icons.Rounded.CardMembership, GoogleBlue),
-        HomeFeatureEntry(QuickTabId.RELAY, "倍率榜与换算器", Icons.Rounded.Hub, GoogleRed),
+        HomeFeatureEntry(QuickTabId.MEMBERSHIP, "订阅会员全量览", Icons.Rounded.CardMembership, Accent.BLUE, ExpressiveShapes.Member),
+        HomeFeatureEntry(QuickTabId.RELAY, "倍率榜与换算器", Icons.Rounded.Hub, Accent.RED, ExpressiveShapes.Hexagon),
     ),
     listOf(
-        HomeFeatureEntry(QuickTabId.OFFICIAL_PRICE, "官价原价与换算", Icons.Rounded.Public, GoogleBlue),
-        HomeFeatureEntry(QuickTabId.STUDENT, "高校教育权益库", Icons.Rounded.School, GoogleGreen),
+        HomeFeatureEntry(QuickTabId.OFFICIAL_PRICE, "官价原价与换算", Icons.Rounded.Public, Accent.BLUE, CircleShape),
+        HomeFeatureEntry(QuickTabId.STUDENT, "高校教育权益库", Icons.Rounded.School, Accent.GREEN, ExpressiveShapes.Drop),
     ),
     listOf(
-        HomeFeatureEntry(QuickTabId.ORDERS, "实付订单与质保", Icons.Rounded.ReceiptLong, GoogleYellow),
-        HomeFeatureEntry(QuickTabId.LATENCY, "数据源在线测速", Icons.Rounded.Speed, GoogleRed),
+        HomeFeatureEntry(QuickTabId.ORDERS, "实付订单与质保", Icons.Rounded.ReceiptLong, Accent.YELLOW, ExpressiveShapes.Ticket),
+        HomeFeatureEntry(QuickTabId.LATENCY, "数据源在线测速", Icons.Rounded.Speed, Accent.RED, ExpressiveShapes.Diamond),
     ),
 )
 
@@ -127,14 +127,30 @@ fun HomeHubScreen(
     onFeatureClick: (QuickTabId) -> Unit,
     onCategoryClick: (HomeCategoryTarget) -> Unit,
 ) {
-    var editing by remember { mutableStateOf<QuickTabId?>(null) }
+    var editing by remember { mutableStateOf<HomeFeatureEntry?>(null) }
     val haptics = LocalHapticFeedback.current
-    editing?.let { tab ->
+    val tokens = AppThemeTokens.colors
+    editing?.let { entry ->
+        val tab = entry.tabId
+        val palette = tokens[entry.accent]
+        val actionColors = ButtonDefaults.textButtonColors(
+            containerColor = palette.container,
+            contentColor = palette.onContainer,
+        )
         Dialog(onDismissRequest = { editing = null }) {
-            FinancialCard(liquidGlass = true) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(glassSurfaceBrush())
+                    .glassBorder(16.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(tab.label, style = MaterialTheme.typography.titleMedium, color = AppThemeTokens.colors.primaryText)
                 if (tab in enabledQuickTabs || enabledQuickTabs.size < MAX_OPTIONAL_QUICK_TABS) {
                     TextButton(
+                        colors = actionColors,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         onClick = {
@@ -147,6 +163,7 @@ fun HomeHubScreen(
                 } else {
                     enabledQuickTabs.forEach { old ->
                         TextButton(
+                            colors = actionColors,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
                             onClick = {
@@ -157,10 +174,11 @@ fun HomeHubScreen(
                     }
                 }
                 TextButton(
+                    colors = actionColors,
                     onClick = { editing = null },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
-                ) { Text("取消", color = AppThemeTokens.colors.secondaryText) }
+                ) { Text("取消") }
             }
         }
     }
@@ -224,7 +242,7 @@ fun HomeHubScreen(
                                         pinned = entry.tabId in enabledQuickTabs,
                                         onLongClick = {
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            editing = entry.tabId
+                                            editing = entry
                                         },
                                         onClick = { onFeatureClick(entry.tabId) },
                                         modifier = Modifier.weight(1f),
@@ -307,20 +325,14 @@ private fun HomeFeatureCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(entry.accentColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = entry.icon,
-                    contentDescription = entry.tabId.label,
-                    tint = entry.accentColor,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            val palette = AppThemeTokens.colors[entry.accent]
+            IconBadgeCircle(
+                icon = entry.icon,
+                contentDescription = entry.tabId.label,
+                containerColor = palette.container,
+                tintColor = palette.tint,
+                shape = entry.shape,
+            )
             Text(
                 text = entry.tabId.label,
                 style = MaterialTheme.typography.titleMedium,
@@ -333,7 +345,7 @@ private fun HomeFeatureCard(
                 Spacer(Modifier.weight(1f))
                 Box(
                     Modifier.align(Alignment.Top).size(7.dp).clip(CircleShape)
-                        .background(AppThemeTokens.colors.brandPrimary),
+                        .background(palette.tint),
                 )
             }
         }
@@ -370,9 +382,9 @@ private fun HomeCategoryCapsule(
                 scaleX = s
                 scaleY = s
             }
-            .clip(CategoryStripShape)
+            .clip(ExpressiveShapes.Category)
             .background(AppThemeTokens.colors.cardSurface.copy(alpha = 0.86f))
-            .glassBorder(cornerRadius = 10.dp)
+            .border(1.dp, AppThemeTokens.colors.glassHighlightEdge.copy(alpha = 0.25f), ExpressiveShapes.Category)
             .testTag("home_category_${target.name}")
             .clickable(
                 interactionSource = interactionSource,
@@ -387,7 +399,7 @@ private fun HomeCategoryCapsule(
             modifier = Modifier
                 .size(6.dp)
                 .clip(CircleShape)
-                .background(target.accentColor),
+                .background(AppThemeTokens.colors[target.accent].tint),
         )
         Spacer(modifier = Modifier.size(6.dp))
         Text(

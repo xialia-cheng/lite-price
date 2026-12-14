@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -127,12 +130,14 @@ fun IconBadgeCircle(
     iconSize: Dp = 18.dp,
     containerColor: Color = AppThemeTokens.colors.iconBadgeBg,
     tintColor: Color = AppThemeTokens.colors.iconBadgeTint,
+    shape: Shape = CircleShape,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(10.dp))
-            .background(containerColor),
+            .clip(shape)
+            .background(containerColor)
+            .border(1.dp, AppThemeTokens.colors.glassHighlightEdge.copy(alpha = 0.25f), shape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -152,6 +157,11 @@ fun StatusCapsule(
     leadingIcon: ImageVector? = null,
 ) {
     val tokens = AppThemeTokens.colors
+    val shape = when (tone) {
+        CapsuleTone.GREEN -> CircleShape
+        CapsuleTone.AMBER, CapsuleTone.RED -> CutCornerShape(6.dp)
+        CapsuleTone.BRAND, CapsuleTone.NEUTRAL -> RoundedCornerShape(6.dp)
+    }
     val (bg, fg) = when (tone) {
         CapsuleTone.GREEN -> tokens.greenBg to tokens.greenText
         CapsuleTone.AMBER -> tokens.amberBg to tokens.amberText
@@ -162,8 +172,9 @@ fun StatusCapsule(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(shape)
             .background(bg)
+            .border(1.dp, tokens.glassHighlightEdge.copy(alpha = 0.25f), shape)
             .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -278,7 +289,7 @@ fun CapsuleSegmentedControl(
 }
 
 /**
- * Primary electric-blue full-pill action button with pressed state (#0001BB) & submitting lock.
+ * Primary electric-blue full-pill action button with pressed state & submitting lock.
  */
 @Composable
 fun ElectricBluePillButton(
@@ -304,7 +315,7 @@ fun ElectricBluePillButton(
         onClick = { if (!isSubmitting) onClick() },
         enabled = enabled && !isSubmitting,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(10.dp),
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,

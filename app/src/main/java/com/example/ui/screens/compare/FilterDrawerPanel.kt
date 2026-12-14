@@ -33,9 +33,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSortMode
+import com.example.ui.components.ExpressiveFilterChip
 import com.example.ui.components.GoogleBlue
 import com.example.ui.components.glassBorder
 import com.example.ui.components.glassSurfaceBrush
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 
 private val DrawerShape = RoundedCornerShape(14.dp)
@@ -97,9 +99,15 @@ fun FilterDrawerPanel(
                         items = DeliveryOptions,
                         key = { it.second },
                     ) { (value, label) ->
-                        FlatFilterChip(
+                        ExpressiveFilterChip(
                             label = label,
                             selected = filter.deliveryType == value,
+                            accent = when (value) {
+                                "官方直充" -> Accent.GREEN
+                                "官方卡密" -> Accent.YELLOW
+                                "独享代充" -> Accent.RED
+                                else -> Accent.BLUE
+                            },
                             onClick = { onSelectDeliveryType(value) },
                             testTag = "drawer_delivery_$label",
                         )
@@ -122,9 +130,14 @@ fun FilterDrawerPanel(
                         items = OfferSortMode.entries,
                         key = { it.name },
                     ) { mode ->
-                        FlatFilterChip(
+                        ExpressiveFilterChip(
                             label = mode.label,
                             selected = filter.sortMode == mode,
+                            accent = when (mode) {
+                                OfferSortMode.TRUSTED_DEFAULT -> Accent.BLUE
+                                OfferSortMode.LOWEST_TOTAL_PRICE -> Accent.GREEN
+                                OfferSortMode.LOWEST_DAILY_PRICE -> Accent.YELLOW
+                            },
                             onClick = { onSelectSortMode(mode) },
                             testTag = "drawer_sort_${mode.name}",
                         )
@@ -171,39 +184,6 @@ fun FilterDrawerPanel(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun FlatFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .height(34.dp)
-            .clip(FlatChipShape)
-            .background(if (selected) FlatSelectedBg else AppThemeTokens.colors.neutralBg)
-            .testTag(testTag)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontSize = 12.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) AppThemeTokens.colors.iconBadgeTint else AppThemeTokens.colors.secondaryText,
-            maxLines = 1,
-        )
     }
 }
 

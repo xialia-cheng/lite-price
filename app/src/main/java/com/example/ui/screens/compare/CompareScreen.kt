@@ -44,15 +44,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorRetryCard
+import com.example.ui.components.ExpressiveFilterChip
 import com.example.ui.components.GoogleBlue
 import com.example.ui.components.StatusCapsule
 import com.example.ui.components.glassBorder
 import com.example.ui.components.glassSurfaceBrush
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.CompareViewModel
 
@@ -230,37 +231,18 @@ fun CompareScreen(
                                     items = CategoryPills,
                                     key = { it },
                                 ) { category ->
-                                    val selected = uiState.filter.category == category
-                                    val interaction = remember(category) { MutableInteractionSource() }
-                                    Box(
-                                        modifier = Modifier
-                                            .height(34.dp)
-                                            .clip(ControlShape)
-                                            .background(
-                                                if (selected) {
-                                                    GoogleBlue.copy(alpha = 0.22f)
-                                                } else {
-                                                    AppThemeTokens.colors.neutralBg
-                                                },
-                                            )
-                                            .testTag("compare_cat_$category")
-                                            .clickable(
-                                                interactionSource = interaction,
-                                                indication = null,
-                                                onClick = { viewModel.selectCategory(category) },
-                                            )
-                                            .padding(horizontal = 14.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = category,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (selected) AppThemeTokens.colors.iconBadgeTint else AppThemeTokens.colors.secondaryText,
-                                            maxLines = 1,
-                                        )
-                                    }
+                                    ExpressiveFilterChip(
+                                        label = category,
+                                        selected = uiState.filter.category == category,
+                                        accent = when (category) {
+                                            "AI订阅" -> Accent.RED
+                                            "网盘" -> Accent.GREEN
+                                            "★ 收藏" -> Accent.YELLOW
+                                            else -> Accent.BLUE
+                                        },
+                                        onClick = { viewModel.selectCategory(category) },
+                                        testTag = "compare_cat_$category",
+                                    )
                                 }
                             }
 

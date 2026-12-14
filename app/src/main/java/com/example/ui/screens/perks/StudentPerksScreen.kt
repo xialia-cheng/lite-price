@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -61,12 +63,14 @@ import com.example.data.model.StudentPerk
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorRetryCard
+import com.example.ui.components.ExpressiveFilterChip
 import com.example.ui.components.FinancialCard
-import com.example.ui.components.GoogleBlue
 import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.StatusCapsule
 import com.example.ui.components.ThemedGlassSnackbarHost
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
+import com.example.ui.theme.ExpressiveShapes
 import com.example.viewmodel.StudentPerksViewModel
 import kotlinx.coroutines.launch
 
@@ -191,9 +195,15 @@ fun StudentPerksScreen(
                             ) {
                                 items(statusOptions, key = { it.second }) { (status, label) ->
                                     val selected = uiState.selectedStatus == status
-                                    PillFilterChip(
+                                    ExpressiveFilterChip(
                                         label = label,
                                         selected = selected,
+                                        accent = when (status) {
+                                            null -> Accent.BLUE
+                                            EligibilityStatus.ELIGIBLE -> Accent.GREEN
+                                            EligibilityStatus.ONE_STEP_AWAY -> Accent.YELLOW
+                                            EligibilityStatus.NOT_ELIGIBLE -> Accent.RED
+                                        },
                                         onClick = { viewModel.selectStatus(status) },
                                         testTag = "perk_status_$label",
                                     )
@@ -207,11 +217,11 @@ fun StudentPerksScreen(
                             ) {
                                 items(categoryOptions, key = { it.first }) { (value, label) ->
                                     val selected = uiState.selectedCategory == value
-                                    PillFilterChip(
+                                    ExpressiveFilterChip(
                                         label = label,
                                         selected = selected,
                                         onClick = { viewModel.selectCategory(value) },
-                                        secondaryStyle = true,
+                                        accent = perkStyle(value).accent,
                                         testTag = "perk_category_$label",
                                     )
                                 }
@@ -277,44 +287,22 @@ fun StudentPerksScreen(
     }
 }
 
-@Composable
-private fun PillFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    secondaryStyle: Boolean = false,
-    testTag: String,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val bg = when {
-        selected && !secondaryStyle -> GoogleBlue.copy(alpha = 0.24f)
-        selected && secondaryStyle -> GoogleBlue.copy(alpha = 0.18f)
-        else -> AppThemeTokens.colors.neutralBg
-    }
-    val fg = if (selected) AppThemeTokens.colors.iconBadgeTint else AppThemeTokens.colors.secondaryText
+private enum class PerkStyle(val accent: Accent, val shape: Shape) {
+    DEVELOPMENT(Accent.BLUE, ExpressiveShapes.Hexagon),
+    COMPUTE(Accent.RED, ExpressiveShapes.Diamond),
+    CLOUD(Accent.GREEN, ExpressiveShapes.Clover),
+    OFFICE(Accent.YELLOW, ExpressiveShapes.Label),
+    MEDIA(Accent.BLUE, ExpressiveShapes.Drop),
+    DEFAULT(Accent.BLUE, CircleShape),
+}
 
-    Box(
-        modifier = Modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .testTag(testTag)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = fg,
-            maxLines = 1,
-        )
-    }
+private fun perkStyle(category: String) = when (category) {
+    "开发工具" -> PerkStyle.DEVELOPMENT
+    "AI 算力" -> PerkStyle.COMPUTE
+    "云服务" -> PerkStyle.CLOUD
+    "办公效率" -> PerkStyle.OFFICE
+    "影音娱乐" -> PerkStyle.MEDIA
+    else -> PerkStyle.DEFAULT
 }
 
 @Composable
@@ -324,6 +312,8 @@ private fun StudentPerkCard(
     modifier: Modifier = Modifier,
 ) {
     val tokens = AppThemeTokens.colors
+    val style = perkStyle(perk.category)
+    val palette = tokens[style.accent]
     val (statusLabel, statusTone, statusIcon) = when (perk.eligibilityStatus) {
         EligibilityStatus.ELIGIBLE -> Triple("可直接领", CapsuleTone.GREEN, Icons.Rounded.CheckCircle)
         EligibilityStatus.ONE_STEP_AWAY -> Triple("差一个条件", CapsuleTone.AMBER, Icons.Rounded.PendingActions)
@@ -344,6 +334,9 @@ private fun StudentPerkCard(
             IconBadgeCircle(
                 icon = Icons.Rounded.School,
                 contentDescription = perk.title,
+                containerColor = palette.container,
+                tintColor = palette.tint,
+                shape = style.shape,
                 size = 36.dp,
             )
 
@@ -376,18 +369,29 @@ private fun StudentPerkCard(
                     text = perk.highlightBenefit,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = AppThemeTokens.colors.iconBadgeTint,
+                    color = tokens.secondaryText,
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
-            text = "门槛：${perk.requirementDesc}",
-            style = MaterialTheme.typography.bodySmall,
-            color = tokens.secondaryText,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            Text(
+                text = perk.category,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.onContainer,
+                modifier = Modifier
+                    .background(palette.container, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            Text(
+                text = "门槛：${perk.requirementDesc}",
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.secondaryText,
+                modifier = Modifier.weight(1f),
+            )
+        }
 
         if (!perk.missingCondition.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(6.dp))
@@ -460,10 +464,10 @@ private fun StudentPerkCard(
 
             val btnInteraction = remember { MutableInteractionSource() }
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = tokens.iconBadgeBg,
+                shape = CircleShape,
+                color = palette.container,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(CircleShape)
                     .testTag("perk_open_${perk.perkId}")
                     .clickable(
                         interactionSource = btnInteraction,
@@ -479,13 +483,13 @@ private fun StudentPerkCard(
                     Icon(
                         imageVector = Icons.Rounded.OpenInNew,
                         contentDescription = "前往官方认证",
-                        tint = tokens.iconBadgeTint,
+                        tint = palette.onContainer,
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
                         text = "前往官方认证",
                         style = MaterialTheme.typography.labelMedium,
-                        color = tokens.iconBadgeTint,
+                        color = palette.onContainer,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )

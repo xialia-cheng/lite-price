@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.AppThemeTokens
 import kotlin.math.PI
@@ -39,7 +38,7 @@ private const val TWO_PI = (2.0 * PI).toFloat()
 
 /**
  * 165Hz low-overdraw Google four-color ambient background.
- * - Four fixed-size (280.dp) corner glow orbs using Modifier.drawWithCache static radial gradients
+ * - Four theme-sized corner glow orbs using Modifier.drawWithCache static radial gradients
  *   with explicit radius = size.minDimension / 2f (preventing hard square edges & full-screen overdraw).
  * - Slow 14–18s sinusoidal drift read strictly inside lambda Modifier.graphicsLayer { ... }
  *   so animation never triggers recomposition or relayout.
@@ -151,9 +150,10 @@ private fun AmbientGlowOrb(
     amplitudeX: Float,
     amplitudeY: Float,
     modifier: Modifier = Modifier,
-    orbSize: Dp = 280.dp,
 ) {
-    val glowAlpha = if (AppThemeTokens.colors.isDark) 0.18f else 0.10f
+    val dark = AppThemeTokens.colors.isDark
+    val orbSize = if (dark) 280.dp else 320.dp
+    val glowAlpha = if (dark) 0.18f else 0.16f
     Box(
         modifier = modifier
             .size(orbSize)
