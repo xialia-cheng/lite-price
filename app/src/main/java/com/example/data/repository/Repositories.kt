@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.data.model.AppThemeMode
 import com.example.data.model.AppFontMode
 import com.example.data.model.AppUpdateInfo
 import com.example.data.model.EligibilityStatus
@@ -53,7 +54,12 @@ interface StudentPerkRepository {
     ): Flow<List<StudentPerk>>
 }
 
+const val MAX_OPTIONAL_QUICK_TABS = 2
+
 interface AppConfigRepository {
+    fun observeThemeMode(): StateFlow<AppThemeMode>
+    suspend fun setThemeMode(mode: AppThemeMode)
+    suspend fun replaceQuickTab(oldTab: QuickTabId, newTab: QuickTabId): Boolean
     fun observeFontMode(): StateFlow<AppFontMode>
     suspend fun setFontMode(mode: AppFontMode)
     fun observeEnabledQuickTabs(): StateFlow<List<QuickTabId>>

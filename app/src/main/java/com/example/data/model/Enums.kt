@@ -3,6 +3,8 @@ package com.example.data.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+enum class AppThemeMode { SYSTEM, LIGHT, DARK }
+
 @Serializable
 enum class AppFontMode {
     @SerialName("system_default")

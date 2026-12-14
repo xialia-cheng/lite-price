@@ -9,6 +9,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -51,21 +52,20 @@ import com.example.ui.components.GoogleRed
 import com.example.ui.components.GoogleYellow
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.glassBorder
+import com.example.ui.theme.AppThemeTokens
 import java.util.Locale
 
-private val CardShape24 = RoundedCornerShape(24.dp)
-private val CardDarkSurface = Color(0xFF161A22).copy(alpha = 0.80f)
-private val CardMetaStripBg = Color.White.copy(alpha = 0.05f)
-private val TagPillShape = RoundedCornerShape(percent = 50)
+private val CardShape = RoundedCornerShape(14.dp)
+private val TagShape = RoundedCornerShape(6.dp)
 
 /**
  * 165Hz PriceCardItem preserving every offer business field:
  * - Brand icon, title, independent favorite Star IconButton, spec/delivery & low-price/carpool tags,
  *   total price, daily equivalent price, in-stock channel count, median price, 30d low, verified time.
- * - Uses semi-transparent dark card surface (#161A22 alpha 0.80f) + Modifier.glassBorder(24.dp).
  * - Press animation keeps State<Float> and reads .value strictly inside lambda graphicsLayer { ... },
  *   with clickable(interactionSource = interactionSource, indication = null).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PriceCardItem(
     offer: OfferSummary,
@@ -84,12 +84,10 @@ fun PriceCardItem(
         label = "priceCardPressScale",
     )
 
-    val (brandIcon, brandBg, brandTint) = remember(offer.category) {
-        when (offer.category) {
-            "AI订阅" -> Triple(Icons.Rounded.AutoAwesome, GoogleBlue.copy(alpha = 0.16f), Color(0xFF8AB4F8))
-            "网盘会员" -> Triple(Icons.Rounded.Cloud, GoogleGreen.copy(alpha = 0.16f), Color(0xFF81C995))
-            else -> Triple(Icons.Rounded.Subscriptions, GoogleYellow.copy(alpha = 0.16f), Color(0xFFFDE293))
-        }
+    val (brandIcon, brandBg, brandTint) = when (offer.category) {
+        "AI订阅" -> Triple(Icons.Rounded.AutoAwesome, GoogleBlue.copy(alpha = 0.16f), AppThemeTokens.colors.iconBadgeTint)
+        "网盘会员" -> Triple(Icons.Rounded.Cloud, GoogleGreen.copy(alpha = 0.16f), AppThemeTokens.colors.greenText)
+        else -> Triple(Icons.Rounded.Subscriptions, GoogleYellow.copy(alpha = 0.16f), AppThemeTokens.colors.amberText)
     }
 
     val isCarpoolOrShort = offer.isNonStandard ||
@@ -107,16 +105,16 @@ fun PriceCardItem(
                 scaleX = s
                 scaleY = s
             }
-            .clip(CardShape24)
-            .background(CardDarkSurface)
-            .glassBorder(cornerRadius = 24.dp)
+            .clip(CardShape)
+            .background(AppThemeTokens.colors.cardSurface.copy(alpha = 0.86f))
+            .glassBorder(cornerRadius = 14.dp)
             .testTag("offer_card_${offer.spuId}")
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
             )
-            .padding(16.dp),
+            .padding(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -131,8 +129,8 @@ fun PriceCardItem(
                 // Brand icon badge
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(brandBg),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -140,7 +138,7 @@ fun PriceCardItem(
                         imageVector = brandIcon,
                         contentDescription = offer.category,
                         tint = brandTint,
-                        modifier = Modifier.size(21.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
 
@@ -160,7 +158,7 @@ fun PriceCardItem(
                                 lineHeight = 20.sp,
                             ),
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFF1F4FA),
+                            color = AppThemeTokens.colors.primaryText,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -174,45 +172,8 @@ fun PriceCardItem(
                             Icon(
                                 imageVector = if (offer.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                                 contentDescription = if (offer.isFavorite) "取消收藏" else "加入收藏",
-                                tint = if (offer.isFavorite) GoogleYellow else Color(0xFF7D869B),
+                                tint = if (offer.isFavorite) GoogleYellow else AppThemeTokens.colors.secondaryText,
                                 modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-
-                    // Delivery / Spec / Risk / Low-Price Tags
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val specBg = when {
-                            offer.specBadge.contains("短质保") -> GoogleRed.copy(alpha = 0.18f)
-                            isCarpoolOrShort -> GoogleYellow.copy(alpha = 0.18f)
-                            else -> Color.White.copy(alpha = 0.08f)
-                        }
-                        val specFg = when {
-                            offer.specBadge.contains("短质保") -> Color(0xFFF28B82)
-                            isCarpoolOrShort -> Color(0xFFFDD663)
-                            else -> Color(0xFFC5CCDC)
-                        }
-                        CardTagBadge(
-                            text = offer.specBadge,
-                            backgroundColor = specBg,
-                            contentColor = specFg,
-                        )
-
-                        if (isCarpoolOrShort) {
-                            CardTagBadge(
-                                text = "非标/中风险",
-                                backgroundColor = GoogleRed.copy(alpha = 0.18f),
-                                contentColor = Color(0xFFF28B82),
-                                leadingIcon = Icons.Rounded.WarningAmber,
-                            )
-                        } else if (isNear30dLow) {
-                            CardTagBadge(
-                                text = "接近30天低价",
-                                backgroundColor = GoogleGreen.copy(alpha = 0.18f),
-                                contentColor = Color(0xFF81C995),
                             )
                         }
                     }
@@ -226,26 +187,63 @@ fun PriceCardItem(
                 PriceNumberText(
                     text = String.format(Locale.US, "¥%.2f", offer.lowestInStockPrice),
                     fontSize = 21.sp,
-                    color = Color(0xFFF7F9FC),
+                    color = AppThemeTokens.colors.primaryText,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 PriceNumberText(
                     text = String.format(Locale.US, "日均 ¥%.2f", offer.dailyEquivalentPrice),
                     fontSize = 12.sp,
-                    color = Color(0xFF9EA6B8),
+                    color = AppThemeTokens.colors.secondaryText,
                     boldWeight = FontWeight.Medium,
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val specBg = when {
+                offer.specBadge.contains("短质保") -> GoogleRed.copy(alpha = 0.18f)
+                isCarpoolOrShort -> GoogleYellow.copy(alpha = 0.18f)
+                else -> AppThemeTokens.colors.neutralBg
+            }
+            val specFg = when {
+                offer.specBadge.contains("短质保") -> AppThemeTokens.colors.redText
+                isCarpoolOrShort -> AppThemeTokens.colors.amberText
+                else -> AppThemeTokens.colors.secondaryText
+            }
+            CardTagBadge(
+                text = offer.specBadge,
+                backgroundColor = specBg,
+                contentColor = specFg,
+            )
+
+            if (isCarpoolOrShort) {
+                CardTagBadge(
+                    text = "非标/中风险",
+                    backgroundColor = GoogleRed.copy(alpha = 0.18f),
+                    contentColor = AppThemeTokens.colors.redText,
+                    leadingIcon = Icons.Rounded.WarningAmber,
+                )
+            } else if (isNear30dLow) {
+                CardTagBadge(
+                    text = "接近30天低价",
+                    backgroundColor = GoogleGreen.copy(alpha = 0.18f),
+                    contentColor = AppThemeTokens.colors.greenText,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
 
         // Bottom Metadata Strip: Channels · Median · 30d Low · Verified Time
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(CardMetaStripBg)
+                .background(AppThemeTokens.colors.segmentSurface)
                 .padding(horizontal = 11.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -259,7 +257,7 @@ fun PriceCardItem(
                     offer.history30dLowPrice,
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF9EA6B8),
+                color = AppThemeTokens.colors.secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -268,7 +266,7 @@ fun PriceCardItem(
             Text(
                 text = "${offer.verifiedMinutesAgo}分钟前核验",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF81C995),
+                color = AppThemeTokens.colors.greenText,
                 maxLines = 1,
             )
         }
@@ -284,7 +282,7 @@ private fun CardTagBadge(
 ) {
     Row(
         modifier = Modifier
-            .clip(TagPillShape)
+            .clip(TagShape)
             .background(backgroundColor)
             .padding(horizontal = 8.dp, vertical = 3.5.dp),
         verticalAlignment = Alignment.CenterVertically,

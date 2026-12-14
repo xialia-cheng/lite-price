@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
@@ -40,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -54,15 +52,11 @@ import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.GoogleBlue
 import com.example.ui.components.StatusCapsule
 import com.example.ui.components.glassBorder
+import com.example.ui.components.glassSurfaceBrush
+import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.CompareViewModel
 
-private val PillShape = RoundedCornerShape(percent = 50)
-private val GlassBarBrush = Brush.verticalGradient(
-    colors = listOf(
-        Color(0xFF1D222E).copy(alpha = 0.66f),
-        Color(0xFF141822).copy(alpha = 0.74f),
-    ),
-)
+private val ControlShape = RoundedCornerShape(10.dp)
 private val CategoryPills = listOf("全部", "AI订阅", "网盘", "影音办公", "★ 收藏")
 
 @Composable
@@ -89,10 +83,10 @@ fun CompareScreen(
                     top = 12.dp,
                     bottom = 112.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "header", contentType = "header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         // Title + Subtitle + V1 Pill
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -103,12 +97,12 @@ fun CompareScreen(
                                 Text(
                                     text = "比价看板",
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = Color(0xFFF5F7FC),
+                                    color = AppThemeTokens.colors.primaryText,
                                 )
                                 Text(
                                     text = "合规渠道实时核验 · 仅统计新鲜有效报价",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF9EA6B8),
+                                    color = AppThemeTokens.colors.secondaryText,
                                 )
                             }
                             StatusCapsule(
@@ -127,12 +121,13 @@ fun CompareScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(52.dp)
-                                    .clip(PillShape)
-                                    .background(GlassBarBrush)
-                                    .glassBorder(isCapsule = true),
+                                    .clip(ControlShape)
+                                    .background(glassSurfaceBrush())
+                                    .glassBorder(cornerRadius = 10.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 TextField(
+                                    shape = ControlShape,
                                     value = uiState.searchQuery,
                                     onValueChange = viewModel::updateSearchQuery,
                                     singleLine = true,
@@ -143,7 +138,7 @@ fun CompareScreen(
                                             } else {
                                                 "切换上方分页可搜索商品..."
                                             },
-                                            color = Color(0xFF8C95A8),
+                                            color = AppThemeTokens.colors.secondaryText,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -152,7 +147,7 @@ fun CompareScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Search,
                                             contentDescription = "搜索",
-                                            tint = Color(0xFF9EA6B8),
+                                            tint = AppThemeTokens.colors.secondaryText,
                                         )
                                     },
                                     trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
@@ -161,7 +156,7 @@ fun CompareScreen(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Clear,
                                                     contentDescription = "清空搜索",
-                                                    tint = Color(0xFF9EA6B8),
+                                                    tint = AppThemeTokens.colors.secondaryText,
                                                 )
                                             }
                                         }
@@ -174,8 +169,8 @@ fun CompareScreen(
                                         disabledContainerColor = Color.Transparent,
                                         focusedIndicatorColor = Color.Transparent,
                                         unfocusedIndicatorColor = Color.Transparent,
-                                        focusedTextColor = Color(0xFFF5F7FC),
-                                        unfocusedTextColor = Color(0xFFF5F7FC),
+                                        focusedTextColor = AppThemeTokens.colors.primaryText,
+                                        unfocusedTextColor = AppThemeTokens.colors.primaryText,
                                         cursorColor = GoogleBlue,
                                     ),
                                     modifier = Modifier
@@ -189,9 +184,9 @@ fun CompareScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(52.dp)
-                                        .clip(CircleShape)
-                                        .background(GlassBarBrush)
-                                        .glassBorder(isCapsule = true)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(glassSurfaceBrush())
+                                        .glassBorder(cornerRadius = 10.dp)
                                         .testTag("compare_filter_button")
                                         .clickable(
                                             interactionSource = filterInteraction,
@@ -206,7 +201,7 @@ fun CompareScreen(
                                         tint = if (hasActiveDrawerFilters || uiState.isFilterDrawerExpanded) {
                                             GoogleBlue
                                         } else {
-                                            Color(0xFFDCE2EE)
+                                            AppThemeTokens.colors.primaryText
                                         },
                                         modifier = Modifier.size(22.dp),
                                     )
@@ -240,12 +235,12 @@ fun CompareScreen(
                                     Box(
                                         modifier = Modifier
                                             .height(34.dp)
-                                            .clip(PillShape)
+                                            .clip(ControlShape)
                                             .background(
                                                 if (selected) {
                                                     GoogleBlue.copy(alpha = 0.22f)
                                                 } else {
-                                                    Color.White.copy(alpha = 0.07f)
+                                                    AppThemeTokens.colors.neutralBg
                                                 },
                                             )
                                             .testTag("compare_cat_$category")
@@ -262,7 +257,7 @@ fun CompareScreen(
                                             style = MaterialTheme.typography.labelLarge,
                                             fontSize = 13.sp,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (selected) Color(0xFF8AB4F8) else Color(0xFFB4BCD0),
+                                            color = if (selected) AppThemeTokens.colors.iconBadgeTint else AppThemeTokens.colors.secondaryText,
                                             maxLines = 1,
                                         )
                                     }
@@ -339,7 +334,7 @@ fun CompareScreen(
 
                     item(key = "relay_filter_toggle", contentType = "relay_toggle") {
                         GlassCapsuleSegmentedBar(
-                            options = listOf("精选可用 (99%+ · ≥30天)", "全部站点"),
+                            options = listOf("精选可用 (99%+)", "全部站点"),
                             selectedIndex = if (uiState.onlyFeaturedRelays) 0 else 1,
                             onSelected = { idx -> viewModel.setOnlyFeaturedRelays(idx == 0) },
                             testTagPrefix = "relay_featured_toggle",
@@ -381,9 +376,9 @@ private fun GlassCapsuleSegmentedBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(46.dp)
-            .clip(PillShape)
-            .background(GlassBarBrush)
-            .glassBorder(isCapsule = true)
+            .clip(ControlShape)
+            .background(glassSurfaceBrush())
+            .glassBorder(cornerRadius = 10.dp)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -394,8 +389,8 @@ private fun GlassCapsuleSegmentedBar(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxSize()
-                    .clip(PillShape)
-                    .background(if (selected) GoogleBlue.copy(alpha = 0.24f) else Color.Transparent)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selected) AppThemeTokens.colors.selectedSegmentBg else Color.Transparent)
                     .testTag("${testTagPrefix}_$index")
                     .clickable(
                         interactionSource = interaction,
@@ -408,7 +403,7 @@ private fun GlassCapsuleSegmentedBar(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) Color(0xFFEAF1FF) else Color(0xFF9EA6B8),
+                    color = if (selected) AppThemeTokens.colors.selectedSegmentText else AppThemeTokens.colors.secondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -16,15 +16,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -37,8 +33,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,15 +44,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -77,16 +68,19 @@ enum class CapsuleTone {
     BRAND,
 }
 
-/**
- * Semi-transparent graphite card (#161A22 @ 0.80f) with cached optical glassBorder (no glass-on-glass).
- */
+@Composable
+fun glassSurfaceBrush(): Brush {
+    val tokens = AppThemeTokens.colors
+    return Brush.verticalGradient(listOf(tokens.glassTopSheen, tokens.glassBottomFill))
+}
+
 @Composable
 fun FinancialCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
     liquidGlass: Boolean = false,
-    shape: Shape = RoundedCornerShape(24.dp),
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    shape: Shape = RoundedCornerShape(14.dp),
+    contentPadding: PaddingValues = PaddingValues(12.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -94,21 +88,14 @@ fun FinancialCard(
     val cardBgModifier = if (liquidGlass) {
         Modifier
             .clip(shape)
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF1B202C).copy(alpha = 0.72f),
-                        Color(0xFF131722).copy(alpha = 0.82f),
-                    ),
-                ),
-            )
-            .glassBorder(cornerRadius = 24.dp)
+            .background(glassSurfaceBrush())
+            .glassBorder(cornerRadius = 14.dp)
     } else {
         val surfaceColor = if (elevated) tokens.elevatedSurface else tokens.cardSurface
         Modifier
             .clip(shape)
             .background(surfaceColor.copy(alpha = 0.80f))
-            .glassBorder(cornerRadius = 24.dp)
+            .glassBorder(cornerRadius = 14.dp)
     }
 
     val clickableModifier = if (onClick != null) {
@@ -136,15 +123,15 @@ fun IconBadgeCircle(
     icon: ImageVector,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
-    iconSize: Dp = 22.dp,
+    size: Dp = 36.dp,
+    iconSize: Dp = 18.dp,
     containerColor: Color = AppThemeTokens.colors.iconBadgeBg,
     tintColor: Color = AppThemeTokens.colors.iconBadgeTint,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(10.dp))
             .background(containerColor),
         contentAlignment = Alignment.Center,
     ) {
@@ -175,9 +162,9 @@ fun StatusCapsule(
 
     Row(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(6.dp))
             .background(bg)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -238,9 +225,6 @@ fun PriceNumberText(
     )
 }
 
-/**
- * Pill segmented switcher with charcoal active fill (per V1 visual spec).
- */
 @Composable
 fun CapsuleSegmentedControl(
     options: List<String>,
@@ -253,7 +237,7 @@ fun CapsuleSegmentedControl(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(10.dp))
             .background(tokens.segmentSurface)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -274,7 +258,7 @@ fun CapsuleSegmentedControl(
                 modifier = Modifier
                     .weight(1f)
                     .height(40.dp)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(bgColor)
                     .testTag("${testTagPrefix}_$index")
                     .clickable { onSelected(index) },
@@ -320,7 +304,7 @@ fun ElectricBluePillButton(
         onClick = { if (!isSubmitting) onClick() },
         enabled = enabled && !isSubmitting,
         interactionSource = interactionSource,
-        shape = CircleShape,
+        shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
@@ -376,101 +360,28 @@ fun LiquidGlassBottomBar(
     onSelectTab: (BottomNavTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tokens = AppThemeTokens.colors
-    val glassShape = RoundedCornerShape(32.dp)
+    FloatingGlassDock(
+        allCandidateTabs = tabs,
+        enabledRoutes = tabs.map { it.route }.toSet(),
+        currentRoute = currentRoute,
+        onSelectTab = onSelectTab,
+        modifier = modifier,
+    )
+}
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 520.dp)
-                .fillMaxWidth()
-                .shadow(
-                    elevation = 20.dp,
-                    shape = glassShape,
-                    ambientColor = tokens.brandPrimary.copy(alpha = 0.14f),
-                    spotColor = Color.Black.copy(alpha = 0.16f),
-                )
-                .clip(glassShape)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            tokens.glassTopSheen,
-                            tokens.glassBottomFill,
-                        ),
-                    ),
-                )
-                .drawBehind {
-                    // Liquid-glass inner refraction top highlight
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                tokens.glassHighlightEdge.copy(alpha = if (tokens.isDark) 0.28f else 0.95f),
-                                tokens.glassHighlightEdge.copy(alpha = if (tokens.isDark) 0.05f else 0.25f),
-                                tokens.brandPrimary.copy(alpha = 0.08f),
-                            ),
-                            start = Offset(0f, 0f),
-                            end = Offset(size.width, size.height),
-                        ),
-                        cornerRadius = CornerRadius(32.dp.toPx(), 32.dp.toPx()),
-                        style = Stroke(width = 1.2.dp.toPx()),
-                    )
-                    // Subtle upper gloss reflection band
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (tokens.isDark) 0.07f else 0.42f),
-                                Color.Transparent,
-                            ),
-                            startY = 0f,
-                            endY = size.height * 0.48f,
-                        ),
-                        size = Size(size.width, size.height * 0.48f),
-                    )
-                },
-        ) {
-            NavigationBar(
-                containerColor = Color.Transparent,
-                tonalElevation = 0.dp,
-                modifier = Modifier.height(68.dp),
-            ) {
-                tabs.forEach { tab ->
-                    val selected = currentRoute == tab.route
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { onSelectTab(tab) },
-                        modifier = Modifier.testTag(tab.testTag),
-                        icon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                modifier = Modifier.size(23.dp),
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = tokens.brandPrimary,
-                            selectedTextColor = tokens.brandPrimary,
-                            indicatorColor = tokens.iconBadgeBg.copy(alpha = if (tokens.isDark) 0.85f else 0.9f),
-                            unselectedIconColor = tokens.secondaryText,
-                            unselectedTextColor = tokens.secondaryText,
-                        ),
-                    )
-                }
-            }
-        }
+@Composable
+fun ThemedGlassSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+    val tokens = AppThemeTokens.colors
+    SnackbarHost(hostState, modifier) { data ->
+        Snackbar(
+            snackbarData = data,
+            modifier = Modifier.glassBorder(10.dp),
+            shape = RoundedCornerShape(10.dp),
+            containerColor = tokens.elevatedSurface.copy(alpha = 0.96f),
+            contentColor = tokens.primaryText,
+            actionColor = tokens.iconBadgeTint,
+            dismissActionContentColor = tokens.secondaryText,
+        )
     }
 }
 
@@ -504,10 +415,10 @@ fun ErrorRetryCard(
                 color = tokens.primaryText,
             )
             Surface(
-                shape = CircleShape,
+                shape = RoundedCornerShape(10.dp),
                 color = tokens.iconBadgeBg,
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(10.dp))
                     .testTag("retry_button")
                     .clickable(onClick = onRetry),
             ) {
@@ -571,10 +482,10 @@ fun EmptyStateCard(
             if (actionLabel != null && onAction != null) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Surface(
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(10.dp),
                     color = tokens.iconBadgeBg,
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(onClick = onAction),
                 ) {
                     Text(

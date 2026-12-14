@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -79,11 +78,11 @@ private fun DebugPreviewSkipPill(
 ) {
     val tokens = AppThemeTokens.colors
     Surface(
-        shape = CircleShape,
+        shape = RoundedCornerShape(10.dp),
         color = tokens.iconBadgeBg,
         modifier = modifier
             .fillMaxWidth()
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(10.dp))
             .testTag("debug_skip_login_pill")
             .clickable(onClick = onSkipLogin),
     ) {
@@ -162,7 +161,7 @@ private fun SoftInputField(
             VisualTransformation.None
         },
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(10.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = tokens.segmentSurface,
             unfocusedContainerColor = tokens.segmentSurface,
@@ -213,7 +212,7 @@ fun LoginScreen(
         ) {
             Column(
                 modifier = Modifier.widthIn(max = 520.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 DebugPreviewSkipPill(
                     onSkipLogin = { viewModel.debugSkipLogin(onLoginSuccess) },
@@ -247,9 +246,9 @@ fun LoginScreen(
 
                 FinancialCard(
                     liquidGlass = true,
-                    contentPadding = PaddingValues(20.dp),
+                    contentPadding = PaddingValues(12.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = "账号登录",
                             style = MaterialTheme.typography.titleLarge,
@@ -326,7 +325,7 @@ fun LoginScreen(
                 }
 
                 FinancialCard(
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(12.dp),
                 ) {
                     Text(
                         text = "安全边界说明",
@@ -377,7 +376,7 @@ fun RegisterScreen(
         ) {
             Column(
                 modifier = Modifier.widthIn(max = 520.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -386,7 +385,7 @@ fun RegisterScreen(
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(tokens.cardSurface)
                             .testTag("register_back_button"),
                     ) {
@@ -409,9 +408,9 @@ fun RegisterScreen(
 
                 FinancialCard(
                     liquidGlass = true,
-                    contentPadding = PaddingValues(20.dp),
+                    contentPadding = PaddingValues(12.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatusCapsule(
                             text = "私人内测制，每个邀请码限次原子扣减，已开启注册限频",
                             tone = CapsuleTone.AMBER,
@@ -524,7 +523,7 @@ fun ResetPasswordScreen(
         ) {
             Column(
                 modifier = Modifier.widthIn(max = 520.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -533,7 +532,7 @@ fun ResetPasswordScreen(
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(tokens.cardSurface)
                             .testTag("reset_back_button"),
                     ) {
@@ -556,9 +555,9 @@ fun ResetPasswordScreen(
 
                 FinancialCard(
                     liquidGlass = true,
-                    contentPadding = PaddingValues(20.dp),
+                    contentPadding = PaddingValues(12.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = "步骤 1：发送防枚举验证码",
                             style = MaterialTheme.typography.titleMedium,

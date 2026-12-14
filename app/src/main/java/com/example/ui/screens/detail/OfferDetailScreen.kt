@@ -3,7 +3,6 @@
 package com.example.ui.screens.detail
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,11 +10,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -46,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -81,10 +77,11 @@ import com.example.ui.components.FinancialCard
 import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
+import com.example.ui.components.ThemedGlassSnackbarHost
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.OfferDetailViewModel
-import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Composable
 fun OfferDetailScreen(
@@ -110,7 +107,7 @@ fun OfferDetailScreen(
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = {
-            SnackbarHost(
+            ThemedGlassSnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .navigationBarsPadding()
@@ -141,7 +138,7 @@ fun OfferDetailScreen(
                             onClick = onBack,
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(tokens.cardSurface)
                                 .testTag("detail_back_button"),
                         ) {
@@ -167,7 +164,7 @@ fun OfferDetailScreen(
                             enabled = uiState.detail != null && !uiState.isTogglingFavorite,
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(if (isFavorite) tokens.amberBg else tokens.cardSurface)
                                 .testTag("detail_favorite_button"),
                         ) {
@@ -231,13 +228,13 @@ private fun OfferDetailContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Hero 60.sp Price Focus + Full-width Electric Blue CTA
         item(key = "hero_price") {
             FinancialCard(
                 liquidGlass = true,
-                contentPadding = PaddingValues(20.dp),
+                contentPadding = PaddingValues(12.dp),
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -313,7 +310,7 @@ private fun OfferDetailContent(
 
         // Three-Column Multi-Metric Price Board
         item(key = "three_metric_board") {
-            FinancialCard(contentPadding = PaddingValues(16.dp)) {
+            FinancialCard(contentPadding = PaddingValues(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -381,7 +378,7 @@ private fun OfferDetailContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(tokens.neutralBg)
                     .padding(16.dp),
             ) {
@@ -449,7 +446,7 @@ private fun MetricTile(
     val tokens = AppThemeTokens.colors
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(if (highlight) tokens.iconBadgeBg else tokens.segmentSurface)
             .padding(horizontal = 10.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -489,47 +486,37 @@ private fun QuoteTimelineRow(
     }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Left 44.dp Circle Node + Dashed Vertical Connector Line
-        Column(
-            modifier = Modifier.fillMaxHeight(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            IconBadgeCircle(
-                icon = Icons.Rounded.Storefront,
-                contentDescription = quote.channelName,
-                size = 44.dp,
-                containerColor = if (isActionable) tokens.iconBadgeBg else tokens.neutralBg,
-                tintColor = if (isActionable) tokens.iconBadgeTint else tokens.neutralText,
-            )
-            if (!isLast) {
-                Canvas(
-                    modifier = Modifier
-                        .width(2.dp)
-                        .weight(1f)
-                        .padding(vertical = 4.dp),
-                ) {
-                    drawLine(
-                        color = dashColor,
-                        start = Offset(size.width / 2f, 0f),
-                        end = Offset(size.width / 2f, size.height),
-                        strokeWidth = 2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
-                    )
+        modifier = Modifier.fillMaxWidth().drawBehind {
+            if (!isLast && size.height > 44.dp.toPx()) {
+                val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                    18.dp.toPx()
+                } else {
+                    size.width - 18.dp.toPx()
                 }
+                drawLine(
+                    color = dashColor,
+                    start = Offset(x, 40.dp.toPx()),
+                    end = Offset(x, size.height - 4.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+                )
             }
-        }
+        },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        IconBadgeCircle(
+            icon = Icons.Rounded.Storefront,
+            contentDescription = quote.channelName,
+            containerColor = if (isActionable) tokens.iconBadgeBg else tokens.neutralBg,
+            tintColor = if (isActionable) tokens.iconBadgeTint else tokens.neutralText,
+        )
 
         // Right Quote Details Card displaying all 6 Trust Fields explicitly
         FinancialCard(
             modifier = Modifier
                 .weight(1f)
                 .testTag("quote_card_${quote.quoteId}"),
-            contentPadding = PaddingValues(14.dp),
+            contentPadding = PaddingValues(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -619,10 +606,10 @@ private fun QuoteTimelineRow(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Surface(
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(10.dp),
                     color = if (isActionable) tokens.iconBadgeBg else tokens.neutralBg,
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(10.dp))
                         .testTag("quote_open_${quote.quoteId}")
                         .clickable(enabled = isActionable, onClick = onOpen),
                 ) {

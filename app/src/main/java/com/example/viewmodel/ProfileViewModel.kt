@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.AppFontMode
+import com.example.data.model.AppThemeMode
 import com.example.data.model.AppUpdateInfo
 import com.example.data.model.FavoriteOfferItem
 import com.example.data.model.LatencyCheckResult
 import com.example.data.model.LocalRelayKey
-import com.example.data.model.QuickTabId
 import com.example.data.model.UserAccount
 import com.example.data.repository.AppConfigRepository
 import com.example.data.repository.AuthRepository
@@ -28,7 +28,7 @@ data class ProfileUiState(
     val favorites: List<FavoriteOfferItem> = emptyList(),
     val isRefreshingFavorites: Boolean = false,
     val fontMode: AppFontMode = AppFontMode.SYSTEM_DEFAULT,
-    val enabledQuickTabs: List<QuickTabId> = listOf(QuickTabId.STUDENT),
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val localKeys: List<LocalRelayKey> = emptyList(),
     val remoteBaseUrlInput: String = "",
     val savedRemoteBaseUrl: String = "",
@@ -58,7 +58,7 @@ class ProfileViewModel(
             settings = appConfigRepository.updateSettings(),
             user = authRepository.currentUser.value,
             fontMode = appConfigRepository.observeFontMode().value,
-            enabledQuickTabs = appConfigRepository.observeEnabledQuickTabs().value,
+            themeMode = appConfigRepository.observeThemeMode().value,
             remoteBaseUrlInput = appConfigRepository.getRemoteBaseUrl(),
             savedRemoteBaseUrl = appConfigRepository.getRemoteBaseUrl(),
         ),
@@ -93,8 +93,8 @@ class ProfileViewModel(
         }
 
         viewModelScope.launch {
-            appConfigRepository.observeEnabledQuickTabs().collect { tabs ->
-                _uiState.update { it.copy(enabledQuickTabs = tabs) }
+            appConfigRepository.observeThemeMode().collect { mode ->
+                _uiState.update { it.copy(themeMode = mode) }
             }
         }
 
@@ -159,22 +159,8 @@ class ProfileViewModel(
         }
     }
 
-    fun toggleQuickTab(tabId: QuickTabId) {
-        viewModelScope.launch {
-            val changed = appConfigRepository.toggleQuickTab(tabId)
-            if (!changed) {
-                _uiState.update {
-                    it.copy(snackbarMessage = "已达上限（5/5），取消任意已选即可更换")
-                }
-            }
-        }
-    }
-
-    fun resetQuickTabs() {
-        viewModelScope.launch {
-            appConfigRepository.resetQuickTabs()
-            _uiState.update { it.copy(snackbarMessage = "已恢复默认底部快捷导航") }
-        }
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch { appConfigRepository.setThemeMode(mode) }
     }
 
     fun addLocalRelayKey(siteName: String, rawKey: String, onSuccess: () -> Unit) {

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -40,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -67,6 +65,7 @@ import com.example.ui.components.FinancialCard
 import com.example.ui.components.GoogleBlue
 import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.StatusCapsule
+import com.example.ui.components.ThemedGlassSnackbarHost
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.StudentPerksViewModel
 import kotlinx.coroutines.launch
@@ -114,7 +113,7 @@ fun StudentPerksScreen(
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = {
-            SnackbarHost(
+            ThemedGlassSnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .navigationBarsPadding()
@@ -136,7 +135,7 @@ fun StudentPerksScreen(
                         top = 12.dp,
                         bottom = 112.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     item(key = "perks_header", contentType = "header") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -151,16 +150,16 @@ fun StudentPerksScreen(
                                     IconButton(
                                         onClick = onBack,
                                         modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(AppThemeTokens.colors.neutralBg)
                                             .testTag("student_back_button"),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.ArrowBack,
                                             contentDescription = "返回",
                                             tint = tokens.primaryText,
-                                            modifier = Modifier.size(20.dp),
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
@@ -290,14 +289,14 @@ private fun PillFilterChip(
     val bg = when {
         selected && !secondaryStyle -> GoogleBlue.copy(alpha = 0.24f)
         selected && secondaryStyle -> GoogleBlue.copy(alpha = 0.18f)
-        else -> Color.White.copy(alpha = 0.07f)
+        else -> AppThemeTokens.colors.neutralBg
     }
-    val fg = if (selected) Color(0xFF8AB4F8) else Color(0xFFB4BCD0)
+    val fg = if (selected) AppThemeTokens.colors.iconBadgeTint else AppThemeTokens.colors.secondaryText
 
     Box(
         modifier = Modifier
             .height(36.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .testTag(testTag)
             .clickable(
@@ -335,17 +334,17 @@ private fun StudentPerkCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("perk_card_${perk.perkId}"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
             IconBadgeCircle(
                 icon = Icons.Rounded.School,
                 contentDescription = perk.title,
-                size = 44.dp,
+                size = 36.dp,
             )
 
             Column(
@@ -377,12 +376,12 @@ private fun StudentPerkCard(
                     text = perk.highlightBenefit,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF8AB4F8),
+                    color = AppThemeTokens.colors.iconBadgeTint,
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = "门槛：${perk.requirementDesc}",
@@ -403,10 +402,12 @@ private fun StudentPerkCard(
                             tokens.neutralBg
                         },
                     )
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = perk.missingCondition,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (perk.eligibilityStatus == EligibilityStatus.ONE_STEP_AWAY) {
                         tokens.amberText
@@ -417,7 +418,7 @@ private fun StudentPerkCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -439,19 +440,18 @@ private fun StudentPerkCard(
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // Bottom Single-Line Footer: Merged light gray info on left + Official Verify CTA on right
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "${perk.expiryRemindLabel} · 实查 ${perk.verifiedDate}",
+                text = "${perk.expiryRemindLabel}\n实查 ${perk.verifiedDate}",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF8C95A8),
-                maxLines = 1,
+                color = AppThemeTokens.colors.secondaryText,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
@@ -460,10 +460,10 @@ private fun StudentPerkCard(
 
             val btnInteraction = remember { MutableInteractionSource() }
             Surface(
-                shape = CircleShape,
+                shape = RoundedCornerShape(10.dp),
                 color = tokens.iconBadgeBg,
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(10.dp))
                     .testTag("perk_open_${perk.perkId}")
                     .clickable(
                         interactionSource = btnInteraction,
@@ -472,7 +472,7 @@ private fun StudentPerkCard(
                     ),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

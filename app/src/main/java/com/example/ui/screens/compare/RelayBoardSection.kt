@@ -74,7 +74,7 @@ fun RelayCalculatorCard(
     FinancialCard(
         modifier = modifier.fillMaxWidth(),
         liquidGlass = true,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(12.dp),
     ) {
         Row(
             modifier = Modifier
@@ -92,8 +92,8 @@ fun RelayCalculatorCard(
                 IconBadgeCircle(
                     icon = Icons.Rounded.Calculate,
                     contentDescription = "倍率计算器",
-                    size = 42.dp,
-                    iconSize = 20.dp,
+                    size = 36.dp,
+                    iconSize = 18.dp,
                 )
                 Column {
                     Text(
@@ -120,7 +120,7 @@ fun RelayCalculatorCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 CapsuleSegmentedControl(
                     options = listOf("正向算单价", "反向算目标倍率"),
@@ -157,7 +157,7 @@ fun RelayCalculatorCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(tokens.segmentSurface)
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -236,7 +236,7 @@ fun RelayCalculatorCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(tokens.segmentSurface)
                             .padding(horizontal = 14.dp, vertical = 14.dp),
                     ) {
@@ -295,7 +295,7 @@ private fun CalcNumberField(
             )
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = tokens.segmentSurface,
             unfocusedContainerColor = tokens.segmentSurface,
@@ -324,7 +324,7 @@ fun RelaySiteCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("relay_card_${site.siteId}"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -339,7 +339,7 @@ fun RelaySiteCard(
                 IconBadgeCircle(
                     icon = Icons.Rounded.Hub,
                     contentDescription = site.name,
-                    size = 44.dp,
+                    size = 36.dp,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
@@ -356,7 +356,7 @@ fun RelaySiteCard(
                             text = site.name,
                             style = MaterialTheme.typography.titleMedium,
                             color = tokens.primaryText,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

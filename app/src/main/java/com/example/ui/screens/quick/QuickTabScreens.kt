@@ -44,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,13 +59,13 @@ import com.example.ui.components.FinancialCard
 import com.example.ui.components.GoogleBlue
 import com.example.ui.components.GoogleGreen
 import com.example.ui.components.GoogleRed
-import com.example.ui.components.GoogleYellow
 import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
 import com.example.ui.screens.compare.PriceCardItem
 import com.example.ui.screens.compare.RelayCalculatorCard
 import com.example.ui.screens.compare.RelaySiteCard
+import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.CompareViewModel
 import com.example.viewmodel.QuickTabViewModel
 import java.util.Locale
@@ -97,7 +96,7 @@ private fun QuickTabScaffold(
                     top = 12.dp,
                     bottom = 112.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "quick_header", contentType = "header") {
                     Row(
@@ -109,16 +108,16 @@ private fun QuickTabScaffold(
                             IconButton(
                                 onClick = onBack,
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(AppThemeTokens.colors.neutralBg)
                                     .testTag("subpage_back_button"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ArrowBack,
                                     contentDescription = "返回",
-                                    tint = Color(0xFFF5F7FC),
-                                    modifier = Modifier.size(20.dp),
+                                    tint = AppThemeTokens.colors.primaryText,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                             Spacer(modifier = Modifier.width(10.dp))
@@ -127,13 +126,13 @@ private fun QuickTabScaffold(
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = Color(0xFFF5F7FC),
+                                color = AppThemeTokens.colors.primaryText,
                             )
                             Text(
                                 text = subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF9EA6B8),
-                                maxLines = 1,
+                                color = AppThemeTokens.colors.secondaryText,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -208,7 +207,7 @@ fun WatchlistQuickScreen(
                         Text(
                             text = String.format(Locale.US, "收藏基准 ¥%.2f", fav.savedBaselinePrice),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF8C95A8),
+                            color = AppThemeTokens.colors.secondaryText,
                         )
                     }
                     PriceCardItem(
@@ -347,7 +346,7 @@ fun OfficialPriceQuickScreen(
 
 @Composable
 private fun OfficialBenchmarkCard(item: OfficialPriceBenchmark) {
-    FinancialCard(contentPadding = PaddingValues(16.dp)) {
+    FinancialCard(contentPadding = PaddingValues(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -355,26 +354,26 @@ private fun OfficialBenchmarkCard(item: OfficialPriceBenchmark) {
         ) {
             Row(
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconBadgeCircle(
                     icon = Icons.Rounded.Public,
                     contentDescription = item.serviceName,
-                    size = 42.dp,
+                    size = 36.dp,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = item.serviceName,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFF3F6FC),
+                        color = AppThemeTokens.colors.primaryText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = item.regionLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF9EA6B8),
+                        color = AppThemeTokens.colors.secondaryText,
                     )
                 }
             }
@@ -382,10 +381,10 @@ private fun OfficialBenchmarkCard(item: OfficialPriceBenchmark) {
             PriceNumberText(
                 text = item.officialPriceText,
                 fontSize = 16.sp,
-                color = Color(0xFF8AB4F8),
+                color = AppThemeTokens.colors.iconBadgeTint,
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -397,13 +396,13 @@ private fun OfficialBenchmarkCard(item: OfficialPriceBenchmark) {
         Text(
             text = item.rmbReferenceText,
             style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFFDCE2EE),
+            color = AppThemeTokens.colors.primaryText,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = item.billingNote,
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF8C95A8),
+            color = AppThemeTokens.colors.secondaryText,
         )
     }
 }
@@ -434,59 +433,49 @@ fun OrdersQuickScreen(
 @Composable
 private fun PurchasedOrderCard(order: PurchasedOrderItem) {
     val isSoonExpiring = order.remainingDays <= 25
-    FinancialCard(contentPadding = PaddingValues(16.dp)) {
+    FinancialCard(contentPadding = PaddingValues(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconBadgeCircle(
-                    icon = Icons.Rounded.ReceiptLong,
-                    contentDescription = order.productTitle,
-                    size = 42.dp,
-                    containerColor = GoogleGreen.copy(alpha = 0.16f),
-                    tintColor = Color(0xFF81C995),
+            IconBadgeCircle(
+                icon = Icons.Rounded.ReceiptLong,
+                contentDescription = null,
+                containerColor = AppThemeTokens.colors.greenBg,
+                tintColor = AppThemeTokens.colors.greenText,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = order.productTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+                    ),
+                    color = AppThemeTokens.colors.primaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        text = order.productTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFF3F6FC),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "渠道：${order.channelName}",
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF9EA6B8),
+                        color = AppThemeTokens.colors.secondaryText,
+                    )
+                    PriceNumberText(
+                        text = String.format(Locale.US, "实付 ¥%.2f", order.paidPrice),
+                        fontSize = 16.sp,
+                        color = AppThemeTokens.colors.primaryText,
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                PriceNumberText(
-                    text = String.format(Locale.US, "¥%.2f", order.paidPrice),
-                    fontSize = 19.sp,
-                    color = Color(0xFFF7F9FC),
-                )
-                Text(
-                    text = "实付",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF8C95A8),
-                )
-            }
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.05f))
+                .background(AppThemeTokens.colors.neutralBg)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -498,7 +487,7 @@ private fun PurchasedOrderCard(order: PurchasedOrderItem) {
             PriceNumberText(
                 text = "质保/到期剩余 ${order.remainingDays} 天",
                 fontSize = 12.5.sp,
-                color = if (isSoonExpiring) Color(0xFFFDD663) else Color(0xFF81C995),
+                color = if (isSoonExpiring) AppThemeTokens.colors.amberText else AppThemeTokens.colors.greenText,
                 boldWeight = FontWeight.SemiBold,
             )
         }
@@ -521,7 +510,7 @@ fun LatencyQuickScreen(
         trailingAction = {
             Row(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(GoogleBlue.copy(alpha = 0.22f))
                     .testTag("latency_ping_all_button")
                     .clickable(
@@ -537,13 +526,13 @@ fun LatencyQuickScreen(
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = "重新测速",
-                    tint = Color(0xFF8AB4F8),
+                    tint = AppThemeTokens.colors.iconBadgeTint,
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
                     text = if (uiState.isPingingSources) "探测中" else "重新测速",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF8AB4F8),
+                    color = AppThemeTokens.colors.iconBadgeTint,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -562,13 +551,13 @@ fun LatencyQuickScreen(
 @Composable
 private fun SourceLatencyCard(item: SourceLatencyItem) {
     val latencyColor = when {
-        !item.isOnline -> GoogleRed
-        item.latencyMs <= 60 -> GoogleGreen
-        item.latencyMs <= 120 -> GoogleYellow
-        else -> GoogleRed
+        !item.isOnline -> AppThemeTokens.colors.redText
+        item.latencyMs <= 60 -> AppThemeTokens.colors.greenText
+        item.latencyMs <= 120 -> AppThemeTokens.colors.amberText
+        else -> AppThemeTokens.colors.redText
     }
 
-    FinancialCard(contentPadding = PaddingValues(16.dp)) {
+    FinancialCard(contentPadding = PaddingValues(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -576,13 +565,13 @@ private fun SourceLatencyCard(item: SourceLatencyItem) {
         ) {
             Row(
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconBadgeCircle(
                     icon = Icons.Rounded.Speed,
                     contentDescription = item.sourceName,
-                    size = 42.dp,
+                    size = 36.dp,
                     containerColor = latencyColor.copy(alpha = 0.16f),
                     tintColor = latencyColor,
                 )
@@ -600,15 +589,15 @@ private fun SourceLatencyCard(item: SourceLatencyItem) {
                         Text(
                             text = item.sourceName,
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color(0xFFF3F6FC),
-                            maxLines = 1,
+                            color = AppThemeTokens.colors.primaryText,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Text(
                         text = item.categoryLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF9EA6B8),
+                        color = AppThemeTokens.colors.secondaryText,
                     )
                 }
             }
@@ -619,7 +608,7 @@ private fun SourceLatencyCard(item: SourceLatencyItem) {
                 color = latencyColor,
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -636,13 +625,13 @@ private fun SourceLatencyCard(item: SourceLatencyItem) {
                 Icon(
                     imageVector = Icons.Rounded.Schedule,
                     contentDescription = null,
-                    tint = Color(0xFF8C95A8),
+                    tint = AppThemeTokens.colors.secondaryText,
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
                     text = item.checkedAtLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF8C95A8),
+                    color = AppThemeTokens.colors.secondaryText,
                 )
             }
         }

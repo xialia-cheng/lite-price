@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.data.model.AppThemeMode
 import android.content.Context
 import com.example.data.model.AppFontMode
 import com.example.data.model.AppUpdateInfo
@@ -1040,37 +1041,56 @@ class FakeAppConfigRepository(
     private val context: Context,
 ) : AppConfigRepository {
 
-    private val _fontMode = MutableStateFlow(AppFontMode.SYSTEM_DEFAULT)
-    private val _enabledQuickTabs = MutableStateFlow(DEFAULT_QUICK_TABS)
-    private val _remoteBaseUrl = MutableStateFlow(DEFAULT_BASE_URL)
+    private val prefs = context.getSharedPreferences("liteprice_prefs", Context.MODE_PRIVATE)
+    private val _themeMode = MutableStateFlow(
+        AppThemeMode.entries.find { it.name == prefs.getString("themeMode", null) } ?: AppThemeMode.SYSTEM,
+    )
+    private val _fontMode = MutableStateFlow(
+        AppFontMode.entries.find { it.name == prefs.getString("fontMode", null) } ?: AppFontMode.SYSTEM_DEFAULT,
+    )
+    private val _enabledQuickTabs = MutableStateFlow(
+        prefs.getStringSet("enabledQuickTabs", null)?.let { names ->
+            QuickTabId.entries.filter { it.name in names }.take(MAX_OPTIONAL_QUICK_TABS)
+        } ?: DEFAULT_QUICK_TABS,
+    )
+    private val _remoteBaseUrl = MutableStateFlow(prefs.getString("remoteBaseUrl", null) ?: DEFAULT_BASE_URL)
 
-    override fun observeFontMode(): StateFlow<AppFontMode> = _fontMode.asStateFlow()
+    override fun observeThemeMode() = _themeMode.asStateFlow()
+
+    override suspend fun setThemeMode(mode: AppThemeMode) {
+        prefs.edit().putString("themeMode", mode.name).apply()
+        _themeMode.value = mode
+    }
+
+    override fun observeFontMode() = _fontMode.asStateFlow()
 
     override suspend fun setFontMode(mode: AppFontMode) {
+        prefs.edit().putString("fontMode", mode.name).apply()
         _fontMode.value = mode
     }
 
-    override fun observeEnabledQuickTabs(): StateFlow<List<QuickTabId>> = _enabledQuickTabs.asStateFlow()
+    override fun observeEnabledQuickTabs() = _enabledQuickTabs.asStateFlow()
 
-    override suspend fun toggleQuickTab(tabId: QuickTabId): Boolean {
-        val current = _enabledQuickTabs.value
-        return if (tabId in current) {
-            _enabledQuickTabs.value = current.filterNot { it == tabId }
-            true
-        } else {
-            if (current.size >= MAX_OPTIONAL_QUICK_TABS) {
-                false
-            } else {
-                // Keep canonical enum order so Dock add/remove positions stay stable
-                val updated = (current + tabId).distinct().sortedBy { it.ordinal }
-                _enabledQuickTabs.value = updated
-                true
-            }
-        }
+    // Publish a single snapshot in the same order used by the Dock.
+    @Synchronized
+    private fun changeTabs(transform: (List<QuickTabId>) -> List<QuickTabId>?): Boolean {
+        val next = transform(_enabledQuickTabs.value)?.sortedBy { it.ordinal } ?: return false
+        if (next.size > MAX_OPTIONAL_QUICK_TABS) return false
+        prefs.edit().putStringSet("enabledQuickTabs", next.map { it.name }.toSet()).apply()
+        _enabledQuickTabs.value = next
+        return true
+    }
+
+    override suspend fun toggleQuickTab(tabId: QuickTabId) = changeTabs { current ->
+        if (tabId in current) current - tabId else current + tabId
+    }
+
+    override suspend fun replaceQuickTab(oldTab: QuickTabId, newTab: QuickTabId) = changeTabs { current ->
+        if (oldTab !in current || newTab in current) null else current - oldTab + newTab
     }
 
     override suspend fun resetQuickTabs() {
-        _enabledQuickTabs.value = DEFAULT_QUICK_TABS
+        changeTabs { DEFAULT_QUICK_TABS }
     }
 
     override fun observeRemoteBaseUrl(): StateFlow<String> = _remoteBaseUrl.asStateFlow()
@@ -1083,11 +1103,13 @@ class FakeAppConfigRepository(
         require(trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
             "地址须以 https:// 或 http:// 开头"
         }
+        prefs.edit().putString("remoteBaseUrl", trimmed).apply()
         _remoteBaseUrl.value = trimmed
         trimmed
     }
 
     override suspend fun resetDefaultBaseUrl(): Result<String> = runCatching {
+        prefs.edit().putString("remoteBaseUrl", DEFAULT_BASE_URL).apply()
         _remoteBaseUrl.value = DEFAULT_BASE_URL
         DEFAULT_BASE_URL
     }
@@ -1156,7 +1178,6 @@ class FakeAppConfigRepository(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://price-api.local.example.com"
-        const val MAX_OPTIONAL_QUICK_TABS = 2
         val DEFAULT_QUICK_TABS = listOf(QuickTabId.STUDENT)
     }
 }

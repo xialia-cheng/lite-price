@@ -5,11 +5,11 @@ package com.example.ui.screens.profile
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
@@ -44,14 +42,12 @@ import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -82,35 +78,22 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.data.model.AppFontMode
+import com.example.data.model.AppThemeMode
 import com.example.data.model.LocalRelayKey
-import com.example.data.model.QuickTabId
 import com.example.data.repository.UpdateSettings
 import com.example.data.repository.mirrorPrefix
 import com.example.data.repository.updateMirrors
 import com.example.ui.components.CapsuleSegmentedControl
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.FinancialCard
-import com.example.ui.components.GoogleBlue
 import com.example.ui.components.GoogleRed
 import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
+import com.example.ui.components.ThemedGlassSnackbarHost
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.ProfileViewModel
 import kotlinx.coroutines.launch
-
-private val QuickTabRow1 = listOf(
-    QuickTabId.WATCHLIST,
-    QuickTabId.LOW_PRICE,
-    QuickTabId.MEMBERSHIP,
-    QuickTabId.RELAY,
-)
-private val QuickTabRow2 = listOf(
-    QuickTabId.OFFICIAL_PRICE,
-    QuickTabId.STUDENT,
-    QuickTabId.ORDERS,
-    QuickTabId.LATENCY,
-)
 
 @Composable
 fun ProfileScreen(
@@ -139,7 +122,7 @@ fun ProfileScreen(
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = {
-            SnackbarHost(
+            ThemedGlassSnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .navigationBarsPadding()
@@ -163,7 +146,7 @@ fun ProfileScreen(
                         top = 12.dp,
                         bottom = 112.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                         // Unified Large Header matching Compare & Student screens
                         item(key = "profile_header", contentType = "header") {
@@ -173,26 +156,33 @@ fun ProfileScreen(
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = tokens.primaryText,
                                 )
-                                Text(
-                                    text = "导航定制、本地密钥与服务配置",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = tokens.secondaryText,
+                                TextButton(
+                                    shape = RoundedCornerShape(10.dp),
+                                    onClick = { viewModel.checkAppUpdate() },
+                                    enabled = !uiState.isCheckingUpdate,
+                                ) {
+                                    val action = if (uiState.isCheckingUpdate) "正在检查…" else "检查更新"
+                                    Text("当前版本 v${BuildConfig.VERSION_NAME} · $action")
+                                }
+                            }
+                        }
+
+                        item(key = "theme_settings") {
+                            FinancialCard {
+                                Text("外观主题", style = MaterialTheme.typography.titleMedium, color = tokens.primaryText)
+                                Spacer(Modifier.height(8.dp))
+                                CapsuleSegmentedControl(
+                                    options = listOf("跟随系统", "浅色", "深色"),
+                                    selectedIndex = uiState.themeMode.ordinal,
+                                    onSelected = { viewModel.setThemeMode(AppThemeMode.entries[it]) },
+                                    testTagPrefix = "profile_theme_mode",
                                 )
                             }
                         }
 
-                        // Card 1: Bottom Quick Navigation Customization (right below header, above Font Settings)
-                        item(key = "quick_nav_customizer", contentType = "quick_nav_card") {
-                            QuickNavCustomizerCard(
-                                enabledQuickTabs = uiState.enabledQuickTabs,
-                                onToggleQuickTab = viewModel::toggleQuickTab,
-                                onResetQuickTabs = viewModel::resetQuickTabs,
-                            )
-                        }
-
                         // Card 2: Appearance & Dual Font Mode Switcher
                         item(key = "font_settings_card", contentType = "font_card") {
-                            FinancialCard(contentPadding = PaddingValues(16.dp)) {
+                            FinancialCard(contentPadding = PaddingValues(12.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -232,14 +222,13 @@ fun ProfileScreen(
 
                                 Spacer(modifier = Modifier.height(10.dp))
 
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(tokens.segmentSurface)
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Text(
                                         text = if (uiState.fontMode == AppFontMode.SYSTEM_DEFAULT) {
@@ -261,7 +250,7 @@ fun ProfileScreen(
 
                         // Card 3: Local Encrypted Third-Party Relay API Key Management
                         item(key = "local_keys_card", contentType = "keys_card") {
-                            FinancialCard(contentPadding = PaddingValues(16.dp)) {
+                            FinancialCard(contentPadding = PaddingValues(12.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -285,10 +274,10 @@ fun ProfileScreen(
                                     }
 
                                     Surface(
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(10.dp),
                                         color = tokens.iconBadgeBg,
                                         modifier = Modifier
-                                            .clip(CircleShape)
+                                            .clip(RoundedCornerShape(10.dp))
                                             .testTag("profile_add_key_button")
                                             .clickable {
                                                 editingKey = null
@@ -372,7 +361,7 @@ fun ProfileScreen(
 
                         // Card 4: Remote Service BaseURL (Editable) & Version Update
                         item(key = "remote_config_card", contentType = "remote_card") {
-                            FinancialCard(contentPadding = PaddingValues(16.dp)) {
+                            FinancialCard(contentPadding = PaddingValues(12.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -405,7 +394,7 @@ fun ProfileScreen(
                                     singleLine = true,
                                     label = { Text("远程 FastAPI BaseURL") },
                                     placeholder = { Text("https://price-api.local.example.com") },
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     colors = TextFieldDefaults.colors(
                                         focusedContainerColor = tokens.segmentSurface,
                                         unfocusedContainerColor = tokens.segmentSurface,
@@ -476,6 +465,7 @@ fun ProfileScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     TextButton(
+                                        shape = RoundedCornerShape(10.dp),
                                         onClick = viewModel::resetDefaultBaseUrl,
                                         enabled = !uiState.isSavingConfig,
                                         modifier = Modifier.testTag("profile_reset_url_button"),
@@ -491,6 +481,7 @@ fun ProfileScreen(
                                     }
 
                                     TextButton(
+                                        shape = RoundedCornerShape(10.dp),
                                         onClick = { viewModel.checkAppUpdate() },
                                         enabled = !uiState.isCheckingUpdate,
                                         modifier = Modifier.testTag("profile_check_update_button"),
@@ -517,7 +508,7 @@ fun ProfileScreen(
                             val role = uiState.user?.role ?: "user"
                             val daysLeft = uiState.user?.sessionDaysRemaining ?: 29
 
-                            FinancialCard(contentPadding = PaddingValues(16.dp)) {
+                            FinancialCard(contentPadding = PaddingValues(12.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -526,8 +517,8 @@ fun ProfileScreen(
                                     IconBadgeCircle(
                                         icon = Icons.Rounded.AccountCircle,
                                         contentDescription = "个人账号",
-                                        size = 44.dp,
-                                        iconSize = 24.dp,
+                                        size = 36.dp,
+                                        iconSize = 18.dp,
                                     )
                                     Column(
                                         modifier = Modifier.weight(1f),
@@ -586,17 +577,17 @@ fun ProfileScreen(
                             }
                         }
 
-                        // Bottom High-Risk Action: Lightweight Dark-Red Outlined Transparent Pill Far Above Dock
+                        // Account deletion
                         item(key = "delete_account_action", contentType = "delete_action") {
                             Spacer(modifier = Modifier.height(8.dp))
                             Surface(
-                                shape = CircleShape,
+                                shape = RoundedCornerShape(10.dp),
                                 color = Color.Transparent,
                                 border = BorderStroke(1.dp, GoogleRed.copy(alpha = 0.50f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .testTag("profile_delete_account_button")
                                     .clickable(enabled = !uiState.isSubmittingAccountAction) {
                                         showDeleteAccountDialog = true
@@ -610,7 +601,7 @@ fun ProfileScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteForever,
                                         contentDescription = null,
-                                        tint = Color(0xFFF28B82),
+                                        tint = AppThemeTokens.colors.redText,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -618,7 +609,7 @@ fun ProfileScreen(
                                         text = "一键永久注销账号",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Medium,
-                                        color = Color(0xFFF28B82),
+                                        color = AppThemeTokens.colors.redText,
                                     )
                                 }
                             }
@@ -674,211 +665,6 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun QuickNavCustomizerCard(
-    enabledQuickTabs: List<QuickTabId>,
-    onToggleQuickTab: (QuickTabId) -> Unit,
-    onResetQuickTabs: () -> Unit,
-) {
-    val tokens = AppThemeTokens.colors
-    val totalCount = 3 + enabledQuickTabs.size
-    val isAtMax = totalCount >= 5
-
-    FinancialCard(
-        liquidGlass = true,
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        // Header: Left Title, Right Count Capsule + Compact Reset Button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                IconBadgeCircle(
-                    icon = Icons.Rounded.ViewCarousel,
-                    contentDescription = "底部快捷导航",
-                    size = 34.dp,
-                    iconSize = 18.dp,
-                )
-                Text(
-                    text = "底部快捷导航",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = tokens.primaryText,
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                StatusCapsule(
-                    text = "共 $totalCount/5 项",
-                    tone = if (isAtMax) CapsuleTone.AMBER else CapsuleTone.BRAND,
-                )
-                val resetInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .testTag("profile_reset_tabs_button")
-                        .clickable(
-                            interactionSource = resetInteraction,
-                            indication = null,
-                            onClick = onResetQuickTabs,
-                        )
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = "重置",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF9EA6B8),
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Locked Fixed Area: 主页, 比价 & 我的 (compact single-row layout)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "固定项",
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 11.sp,
-                color = tokens.secondaryText,
-                maxLines = 1,
-                softWrap = false,
-            )
-            LockedTabBadge(label = "主页")
-            LockedTabBadge(label = "比价")
-            LockedTabBadge(label = "我的")
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = "可选 0~2 项",
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 11.sp,
-                color = tokens.secondaryText,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Optional Area: Clean 2x4 Equal-Width Grid (NO FlowRow, >= 36.dp height, 10.dp row gap)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickTabGridRow(
-                tabs = QuickTabRow1,
-                enabledQuickTabs = enabledQuickTabs,
-                isAtMax = isAtMax,
-                onToggle = onToggleQuickTab,
-            )
-            QuickTabGridRow(
-                tabs = QuickTabRow2,
-                enabledQuickTabs = enabledQuickTabs,
-                isAtMax = isAtMax,
-                onToggle = onToggleQuickTab,
-            )
-        }
-
-        if (isAtMax) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "已达上限（5/5），取消任意已选即可更换",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFFDD663),
-            )
-        }
-    }
-}
-
-@Composable
-private fun LockedTabBadge(label: String) {
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(GoogleBlue.copy(alpha = 0.20f))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Lock,
-            contentDescription = "已锁定",
-            tint = Color(0xFF8AB4F8),
-            modifier = Modifier.size(11.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 11.sp,
-            color = Color(0xFFEAF1FF),
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-@Composable
-private fun QuickTabGridRow(
-    tabs: List<QuickTabId>,
-    enabledQuickTabs: List<QuickTabId>,
-    isAtMax: Boolean,
-    onToggle: (QuickTabId) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        tabs.forEach { tab ->
-            val selected = tab in enabledQuickTabs
-            val disabledByLimit = !selected && isAtMax
-            val interactionSource = remember(tab) { MutableInteractionSource() }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(38.dp)
-                    .alpha(if (disabledByLimit) 0.42f else 1f)
-                    .clip(CircleShape)
-                    .background(
-                        if (selected) {
-                            GoogleBlue.copy(alpha = 0.24f)
-                        } else {
-                            Color.White.copy(alpha = 0.07f)
-                        },
-                    )
-                    .testTag("quick_tab_chip_${tab.name}")
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = { onToggle(tab) },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = tab.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontSize = 13.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) Color(0xFF8AB4F8) else Color(0xFFC5CCDC),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-    }
-}
-
-
-@Composable
 private fun LocalKeyRow(
     item: LocalRelayKey,
     onCopy: () -> Unit,
@@ -889,7 +675,7 @@ private fun LocalKeyRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(tokens.segmentSurface)
             .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -968,11 +754,11 @@ private fun SoftActionPill(
     enabled: Boolean = true,
 ) {
     Surface(
-        shape = CircleShape,
+        shape = RoundedCornerShape(10.dp),
         color = containerColor,
         modifier = modifier
             .height(46.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Row(
@@ -1000,11 +786,15 @@ private fun SoftActionPill(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UpdatePreferences(settings: UpdateSettings, save: (UpdateSettings) -> Unit) {
     val accelerated = settings.mirror.isNotEmpty()
     var custom by remember(settings.mirror) {
         mutableStateOf(settings.mirror.takeUnless { it in updateMirrors }.orEmpty())
+    }
+    var editingCustom by remember(settings.mirror) {
+        mutableStateOf(accelerated && settings.mirror !in updateMirrors)
     }
     val prefix = mirrorPrefix(custom)
     val colors = AppThemeTokens.colors
@@ -1014,24 +804,37 @@ private fun UpdatePreferences(settings: UpdateSettings, save: (UpdateSettings) -
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("国内下载加速镜像", Modifier.weight(1f), color = colors.primaryText)
-        Switch(accelerated, { save(settings.copy(mirror = if (it) updateMirrors.first() else "")) })
+        Switch(accelerated, {
+            editingCustom = false
+            save(settings.copy(mirror = if (it) updateMirrors.first() else ""))
+        })
     }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         (listOf("") + updateMirrors).forEach { channel ->
             FilterChip(
-                selected = settings.mirror == channel,
-                onClick = { save(settings.copy(mirror = channel)) },
-                label = { Text(channel.ifEmpty { "直连 GitHub" }) },
-                shape = RoundedCornerShape(50),
+                selected = !editingCustom && settings.mirror == channel,
+                onClick = {
+                    editingCustom = false
+                    save(settings.copy(mirror = channel))
+                },
+                label = { Text(if (channel.isEmpty()) "直连 GitHub" else channel.removePrefix("https://").trimEnd('/')) },
+                shape = RoundedCornerShape(8.dp),
             )
         }
+        FilterChip(
+            selected = editingCustom,
+            onClick = { editingCustom = true },
+            label = { Text("自定义") },
+            shape = RoundedCornerShape(8.dp),
+        )
     }
-    if (accelerated) {
+    if (editingCustom) {
         TextField(
             value = custom,
+            shape = RoundedCornerShape(10.dp),
             onValueChange = { custom = it },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -1039,12 +842,15 @@ private fun UpdatePreferences(settings: UpdateSettings, save: (UpdateSettings) -
             isError = custom.isNotBlank() && prefix == null,
             trailingIcon = {
                 TextButton(
+                    shape = RoundedCornerShape(10.dp),
                     enabled = prefix != null && prefix != settings.mirror,
                     onClick = { prefix?.let { save(settings.copy(mirror = it)) } },
                 ) { Text("应用") }
             },
         )
-        Text("当前镜像 · ${settings.mirror}", color = GoogleBlue, style = MaterialTheme.typography.bodySmall)
+    }
+    if (accelerated) {
+        Text("当前镜像 · ${settings.mirror}", color = colors.iconBadgeTint, style = MaterialTheme.typography.bodySmall)
     } else {
         Text("直连失败时自动尝试加速镜像", color = colors.secondaryText, style = MaterialTheme.typography.bodySmall)
     }

@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -36,17 +35,12 @@ import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSortMode
 import com.example.ui.components.GoogleBlue
 import com.example.ui.components.glassBorder
+import com.example.ui.components.glassSurfaceBrush
+import com.example.ui.theme.AppThemeTokens
 
-private val DrawerShape = RoundedCornerShape(24.dp)
-private val FlatChipShape = RoundedCornerShape(percent = 50)
-private val FlatSwitchRowShape = RoundedCornerShape(16.dp)
-private val DrawerGlassBrush = Brush.verticalGradient(
-    colors = listOf(
-        Color(0xFF1B202C).copy(alpha = 0.72f),
-        Color(0xFF121620).copy(alpha = 0.80f),
-    ),
-)
-private val FlatUnselectedBg = Color.White.copy(alpha = 0.07f)
+private val DrawerShape = RoundedCornerShape(14.dp)
+private val FlatChipShape = RoundedCornerShape(10.dp)
+private val FlatSwitchRowShape = RoundedCornerShape(10.dp)
 private val FlatSelectedBg = GoogleBlue.copy(alpha = 0.22f)
 
 private val DeliveryOptions = listOf(
@@ -59,7 +53,7 @@ private val DeliveryOptions = listOf(
 /**
  * Lightweight glass filter drawer panel shown only in the "订阅与会员" tab.
  * - Uses native default AnimatedVisibility(visible = expanded).
- * - Outer container has translucent glass fill + Modifier.glassBorder(24.dp).
+ * - Outer container has translucent glass fill + Modifier.glassBorder(14.dp).
  * - Inner items strictly avoid FlowRow and nested glass borders, using flat translucent blocks only.
  */
 @Composable
@@ -82,18 +76,18 @@ fun FilterDrawerPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(DrawerShape)
-                .background(DrawerGlassBrush)
-                .glassBorder(cornerRadius = 24.dp)
-                .padding(16.dp)
+                .background(glassSurfaceBrush())
+                .glassBorder(cornerRadius = 14.dp)
+                .padding(12.dp)
                 .testTag("filter_drawer_panel"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // 1. 交付方式 (Single-row LazyRow)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "交付方式",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF9EA6B8),
+                    color = AppThemeTokens.colors.secondaryText,
                 )
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -118,7 +112,7 @@ fun FilterDrawerPanel(
                 Text(
                     text = "排序方式",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF9EA6B8),
+                    color = AppThemeTokens.colors.secondaryText,
                 )
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -162,8 +156,8 @@ fun FilterDrawerPanel(
             ) {
                 FlatActionPill(
                     text = "重置",
-                    backgroundColor = FlatUnselectedBg,
-                    contentColor = Color(0xFFB4BCD0),
+                    backgroundColor = AppThemeTokens.colors.neutralBg,
+                    contentColor = AppThemeTokens.colors.secondaryText,
                     onClick = onReset,
                     testTag = "drawer_reset_button",
                 )
@@ -171,7 +165,7 @@ fun FilterDrawerPanel(
                 FlatActionPill(
                     text = "收起",
                     backgroundColor = FlatSelectedBg,
-                    contentColor = Color(0xFF8AB4F8),
+                    contentColor = AppThemeTokens.colors.iconBadgeTint,
                     onClick = onCollapse,
                     testTag = "drawer_collapse_button",
                 )
@@ -192,7 +186,7 @@ private fun FlatFilterChip(
         modifier = Modifier
             .height(34.dp)
             .clip(FlatChipShape)
-            .background(if (selected) FlatSelectedBg else FlatUnselectedBg)
+            .background(if (selected) FlatSelectedBg else AppThemeTokens.colors.neutralBg)
             .testTag(testTag)
             .clickable(
                 interactionSource = interactionSource,
@@ -207,7 +201,7 @@ private fun FlatFilterChip(
             style = MaterialTheme.typography.labelMedium,
             fontSize = 12.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) Color(0xFF8AB4F8) else Color(0xFFC5CCDC),
+            color = if (selected) AppThemeTokens.colors.iconBadgeTint else AppThemeTokens.colors.secondaryText,
             maxLines = 1,
         )
     }
@@ -224,7 +218,7 @@ private fun CompactPitfallSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(FlatSwitchRowShape)
-            .background(if (checked) FlatSelectedBg else FlatUnselectedBg)
+            .background(if (checked) FlatSelectedBg else AppThemeTokens.colors.neutralBg)
             .padding(horizontal = 14.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -233,7 +227,7 @@ private fun CompactPitfallSwitchRow(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
-            color = Color(0xFFE8ECF5),
+            color = AppThemeTokens.colors.primaryText,
             maxLines = 1,
         )
         Switch(
@@ -242,8 +236,8 @@ private fun CompactPitfallSwitchRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = GoogleBlue,
-                uncheckedThumbColor = Color(0xFF9EA6B8),
-                uncheckedTrackColor = Color.White.copy(alpha = 0.12f),
+                uncheckedThumbColor = AppThemeTokens.colors.secondaryText,
+                uncheckedTrackColor = AppThemeTokens.colors.neutralBg,
                 uncheckedBorderColor = Color.Transparent,
                 checkedBorderColor = Color.Transparent,
             ),

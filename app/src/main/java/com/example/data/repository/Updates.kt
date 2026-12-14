@@ -193,6 +193,7 @@ internal suspend fun downloadApk(context: Context, info: AppUpdateInfo, progress
         val signers = requireNotNull(installed.signatures).toSet()
         require(signers.isNotEmpty() && signers == apk.signatures?.toSet())
         val target = File(dir, "lite-price.apk")
+        if (target.exists()) target.delete()
         check(partial.renameTo(target))
         return target
     } finally {

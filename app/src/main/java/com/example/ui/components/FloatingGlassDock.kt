@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -45,19 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AppThemeTokens
 
-private val DockGlassSurface = Color(0xFF11151E).copy(alpha = 0.78f)
-private val DockActivePillBg = Color(0xFF4285F4).copy(alpha = 0.24f)
-
-/**
- * 165Hz Elastic Translucent Floating Glass Dock (2–5 dynamic tabs) with Anti-Click-Through.
- * - Fixed full-width capsule (horizontal 20.dp, bottom 14.dp, height 66.dp, inner padding 4.dp).
- * - Glass fill #11151E (alpha 0.78f) + cached dual-layer glassBorder.
- * - Outer clip(CircleShape) + empty clickable interceptor stops taps from bleeding into cards behind Dock.
- * - Iterates all candidate tabs (Fixed first + 8 optional + Fixed last) with AnimatedVisibility
- *   for smooth horizontal expand/shrink + scale add/remove transitions, while sliding pill animates
- *   width via animateDpAsState and offset via animateFloatAsState inside graphicsLayer.
- */
 @Composable
 fun FloatingGlassDock(
     allCandidateTabs: List<BottomNavTab>,
@@ -69,7 +57,7 @@ fun FloatingGlassDock(
     val activeTabs = remember(allCandidateTabs, enabledRoutes) {
         allCandidateTabs.filter { it.isFixed || it.route in enabledRoutes }
     }
-    val activeCount = activeTabs.size.coerceAtLeast(3)
+    val activeCount = activeTabs.size.coerceAtLeast(1)
     val matchedIndex = activeTabs.indexOfFirst { it.route == currentRoute }
     val selectedIndex = if (matchedIndex >= 0) matchedIndex else 0
     val hasActiveHighlight = matchedIndex >= 0
@@ -88,10 +76,10 @@ fun FloatingGlassDock(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .height(66.dp)
-                .clip(CircleShape)
-                .background(DockGlassSurface)
-                .glassBorder(isCapsule = true)
+                .height(58.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(AppThemeTokens.colors.elevatedSurface.copy(alpha = 0.92f))
+                .glassBorder(cornerRadius = 18.dp)
                 .clickable(
                     interactionSource = dockBlockInteraction,
                     indication = null,
@@ -120,7 +108,7 @@ fun FloatingGlassDock(
                     label = "dockSliderOffsetPx",
                 )
 
-                // Elastic sliding indicator capsule
+                // Elastic sliding indicator
                 if (hasActiveHighlight) {
                     Box(
                         modifier = Modifier
@@ -129,8 +117,8 @@ fun FloatingGlassDock(
                             .graphicsLayer {
                                 translationX = offsetPxState.value
                             }
-                            .clip(CircleShape)
-                            .background(DockActivePillBg),
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppThemeTokens.colors.iconBadgeBg),
                     )
                 }
 
@@ -199,7 +187,7 @@ private fun DockTabItem(
         modifier = Modifier
             .width(width)
             .fillMaxHeight()
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(12.dp))
             .testTag(tab.testTag)
             .clickable(
                 enabled = isEnabled,
@@ -213,7 +201,7 @@ private fun DockTabItem(
         Icon(
             imageVector = tab.icon,
             contentDescription = tab.label,
-            tint = if (isSelected) GoogleBlue else Color(0xFF9EA6B8),
+            tint = if (isSelected) AppThemeTokens.colors.iconBadgeTint else AppThemeTokens.colors.secondaryText,
             modifier = Modifier
                 .size(21.dp)
                 .graphicsLayer {
@@ -228,7 +216,7 @@ private fun DockTabItem(
             style = MaterialTheme.typography.labelSmall,
             fontSize = 11.sp,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (isSelected) Color(0xFFEAF1FF) else Color(0xFF8C95A8),
+            color = if (isSelected) AppThemeTokens.colors.primaryText else AppThemeTokens.colors.secondaryText,
             maxLines = 1,
             softWrap = false,
         )

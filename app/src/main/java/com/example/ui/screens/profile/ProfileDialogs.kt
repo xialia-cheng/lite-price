@@ -52,7 +52,6 @@ import com.example.BuildConfig
 import com.example.data.model.AppUpdateInfo
 import com.example.data.model.LocalRelayKey
 import com.example.ui.components.GoogleBlue
-import com.example.ui.components.GoogleRed
 import com.example.ui.components.glassBorder
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.ProfileUiState
@@ -72,6 +71,8 @@ fun ChangePasswordDialog(
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         containerColor = tokens.elevatedSurface,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.glassBorder(),
         title = {
             Text(
                 text = "修改登录密码",
@@ -80,7 +81,7 @@ fun ChangePasswordDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "新密码长度不少于 8 位，修改后当前单令牌会话保持有效。",
                     style = MaterialTheme.typography.bodySmall,
@@ -106,6 +107,7 @@ fun ChangePasswordDialog(
         },
         confirmButton = {
             Button(
+                shape = RoundedCornerShape(10.dp),
                 onClick = { onSubmit(oldPassword, newPassword) },
                 enabled = !isSubmitting,
                 colors = ButtonDefaults.buttonColors(containerColor = tokens.brandPrimary),
@@ -115,7 +117,7 @@ fun ChangePasswordDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSubmitting) {
+            TextButton(shape = RoundedCornerShape(10.dp), onClick = onDismiss, enabled = !isSubmitting) {
                 Text("取消", color = tokens.secondaryText)
             }
         },
@@ -136,6 +138,8 @@ fun LocalRelayKeyDialog(
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         containerColor = tokens.elevatedSurface,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.glassBorder(),
         title = {
             Text(
                 text = if (editingKey == null) "新增本地中转 API Key" else "编辑本地中转 API Key",
@@ -144,7 +148,7 @@ fun LocalRelayKeyDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "明文 Key 保存后将立即脱敏为「前6位••••后4位」展示，仅保存在本机加密容器，绝不上传服务器。",
                     style = MaterialTheme.typography.bodySmall,
@@ -164,6 +168,7 @@ fun LocalRelayKeyDialog(
         },
         confirmButton = {
             Button(
+                shape = RoundedCornerShape(10.dp),
                 onClick = { onSave(siteName, rawKey) },
                 enabled = !isSaving,
                 colors = ButtonDefaults.buttonColors(containerColor = tokens.brandPrimary),
@@ -173,7 +178,7 @@ fun LocalRelayKeyDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSaving) {
+            TextButton(shape = RoundedCornerShape(10.dp), onClick = onDismiss, enabled = !isSaving) {
                 Text("取消", color = tokens.secondaryText)
             }
         },
@@ -186,7 +191,7 @@ fun DeleteAccountConfirmDialog(
     onDismiss: () -> Unit,
     onConfirmDelete: () -> Unit,
 ) {
-    val dialogShape = RoundedCornerShape(24.dp)
+    val dialogShape = RoundedCornerShape(14.dp)
     androidx.compose.ui.window.Dialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
     ) {
@@ -194,26 +199,27 @@ fun DeleteAccountConfirmDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(dialogShape)
-                .background(Color(0xFF141822).copy(alpha = 0.96f))
-                .glassBorder(cornerRadius = 24.dp)
+                .background(AppThemeTokens.colors.elevatedSurface.copy(alpha = 0.96f))
+                .glassBorder(cornerRadius = 14.dp)
                 .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = "确认永久注销账号？",
                 style = MaterialTheme.typography.titleLarge,
-                color = Color(0xFFF5F7FC),
+                color = AppThemeTokens.colors.primaryText,
             )
             Text(
                 text = "此操作将调用 DELETE /v1/auth/me 永久清空云端账号与个人收藏记录，且不可撤销。注销完成后将立即退出并返回登录页。",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF9EA6B8),
+                color = AppThemeTokens.colors.secondaryText,
             )
             androidx.compose.foundation.layout.Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 TextButton(
+                    shape = RoundedCornerShape(10.dp),
                     onClick = onConfirmDelete,
                     enabled = !isSubmitting,
                     modifier = Modifier
@@ -222,16 +228,16 @@ fun DeleteAccountConfirmDialog(
                 ) {
                     Text(
                         text = if (isSubmitting) "正在注销..." else "确认注销",
-                        color = Color(0xFFF28B82).copy(alpha = 0.85f),
+                        color = AppThemeTokens.colors.redText.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
                 Button(
                     onClick = onDismiss,
                     enabled = !isSubmitting,
-                    shape = RoundedCornerShape(percent = 50),
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF4285F4),
+                        containerColor = AppThemeTokens.colors.brandPrimary,
                         contentColor = Color.White,
                     ),
                     modifier = Modifier
@@ -284,7 +290,7 @@ private fun DialogSoftField(
         keyboardOptions = KeyboardOptions(
             keyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Text,
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = tokens.segmentSurface,
             unfocusedContainerColor = tokens.segmentSurface,
@@ -344,13 +350,13 @@ fun AppUpdateDialog(info: AppUpdateInfo, state: ProfileUiState, viewModel: Profi
     }
     AlertDialog(
         onDismissRequest = { if (!busy) viewModel.dismissUpdate() },
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.glassBorder(),
         containerColor = tokens.elevatedSurface.copy(alpha = 0.96f),
         title = { Text("发现新版本 v${info.latestVersion}", color = tokens.primaryText) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("下载通道 · " + info.mirror.ifEmpty { "直连 GitHub" }, color = GoogleBlue)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("下载通道 · " + info.mirror.ifEmpty { "直连 GitHub" }, color = tokens.iconBadgeTint)
                 Text(
                     info.releaseNotes.ifBlank { "暂无更新日志" },
                     modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
@@ -358,23 +364,24 @@ fun AppUpdateDialog(info: AppUpdateInfo, state: ProfileUiState, viewModel: Profi
                 )
                 state.downloadProgress?.let { progress ->
                     if (progress < 0f) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = GoogleBlue)
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = tokens.iconBadgeTint)
                     } else {
-                        LinearProgressIndicator({ progress }, Modifier.fillMaxWidth(), color = GoogleBlue)
+                        LinearProgressIndicator({ progress }, Modifier.fillMaxWidth(), color = tokens.iconBadgeTint)
                         Text("已下载 ${(progress * 100).toInt()}%", color = tokens.primaryText)
                     }
                 }
-                state.updateError?.let { Text(it, color = GoogleRed) }
-                TextButton(onClick = { viewModel.dismissUpdate(skip = true) }, enabled = !busy) {
+                state.updateError?.let { Text(it, color = tokens.redText) }
+                TextButton(shape = RoundedCornerShape(10.dp), onClick = { viewModel.dismissUpdate(skip = true) }, enabled = !busy) {
                     Text("跳过此版本", color = tokens.secondaryText)
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = { viewModel.dismissUpdate() }, enabled = !busy) { Text("稍后再说") }
+            TextButton(shape = RoundedCornerShape(10.dp), onClick = { viewModel.dismissUpdate() }, enabled = !busy) { Text("稍后再说") }
         },
         confirmButton = {
             Button(
+                shape = RoundedCornerShape(10.dp),
                 onClick = viewModel::downloadUpdate,
                 enabled = !busy,
                 colors = ButtonDefaults.buttonColors(containerColor = GoogleBlue),

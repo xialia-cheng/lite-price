@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,11 +60,13 @@ import com.example.viewmodel.OfferDetailViewModel
 import com.example.viewmodel.ProfileViewModel
 import com.example.viewmodel.QuickTabViewModel
 import com.example.viewmodel.StudentPerksViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun PriceBoardApp(
     appContainer: AppContainer,
 ) {
+    val scope = rememberCoroutineScope()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -302,6 +305,13 @@ fun PriceBoardApp(
             // Fixed Tab 1 (Default Start): 主页（纯导航，不显示报价列表）
             composable(AppRoutes.TAB_HOME) {
                 HomeHubScreen(
+                    enabledQuickTabs = enabledQuickTabs,
+                    onToggleTab = { tab ->
+                        scope.launch { appContainer.appConfigRepository.toggleQuickTab(tab) }
+                    },
+                    onReplaceTab = { old, new ->
+                        scope.launch { appContainer.appConfigRepository.replaceQuickTab(old, new) }
+                    },
                     onFeatureClick = ::openFeatureEntry,
                     onCategoryClick = ::openCategoryFromHome,
                 )
