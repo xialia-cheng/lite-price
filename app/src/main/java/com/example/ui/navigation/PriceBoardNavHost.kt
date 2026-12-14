@@ -44,6 +44,7 @@ import com.example.ui.screens.detail.OfferDetailScreen
 import com.example.ui.screens.home.HomeCategoryTarget
 import com.example.ui.screens.home.HomeHubScreen
 import com.example.ui.screens.perks.StudentPerksScreen
+import com.example.ui.screens.profile.AppUpdateDialog
 import com.example.ui.screens.profile.ProfileScreen
 import com.example.ui.screens.quick.LatencyQuickScreen
 import com.example.ui.screens.quick.LowPriceQuickScreen
@@ -88,6 +89,9 @@ fun PriceBoardApp(
             appConfigRepository = appContainer.appConfigRepository,
         ),
     )
+
+    val profileState by profileVm.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(profileVm) { profileVm.checkOnStartup() }
 
     val allCandidateTabs = remember {
         listOf(
@@ -455,6 +459,10 @@ fun PriceBoardApp(
                 onSelectTab = { tab -> switchToDockTab(tab.route) },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+        }
+
+        profileState.updateInfo?.let { info ->
+            AppUpdateDialog(info, profileState, profileVm)
         }
     }
 }

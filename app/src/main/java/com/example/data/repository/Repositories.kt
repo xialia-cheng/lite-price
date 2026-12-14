@@ -16,6 +16,7 @@ import com.example.data.model.RelaySite
 import com.example.data.model.SourceLatencyItem
 import com.example.data.model.StudentPerk
 import com.example.data.model.UserAccount
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -64,6 +65,9 @@ interface AppConfigRepository {
     suspend fun resetDefaultBaseUrl(): Result<String>
     suspend fun testBaseUrlLatency(url: String): Result<LatencyCheckResult>
     suspend fun checkAppUpdate(): Result<AppUpdateInfo>
+    fun updateSettings(): UpdateSettings
+    fun saveUpdateSettings(settings: UpdateSettings)
+    suspend fun downloadUpdate(info: AppUpdateInfo, progress: (Float) -> Unit): File
     fun observeLocalRelayKeys(): Flow<List<LocalRelayKey>>
     suspend fun addLocalRelayKey(name: String, rawKey: String): Result<LocalRelayKey>
     suspend fun updateLocalRelayKey(id: String, name: String, newRawKey: String?): Result<Unit>

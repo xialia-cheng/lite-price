@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import android.content.Context
 import com.example.data.model.AppFontMode
 import com.example.data.model.AppUpdateInfo
 import com.example.data.model.EligibilityStatus
@@ -21,6 +22,8 @@ import com.example.data.model.StockStatus
 import com.example.data.model.StudentPerk
 import com.example.data.model.UserAccount
 import com.example.data.security.LocalRelayKeyStore
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlin.math.roundToInt
+import kotlinx.coroutines.withContext
 
 class FakeAuthRepository : AuthRepository {
 
@@ -1034,6 +1037,7 @@ class FakeStudentPerkRepository : StudentPerkRepository {
 
 class FakeAppConfigRepository(
     private val localRelayKeyStore: LocalRelayKeyStore,
+    private val context: Context,
 ) : AppConfigRepository {
 
     private val _fontMode = MutableStateFlow(AppFontMode.SYSTEM_DEFAULT)
@@ -1110,16 +1114,31 @@ class FakeAppConfigRepository(
         }
     }
 
-    override suspend fun checkAppUpdate(): Result<AppUpdateInfo> = runCatching {
-        delay(420)
-        AppUpdateInfo(
-            currentVersion = "v1.0.0",
-            latestVersion = "v1.1.0",
-            hasUpdate = true,
-            releaseNotes = "1. 新增中转站倍率异常 37.5 规则自动标注；\n2. 优化液态玻璃底部导航安全区与深色模式对比度；\n3. 增强本地 EncryptedSharedPreferences 密钥导出防护。",
-            downloadUrl = "https://github.com/example/price-board-android/releases/tag/v1.1.0",
-        )
+    private val preferences = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+
+    override fun updateSettings() = UpdateSettings(
+        automatic = preferences.getBoolean("automatic", true),
+        mirror = preferences.getString("mirror", "").orEmpty(),
+        skipped = preferences.getString("skipped", null),
+    )
+
+    override fun saveUpdateSettings(settings: UpdateSettings) {
+        preferences.edit()
+            .putBoolean("automatic", settings.automatic)
+            .putString("mirror", settings.mirror)
+            .putString("skipped", settings.skipped)
+            .apply()
     }
+
+    override suspend fun checkAppUpdate(): Result<AppUpdateInfo> =
+        withContext(Dispatchers.IO) {
+            runCatching { checkRelease(updateSettings().mirror) }
+        }
+
+    override suspend fun downloadUpdate(info: AppUpdateInfo, progress: (Float) -> Unit) =
+        withContext(Dispatchers.IO) {
+            downloadApk(context, info, progress)
+        }
 
     override fun observeLocalRelayKeys(): Flow<List<LocalRelayKey>> = localRelayKeyStore.observeKeys()
 

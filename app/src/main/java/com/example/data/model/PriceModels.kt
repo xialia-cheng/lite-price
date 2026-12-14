@@ -232,6 +232,9 @@ data class AppUpdateInfo(
     val releaseNotes: String,
     @SerialName("download_url")
     val downloadUrl: String,
+    val mirror: String = "",
+    val versionCode: Long? = null,
+    val publishedAt: String = "",
 )
 
 @Serializable

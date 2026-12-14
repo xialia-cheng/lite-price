@@ -1,5 +1,6 @@
 package com.example.di
 
+import android.content.Context
 import com.example.data.repository.AppConfigRepository
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.FakeAppConfigRepository
@@ -15,10 +16,10 @@ import com.example.data.security.LocalRelayKeyStore
  * Manual dependency injection container.
  * Keeps single shared reactive repository instances across all screens without Hilt/Dagger/Koin.
  */
-class AppContainer {
+class AppContainer(context: Context) {
     val localRelayKeyStore: LocalRelayKeyStore = InMemoryEncryptedLocalRelayKeyStore()
     val authRepository: AuthRepository = FakeAuthRepository()
     val priceRepository: PriceRepository = FakePriceRepository()
     val studentPerkRepository: StudentPerkRepository = FakeStudentPerkRepository()
-    val appConfigRepository: AppConfigRepository = FakeAppConfigRepository(localRelayKeyStore)
+    val appConfigRepository: AppConfigRepository = FakeAppConfigRepository(localRelayKeyStore, context)
 }

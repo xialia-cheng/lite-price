@@ -2,15 +2,21 @@
 
 package com.example.ui.screens.profile
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.draw.clip
-import com.example.ui.components.glassBorder
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -20,25 +26,37 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.example.BuildConfig
+import com.example.data.model.AppUpdateInfo
 import com.example.data.model.LocalRelayKey
+import com.example.ui.components.GoogleBlue
+import com.example.ui.components.GoogleRed
+import com.example.ui.components.glassBorder
 import com.example.ui.theme.AppThemeTokens
+import com.example.viewmodel.ProfileUiState
+import com.example.viewmodel.ProfileViewModel
 
 @Composable
 fun ChangePasswordDialog(
@@ -279,5 +297,88 @@ private fun DialogSoftField(
             cursorColor = tokens.brandPrimary,
         ),
         modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+fun AppUpdateDialog(info: AppUpdateInfo, state: ProfileUiState, viewModel: ProfileViewModel) {
+    val context = LocalContext.current
+    val tokens = AppThemeTokens.colors
+    val busy = state.downloadProgress != null || state.readyApk != null
+
+    fun install() {
+        val apk = state.readyApk ?: return
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            viewModel.installationFailed("请允许安装未知应用后重试")
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".fileprovider", apk)
+            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+            viewModel.dismissUpdate()
+        } catch (e: RuntimeException) {
+            viewModel.installationFailed("无法启动系统安装器")
+        }
+    }
+
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        install()
+    }
+    LaunchedEffect(state.readyApk) {
+        if (state.readyApk == null) return@LaunchedEffect
+        if (context.packageManager.canRequestPackageInstalls()) {
+            install()
+        } else {
+            try {
+                permission.launch(Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + BuildConfig.APPLICATION_ID),
+                ))
+            } catch (e: RuntimeException) {
+                viewModel.installationFailed("请在系统设置中允许简比价安装未知应用")
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) viewModel.dismissUpdate() },
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.glassBorder(),
+        containerColor = tokens.elevatedSurface.copy(alpha = 0.96f),
+        title = { Text("发现新版本 v${info.latestVersion}", color = tokens.primaryText) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("下载通道 · " + info.mirror.ifEmpty { "直连 GitHub" }, color = GoogleBlue)
+                Text(
+                    info.releaseNotes.ifBlank { "暂无更新日志" },
+                    modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                    color = tokens.secondaryText,
+                )
+                state.downloadProgress?.let { progress ->
+                    if (progress < 0f) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = GoogleBlue)
+                    } else {
+                        LinearProgressIndicator({ progress }, Modifier.fillMaxWidth(), color = GoogleBlue)
+                        Text("已下载 ${(progress * 100).toInt()}%", color = tokens.primaryText)
+                    }
+                }
+                state.updateError?.let { Text(it, color = GoogleRed) }
+                TextButton(onClick = { viewModel.dismissUpdate(skip = true) }, enabled = !busy) {
+                    Text("跳过此版本", color = tokens.secondaryText)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { viewModel.dismissUpdate() }, enabled = !busy) { Text("稍后再说") }
+        },
+        confirmButton = {
+            Button(
+                onClick = viewModel::downloadUpdate,
+                enabled = !busy,
+                colors = ButtonDefaults.buttonColors(containerColor = GoogleBlue),
+            ) { Text(if (busy) "正在更新…" else "立即下载更新") }
+        },
     )
 }

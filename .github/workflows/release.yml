@@ -1,0 +1,82 @@
+name: Android release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New version (X.Y.Z)'
+        required: true
+        type: string
+      changelog:
+        description: Release notes
+        type: string
+
+permissions:
+  contents: write
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36.1" "build-tools;36.0.0"
+      - name: Set APK version
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          version="${VERSION#v}"
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then [[ "$VERSION" == "v$version" ]]; fi
+          echo "RELEASE_VERSION_NAME=$version" >> "$GITHUB_ENV"
+          echo "RELEASE_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+      - run: ./gradlew :app:testDebugUnitTest
+      - name: Build APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          variant=debug
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            : "${STORE_PASSWORD:?Missing STORE_PASSWORD}" "${KEY_PASSWORD:?Missing KEY_PASSWORD}"
+            variant=release
+            export KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+            trap 'rm -f "$KEYSTORE_PATH"' EXIT
+            umask 077
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          else
+            unset STORE_PASSWORD KEY_PASSWORD KEY_ALIAS
+          fi
+          unset KEYSTORE_BASE64
+          ./gradlew --no-configuration-cache --no-daemon ":app:assemble${variant^}"
+          mkdir -p dist
+          cp "app/build/outputs/apk/$variant/app-$variant.apk" "dist/lite-price-v$RELEASE_VERSION_NAME.apk"
+          echo "VARIANT=$variant" >> "$GITHUB_ENV"
+      - name: Publish APK and version.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.changelog }}
+        run: |
+          tag="v$RELEASE_VERSION_NAME"
+          notes="${NOTES:-$(git log -1 --pretty=%s)}"
+          flags=()
+          if [[ "$VARIANT" == debug ]]; then
+            flags+=(--prerelease)
+            notes="[Debug 临时签名，仅供测试] $notes"
+          fi
+          jq -n --arg version "$RELEASE_VERSION_NAME" --argjson code "$RELEASE_VERSION_CODE" \
+            --arg notes "$notes" --arg apk "lite-price-$tag.apk" \
+            '{versionName:$version,versionCode:$code,changelog:$notes,apkAssetName:$apk,publishedAt:(now|todateiso8601)}' > dist/version.json
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "$tag" --notes "$notes" "${flags[@]}"

@@ -13,6 +13,9 @@ import com.example.data.model.UserAccount
 import com.example.data.repository.AppConfigRepository
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.PriceRepository
+import com.example.data.repository.UpdateSettings
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +35,10 @@ data class ProfileUiState(
     val isTestingLatency: Boolean = false,
     val latencyResult: LatencyCheckResult? = null,
     val isSavingConfig: Boolean = false,
+    val settings: UpdateSettings = UpdateSettings(),
+    val downloadProgress: Float? = null,
+    val updateError: String? = null,
+    val readyApk: File? = null,
     val isCheckingUpdate: Boolean = false,
     val updateInfo: AppUpdateInfo? = null,
     val isSubmittingPassword: Boolean = false,
@@ -48,6 +55,7 @@ class ProfileViewModel(
 
     private val _uiState = MutableStateFlow(
         ProfileUiState(
+            settings = appConfigRepository.updateSettings(),
             user = authRepository.currentUser.value,
             fontMode = appConfigRepository.observeFontMode().value,
             enabledQuickTabs = appConfigRepository.observeEnabledQuickTabs().value,
@@ -344,34 +352,69 @@ class ProfileViewModel(
         }
     }
 
-    fun checkAppUpdate() {
-        if (_uiState.value.isCheckingUpdate) return
+    fun saveSettings(settings: UpdateSettings) {
+        appConfigRepository.saveUpdateSettings(settings)
+        _uiState.update { it.copy(settings = settings) }
+    }
+
+    private var startupChecked = false
+
+    fun checkOnStartup() {
+        if (startupChecked) return
+        startupChecked = true
+        if (uiState.value.settings.automatic) checkAppUpdate(automatic = true)
+    }
+
+    fun checkAppUpdate(automatic: Boolean = false) {
+        if (uiState.value.isCheckingUpdate) return
+        val channel = uiState.value.settings.mirror
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingUpdate = true) }
-            val result = try {
-                appConfigRepository.checkAppUpdate()
-            } catch (t: Throwable) {
-                Result.failure(t)
+            val info = appConfigRepository.checkAppUpdate().getOrNull()
+            _uiState.update { state ->
+                val silent = automatic && (!state.settings.automatic ||
+                    state.settings.skipped == info?.latestVersion || channel != state.settings.mirror)
+                state.copy(
+                    isCheckingUpdate = false,
+                    updateInfo = info?.takeIf { it.hasUpdate && !silent },
+                    snackbarMessage = when {
+                        automatic -> state.snackbarMessage
+                        info == null -> "检查更新失败，请检查网络或切换镜像"
+                        !info.hasUpdate -> "已是最新版"
+                        else -> state.snackbarMessage
+                    },
+                )
             }
-            result.fold(
-                onSuccess = { info ->
-                    _uiState.update {
-                        it.copy(
-                            isCheckingUpdate = false,
-                            updateInfo = info,
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            isCheckingUpdate = false,
-                            snackbarMessage = err.message ?: "检查更新失败",
-                        )
-                    }
-                },
-            )
         }
+    }
+
+    fun dismissUpdate(skip: Boolean = false) {
+        val state = uiState.value
+        if (state.downloadProgress != null) return
+        if (skip) saveSettings(state.settings.copy(skipped = state.updateInfo?.latestVersion))
+        _uiState.update { it.copy(updateInfo = null, readyApk = null, updateError = null) }
+    }
+
+    fun downloadUpdate() {
+        val info = uiState.value.updateInfo ?: return
+        if (uiState.value.downloadProgress != null) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(downloadProgress = -1f, updateError = null) }
+            try {
+                val apk = appConfigRepository.downloadUpdate(info) { fraction ->
+                    _uiState.update { it.copy(downloadProgress = fraction) }
+                }
+                _uiState.update { it.copy(downloadProgress = null, readyApk = apk) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                installationFailed("下载或安装包校验失败，请检查网络、版本和签名")
+            }
+        }
+    }
+
+    fun installationFailed(message: String) {
+        _uiState.update { it.copy(downloadProgress = null, readyApk = null, updateError = message) }
     }
 
     fun changePassword(oldPwd: String, newPwd: String, onSuccess: () -> Unit) {

@@ -5,6 +5,7 @@ package com.example.ui.screens.profile
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +54,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -76,9 +80,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.data.model.AppFontMode
 import com.example.data.model.LocalRelayKey
 import com.example.data.model.QuickTabId
+import com.example.data.repository.UpdateSettings
+import com.example.data.repository.mirrorPrefix
+import com.example.data.repository.updateMirrors
 import com.example.ui.components.CapsuleSegmentedControl
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.FinancialCard
@@ -382,7 +390,7 @@ fun ProfileScreen(
                                             color = tokens.primaryText,
                                         )
                                         Text(
-                                            text = "当前客户端版本 v1.0.0",
+                                            text = "当前客户端版本 v${BuildConfig.VERSION_NAME}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = tokens.secondaryText,
                                         )
@@ -460,6 +468,8 @@ fun ProfileScreen(
 
                                 Spacer(modifier = Modifier.height(8.dp))
 
+                                UpdatePreferences(uiState.settings, viewModel::saveSettings)
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -481,7 +491,7 @@ fun ProfileScreen(
                                     }
 
                                     TextButton(
-                                        onClick = viewModel::checkAppUpdate,
+                                        onClick = { viewModel.checkAppUpdate() },
                                         enabled = !uiState.isCheckingUpdate,
                                         modifier = Modifier.testTag("profile_check_update_button"),
                                     ) {
@@ -495,39 +505,6 @@ fun ProfileScreen(
                                         Text(
                                             text = if (uiState.isCheckingUpdate) "正在检查..." else "检查版本更新",
                                             color = tokens.brandPrimary,
-                                        )
-                                    }
-                                }
-
-                                uiState.updateInfo?.let { info ->
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(tokens.segmentSurface)
-                                            .padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = "GitHub Release · ${info.latestVersion}",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = tokens.primaryText,
-                                            )
-                                            StatusCapsule(
-                                                text = if (info.hasUpdate) "发现新版本" else "已是最新",
-                                                tone = if (info.hasUpdate) CapsuleTone.GREEN else CapsuleTone.NEUTRAL,
-                                            )
-                                        }
-                                        Text(
-                                            text = info.releaseNotes,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = tokens.secondaryText,
                                         )
                                     }
                                 }
@@ -1020,5 +997,55 @@ private fun SoftActionPill(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+private fun UpdatePreferences(settings: UpdateSettings, save: (UpdateSettings) -> Unit) {
+    val accelerated = settings.mirror.isNotEmpty()
+    var custom by remember(settings.mirror) {
+        mutableStateOf(settings.mirror.takeUnless { it in updateMirrors }.orEmpty())
+    }
+    val prefix = mirrorPrefix(custom)
+    val colors = AppThemeTokens.colors
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("启动时自动检查更新", Modifier.weight(1f), color = colors.primaryText)
+        Switch(settings.automatic, { save(settings.copy(automatic = it)) })
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("国内下载加速镜像", Modifier.weight(1f), color = colors.primaryText)
+        Switch(accelerated, { save(settings.copy(mirror = if (it) updateMirrors.first() else "")) })
+    }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        (listOf("") + updateMirrors).forEach { channel ->
+            FilterChip(
+                selected = settings.mirror == channel,
+                onClick = { save(settings.copy(mirror = channel)) },
+                label = { Text(channel.ifEmpty { "直连 GitHub" }) },
+                shape = RoundedCornerShape(50),
+            )
+        }
+    }
+    if (accelerated) {
+        TextField(
+            value = custom,
+            onValueChange = { custom = it },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("自定义 HTTPS 镜像前缀") },
+            isError = custom.isNotBlank() && prefix == null,
+            trailingIcon = {
+                TextButton(
+                    enabled = prefix != null && prefix != settings.mirror,
+                    onClick = { prefix?.let { save(settings.copy(mirror = it)) } },
+                ) { Text("应用") }
+            },
+        )
+        Text("当前镜像 · ${settings.mirror}", color = GoogleBlue, style = MaterialTheme.typography.bodySmall)
+    } else {
+        Text("直连失败时自动尝试加速镜像", color = colors.secondaryText, style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -15,7 +15,7 @@ import com.example.ui.theme.AppTheme
 
 class MainActivity : ComponentActivity() {
 
-    private val appContainer: AppContainer by lazy { AppContainer() }
+    private val appContainer: AppContainer by lazy { AppContainer(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

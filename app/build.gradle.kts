@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -13,43 +15,54 @@ android {
     applicationId = "com.xialia.liteprice"
     minSdk = 26
     targetSdk = 35
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = System.getenv("RELEASE_VERSION_CODE")?.toInt() ?: 1
+    versionName = System.getenv("RELEASE_VERSION_NAME") ?: "1.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
+  val localSigning = Properties().apply {
+    val config = rootProject.file("keystore.properties")
+    if (config.isFile) config.inputStream().use { load(it) }
+  }
+  fun signingValue(name: String, property: String): String? =
+    System.getenv(name)?.takeIf { it.isNotBlank() }
+      ?: (localSigning.getProperty(name) ?: localSigning.getProperty(property))?.takeIf { it.isNotBlank() }
+
+  val releasePath = signingValue("KEYSTORE_PATH", "storeFile")
+  val storeSecret = signingValue("STORE_PASSWORD", "storePassword")
+  val keySecret = signingValue("KEY_PASSWORD", "keyPassword")
+  val useReleaseKey = listOf(releasePath, storeSecret, keySecret).any { it != null }
+  val localDebugKey = rootProject.file("debug.keystore")
   signingConfigs {
-    create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
-    }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      initWith(signingConfigs.getByName("debug"))
+      if (localDebugKey.isFile) storeFile = localDebugKey
+    }
+    create("release") {
+      if (useReleaseKey) {
+        require(releasePath != null && storeSecret != null && keySecret != null) {
+          "Incomplete release signing configuration"
+        }
+        storeFile = rootProject.file(releasePath)
+        storePassword = storeSecret
+        keyAlias = signingValue("KEY_ALIAS", "keyAlias") ?: "liteprice"
+        keyPassword = keySecret
+      }
     }
   }
 
+  // Only the built-in debug config creates a missing keystore on fresh runners.
+  val debugSigning = signingConfigs.getByName(if (localDebugKey.isFile) "debugConfig" else "debug")
   buildTypes {
     release {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      signingConfig = if (useReleaseKey) signingConfigs.getByName("release") else debugSigning
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      signingConfig = debugSigning
     }
   }
   compileOptions {
