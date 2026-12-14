@@ -57,13 +57,17 @@ fun FloatingGlassDock(
 ) {
     val tokens = AppThemeTokens.colors
     val surface by animateColorAsState(tokens.elevatedSurface.copy(alpha = 0.92f), label = "dockGlass")
-    val highlight by animateColorAsState(tokens.blue.container, label = "dockHighlight")
     val activeTabs = remember(allCandidateTabs, enabledRoutes) {
         allCandidateTabs.filter { it.isFixed || it.route in enabledRoutes }
     }
     val activeCount = activeTabs.size.coerceAtLeast(1)
     val matchedIndex = activeTabs.indexOfFirst { it.route == currentRoute }
     val selectedIndex = if (matchedIndex >= 0) matchedIndex else 0
+    val palette = activeTabs.getOrNull(matchedIndex)?.let { tokens[it.accent] } ?: tokens.blue
+    val highlight by animateColorAsState(
+        palette.tint.copy(alpha = if (tokens.isDark) 0.17f else 0.12f),
+        label = "dockHighlight",
+    )
     val hasActiveHighlight = matchedIndex >= 0
     val density = LocalDensity.current
     val liftPx = with(density) { (-2).dp.toPx() }
@@ -177,7 +181,7 @@ private fun DockTabItem(
 ) {
     val tokens = AppThemeTokens.colors
     val tint by animateColorAsState(
-        if (isSelected) tokens.blue.tint else tokens.secondaryText,
+        if (isSelected) tokens[tab.accent].onContainer else tokens.secondaryText,
         label = "dockTabTint",
     )
     val interactionSource = remember(tab.route) { MutableInteractionSource() }

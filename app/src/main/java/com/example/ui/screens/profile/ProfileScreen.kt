@@ -2,6 +2,7 @@
 
 package com.example.ui.screens.profile
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,8 +43,6 @@ import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -83,14 +82,16 @@ import com.example.data.model.LocalRelayKey
 import com.example.data.repository.UpdateSettings
 import com.example.data.repository.mirrorPrefix
 import com.example.data.repository.updateMirrors
-import com.example.ui.components.CapsuleSegmentedControl
 import com.example.ui.components.CapsuleTone
+import com.example.ui.components.ExpressiveFilterChip
+import com.example.ui.components.FilterChipGroup
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.GoogleRed
 import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
 import com.example.ui.components.ThemedGlassSnackbarHost
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.ProfileViewModel
 import kotlinx.coroutines.launch
@@ -171,7 +172,7 @@ fun ProfileScreen(
                             FinancialCard {
                                 Text("外观主题", style = MaterialTheme.typography.titleMedium, color = tokens.primaryText)
                                 Spacer(Modifier.height(8.dp))
-                                CapsuleSegmentedControl(
+                                FilterChipGroup(
                                     options = listOf("跟随系统", "浅色", "深色"),
                                     selectedIndex = uiState.themeMode.ordinal,
                                     onSelected = { viewModel.setThemeMode(AppThemeMode.entries[it]) },
@@ -209,7 +210,7 @@ fun ProfileScreen(
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
-                                CapsuleSegmentedControl(
+                                FilterChipGroup(
                                     options = listOf("跟随系统默认字体", "精细金融数字排版"),
                                     selectedIndex = if (uiState.fontMode == AppFontMode.SYSTEM_DEFAULT) 0 else 1,
                                     onSelected = { idx ->
@@ -812,23 +813,26 @@ private fun UpdatePreferences(settings: UpdateSettings, save: (UpdateSettings) -
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        (listOf("") + updateMirrors).forEach { channel ->
-            FilterChip(
+        (listOf("") + updateMirrors).forEachIndexed { index, channel ->
+            ExpressiveFilterChip(
                 selected = !editingCustom && settings.mirror == channel,
                 onClick = {
                     editingCustom = false
                     save(settings.copy(mirror = channel))
                 },
-                label = { Text(if (channel.isEmpty()) "直连 GitHub" else channel.removePrefix("https://").trimEnd('/')) },
-                shape = RoundedCornerShape(8.dp),
+                label = if (channel.isEmpty()) "直连 GitHub" else channel.removePrefix("https://").trimEnd('/'),
+                accent = Accent.BLUE,
+                testTag = "mirror_$index",
             )
         }
-        FilterChip(
+        ExpressiveFilterChip(
             selected = editingCustom,
             onClick = { editingCustom = true },
-            label = { Text("自定义") },
-            shape = RoundedCornerShape(8.dp),
+            label = "自定义",
+            accent = Accent.BLUE,
+            testTag = "mirror_custom",
         )
     }
     if (editingCustom) {

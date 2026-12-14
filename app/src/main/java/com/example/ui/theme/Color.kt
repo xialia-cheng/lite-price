@@ -20,7 +20,7 @@ val WarmPaperBgLight = Color(0xFFFDFCFB)
 val WarmCardLight = Color(0xFFF6F3F2)
 val WarmSegmentBgLight = Color(0xFFF1EDEC)
 val ElevatedWhiteLight = Color(0xFFFFFFFF)
-val DeepCharcoalTextLight = Color(0xFF1C1B1B)
+val DeepCharcoalTextLight = Color(0xFF202124)
 val CoolSlateTextLight = Color(0xFF454558)
 
 // Dark Mode Deep Graphite Surfaces (#0B0D11 canvas, #161A22 cards)
@@ -73,8 +73,6 @@ data class AppExtendedColors(
     val brandPressed: Color,
     val iconBadgeBg: Color,
     val iconBadgeTint: Color,
-    val selectedSegmentBg: Color,
-    val selectedSegmentText: Color,
     val greenBg: Color,
     val greenText: Color,
     val amberBg: Color,
@@ -112,8 +110,6 @@ val LightExtendedColors = AppExtendedColors(
     brandPressed = ElectricBluePressed,
     iconBadgeBg = LavenderBadgeLight,
     iconBadgeTint = LavenderBadgeTintLight,
-    selectedSegmentBg = DeepCharcoalTextLight,
-    selectedSegmentText = ElevatedWhiteLight,
     greenBg = SemanticGreenBgLight,
     greenText = SemanticGreenTextLight,
     amberBg = SemanticAmberBgLight,
@@ -144,8 +140,6 @@ val DarkExtendedColors = AppExtendedColors(
     brandPressed = ElectricBlueDarkPressed,
     iconBadgeBg = LavenderBadgeDark,
     iconBadgeTint = LavenderBadgeTintDark,
-    selectedSegmentBg = Color(0x384285F4),
-    selectedSegmentText = Color(0xFFEAF1FF),
     greenBg = Color(0x2E34A853),
     greenText = Color(0xFF81C995),
     amberBg = Color(0x2EFBBC04),

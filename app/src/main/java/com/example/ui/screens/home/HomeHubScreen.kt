@@ -3,9 +3,8 @@ package com.example.ui.screens.home
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,19 +13,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CardMembership
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Public
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -57,7 +60,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.QuickTabId
 import com.example.data.repository.MAX_OPTIONAL_QUICK_TABS
@@ -68,14 +70,13 @@ import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 import com.example.ui.theme.ExpressiveShapes
 
-private val FeatureCardShape = RoundedCornerShape(14.dp)
+private val tileShapes = listOf(CircleShape, ExpressiveShapes.Cookie12Sided, RoundedCornerShape(26.dp))
 
 private data class HomeFeatureEntry(
     val tabId: QuickTabId,
     val subtitle: String,
     val icon: ImageVector,
     val accent: Accent,
-    val shape: Shape,
 )
 
 enum class HomeCategoryTarget(val label: String, val accent: Accent) {
@@ -87,37 +88,26 @@ enum class HomeCategoryTarget(val label: String, val accent: Accent) {
     OFFICIAL_MSRP("官方原价", Accent.GREEN),
 }
 
-private val FeatureRows = listOf(
-    listOf(
-        HomeFeatureEntry(QuickTabId.WATCHLIST, "收藏价差实时看", Icons.Rounded.Star, Accent.YELLOW, ExpressiveShapes.Clover),
-        HomeFeatureEntry(QuickTabId.LOW_PRICE, "近30天史低精选", Icons.Rounded.LocalOffer, Accent.GREEN, ExpressiveShapes.Label),
-    ),
-    listOf(
-        HomeFeatureEntry(QuickTabId.MEMBERSHIP, "订阅会员全量览", Icons.Rounded.CardMembership, Accent.BLUE, ExpressiveShapes.Member),
-        HomeFeatureEntry(QuickTabId.RELAY, "倍率榜与换算器", Icons.Rounded.Hub, Accent.RED, ExpressiveShapes.Hexagon),
-    ),
-    listOf(
-        HomeFeatureEntry(QuickTabId.OFFICIAL_PRICE, "官价原价与换算", Icons.Rounded.Public, Accent.BLUE, CircleShape),
-        HomeFeatureEntry(QuickTabId.STUDENT, "高校教育权益库", Icons.Rounded.School, Accent.GREEN, ExpressiveShapes.Drop),
-    ),
-    listOf(
-        HomeFeatureEntry(QuickTabId.ORDERS, "实付订单与质保", Icons.Rounded.ReceiptLong, Accent.YELLOW, ExpressiveShapes.Ticket),
-        HomeFeatureEntry(QuickTabId.LATENCY, "数据源在线测速", Icons.Rounded.Speed, Accent.RED, ExpressiveShapes.Diamond),
-    ),
+private val features = listOf(
+    HomeFeatureEntry(QuickTabId.WATCHLIST, "收藏价差实时看", Icons.Rounded.Star, Accent.YELLOW),
+    HomeFeatureEntry(QuickTabId.LOW_PRICE, "近30天史低精选", Icons.Rounded.LocalOffer, Accent.GREEN),
+    HomeFeatureEntry(QuickTabId.MEMBERSHIP, "订阅会员全量览", Icons.Rounded.CardMembership, Accent.BLUE),
+    HomeFeatureEntry(QuickTabId.RELAY, "倍率榜与换算器", Icons.Rounded.Hub, Accent.RED),
+    HomeFeatureEntry(QuickTabId.OFFICIAL_PRICE, "官价原价与换算", Icons.Rounded.Public, Accent.BLUE),
+    HomeFeatureEntry(QuickTabId.STUDENT, "高校教育权益库", Icons.Rounded.School, Accent.GREEN),
+    HomeFeatureEntry(QuickTabId.ORDERS, "实付订单与质保", Icons.Rounded.ReceiptLong, Accent.YELLOW),
+    HomeFeatureEntry(QuickTabId.LATENCY, "数据源在线测速", Icons.Rounded.Speed, Accent.RED),
 )
 
-private val CategoryRows = listOf(
-    listOf(
-        HomeCategoryTarget.AI_SUBSCRIPTION,
-        HomeCategoryTarget.RELAY_COMPUTE,
-        HomeCategoryTarget.CLOUD_DRIVE,
-    ),
-    listOf(
-        HomeCategoryTarget.MEDIA_OFFICE,
-        HomeCategoryTarget.EDU_PERKS,
-        HomeCategoryTarget.OFFICIAL_MSRP,
-    ),
-)
+private val HomeCategoryTarget.icon: ImageVector
+    get() = when (this) {
+        HomeCategoryTarget.AI_SUBSCRIPTION -> Icons.Rounded.CardMembership
+        HomeCategoryTarget.RELAY_COMPUTE -> Icons.Rounded.Hub
+        HomeCategoryTarget.CLOUD_DRIVE -> Icons.Rounded.Cloud
+        HomeCategoryTarget.MEDIA_OFFICE -> Icons.Rounded.Subscriptions
+        HomeCategoryTarget.EDU_PERKS -> Icons.Rounded.School
+        HomeCategoryTarget.OFFICIAL_MSRP -> Icons.Rounded.Public
+    }
 
 @Composable
 fun HomeHubScreen(
@@ -182,101 +172,45 @@ fun HomeHubScreen(
             }
         }
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopCenter,
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxSize()
+                .statusBarsPadding().navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .widthIn(max = 680.dp)
-                    .fillMaxSize()
-                    .statusBarsPadding(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 12.dp,
-                    bottom = 112.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "home_header", contentType = "header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "简比价",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = AppThemeTokens.colors.primaryText,
-                        )
-                        Text(
-                            text = "全站功能导航与分类直达",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AppThemeTokens.colors.secondaryText,
-                        )
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("简比价", style = MaterialTheme.typography.headlineMedium, color = tokens.primaryText)
+                    Text("全站功能导航与分类直达", style = MaterialTheme.typography.bodySmall, color = tokens.secondaryText)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("全部功能", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = tokens.primaryText)
+                        Text("长按可固定至底栏", style = MaterialTheme.typography.labelSmall, color = tokens.secondaryText)
                     }
                 }
-
-                // Module 1: 2x4 All-Features Frosted Glass Cards
-                item(key = "home_features_section", contentType = "features_grid") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "全部功能",
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = AppThemeTokens.colors.primaryText,
-                            )
-                            Text(
-                                text = "长按可固定至底栏",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AppThemeTokens.colors.secondaryText,
-                            )
-                        }
-                        FeatureRows.forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                rowItems.forEach { entry ->
-                                    HomeFeatureCard(
-                                        entry = entry,
-                                        pinned = entry.tabId in enabledQuickTabs,
-                                        onLongClick = {
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            editing = entry
-                                        },
-                                        onClick = { onFeatureClick(entry.tabId) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Category shortcuts
-                item(key = "home_categories_section", contentType = "categories_grid") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "品类直达",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = AppThemeTokens.colors.secondaryText,
-                        )
-                        CategoryRows.forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                rowItems.forEach { target ->
-                                    HomeCategoryCapsule(
-                                        target = target,
-                                        onClick = { onCategoryClick(target) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+            }
+            itemsIndexed(features, key = { _, entry -> entry.tabId.name }) { index, entry ->
+                HomeTile(
+                    index, entry.tabId.label, entry.icon, entry.accent, "home_feature_${entry.tabId.name}",
+                    subtitle = entry.subtitle,
+                    pinned = entry.tabId in enabledQuickTabs,
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        editing = entry
+                    },
+                    onClick = { onFeatureClick(entry.tabId) },
+                )
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("品类直达", style = MaterialTheme.typography.titleSmall, color = tokens.primaryText)
+            }
+            itemsIndexed(HomeCategoryTarget.entries, key = { _, target -> "category_${target.name}" }) { index, target ->
+                HomeTile(
+                    features.size + index, target.label, target.icon, target.accent, "home_category_${target.name}",
+                    onClick = { onCategoryClick(target) },
+                )
             }
         }
     }
@@ -284,133 +218,58 @@ fun HomeHubScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeFeatureCard(
-    pinned: Boolean,
-    onLongClick: () -> Unit,
-    entry: HomeFeatureEntry,
+private fun HomeTile(
+    index: Int,
+    title: String,
+    icon: ImageVector,
+    accent: Accent,
+    tag: String,
+    subtitle: String? = null,
+    pinned: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember(entry.tabId) { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scaleState = animateFloatAsState(
-        targetValue = if (isPressed) 0.968f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
-        label = "homeFeatureScale_${entry.tabId.name}",
-    )
-
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = animateFloatAsState(if (pressed) 0.968f else 1f, spring(0.65f, 500f), label = "tileScale")
+    val scheme = MaterialTheme.colorScheme
+    val palette = AppThemeTokens.colors[accent]
+    val shape = tileShapes[index % tileShapes.size]
     Column(
-        modifier = modifier
+        modifier = Modifier.aspectRatio(1f)
             .graphicsLayer {
-                val s = scaleState.value
-                scaleX = s
-                scaleY = s
+                scaleX = scale.value
+                scaleY = scale.value
             }
-            .clip(FeatureCardShape)
-            .background(AppThemeTokens.colors.cardSurface.copy(alpha = 0.86f))
-            .glassBorder(cornerRadius = 14.dp)
-            .testTag("home_feature_${entry.tabId.name}")
-            .semantics { stateDescription = if (pinned) "已固定至底栏" else "未固定" }
+            .clip(shape)
+            .background(if (index % 2 == 0) scheme.surfaceContainerLow else scheme.surfaceContainerLowest)
+            .testTag(tag)
+            .semantics {
+                if (onLongClick != null) stateDescription = if (pinned) "已固定至底栏" else "未固定"
+            }
             .combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onLongClickLabel = if (onLongClick != null) "设置底部导航栏" else null,
                 onLongClick = onLongClick,
-                onLongClickLabel = "设置底部导航栏",
-                interactionSource = interactionSource,
-                indication = null,
                 onClick = onClick,
             )
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val palette = AppThemeTokens.colors[entry.accent]
-            IconBadgeCircle(
-                icon = entry.icon,
-                contentDescription = entry.tabId.label,
-                containerColor = palette.container,
-                tintColor = palette.tint,
-                shape = entry.shape,
-            )
-            Text(
-                text = entry.tabId.label,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = AppThemeTokens.colors.primaryText,
-                maxLines = 1,
-                softWrap = false,
-            )
+        Box {
+            IconBadgeCircle(icon = icon, contentDescription = null, containerColor = palette.container,
+                tintColor = palette.onContainer, size = 36.dp)
             if (pinned) {
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier.align(Alignment.Top).size(7.dp).clip(CircleShape)
-                        .background(palette.tint),
-                )
+                Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(palette.tint, CircleShape))
             }
         }
-        Text(
-            text = entry.subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            fontSize = 12.sp,
-            color = AppThemeTokens.colors.secondaryText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun HomeCategoryCapsule(
-    target: HomeCategoryTarget,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember(target) { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scaleState = animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
-        label = "homeCategoryScale_${target.name}",
-    )
-
-    Row(
-        modifier = modifier
-            .height(46.dp)
-            .graphicsLayer {
-                val s = scaleState.value
-                scaleX = s
-                scaleY = s
-            }
-            .clip(ExpressiveShapes.Category)
-            .background(AppThemeTokens.colors.cardSurface.copy(alpha = 0.86f))
-            .border(1.dp, AppThemeTokens.colors.glassHighlightEdge.copy(alpha = 0.25f), ExpressiveShapes.Category)
-            .testTag("home_category_${target.name}")
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(AppThemeTokens.colors[target.accent].tint),
-        )
-        Spacer(modifier = Modifier.size(6.dp))
-        Text(
-            text = target.label,
-            style = MaterialTheme.typography.labelLarge,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = AppThemeTokens.colors.primaryText,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+            color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (subtitle != null) {
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

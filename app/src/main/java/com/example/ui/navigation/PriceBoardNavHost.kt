@@ -2,6 +2,7 @@
 
 package com.example.ui.navigation
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -16,7 +17,6 @@ import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +54,7 @@ import com.example.ui.screens.quick.OfficialPriceQuickScreen
 import com.example.ui.screens.quick.OrdersQuickScreen
 import com.example.ui.screens.quick.RelayQuickScreen
 import com.example.ui.screens.quick.WatchlistQuickScreen
+import com.example.ui.theme.Accent
 import com.example.viewmodel.AuthViewModel
 import com.example.viewmodel.CompareViewModel
 import com.example.viewmodel.OfferDetailViewModel
@@ -100,6 +101,7 @@ fun PriceBoardApp(
         listOf(
             BottomNavTab(
                 route = AppRoutes.TAB_HOME,
+                accent = Accent.BLUE,
                 label = "主页",
                 icon = Icons.Rounded.Home,
                 testTag = "bottom_tab_home",
@@ -107,6 +109,7 @@ fun PriceBoardApp(
             ),
             BottomNavTab(
                 route = AppRoutes.TAB_COMPARE,
+                accent = Accent.RED,
                 label = "比价",
                 icon = Icons.Rounded.CompareArrows,
                 testTag = "bottom_tab_compare",
@@ -114,54 +117,63 @@ fun PriceBoardApp(
             ),
             BottomNavTab(
                 route = QuickTabId.WATCHLIST.route,
+                accent = Accent.YELLOW,
                 label = QuickTabId.WATCHLIST.label,
                 icon = Icons.Rounded.Star,
                 testTag = "bottom_tab_watchlist",
             ),
             BottomNavTab(
                 route = QuickTabId.LOW_PRICE.route,
+                accent = Accent.GREEN,
                 label = QuickTabId.LOW_PRICE.label,
                 icon = Icons.Rounded.LocalOffer,
                 testTag = "bottom_tab_low_price",
             ),
             BottomNavTab(
                 route = QuickTabId.MEMBERSHIP.route,
+                accent = Accent.BLUE,
                 label = QuickTabId.MEMBERSHIP.label,
                 icon = Icons.Rounded.CardMembership,
                 testTag = "bottom_tab_membership",
             ),
             BottomNavTab(
                 route = QuickTabId.RELAY.route,
+                accent = Accent.RED,
                 label = QuickTabId.RELAY.label,
                 icon = Icons.Rounded.Hub,
                 testTag = "bottom_tab_relay",
             ),
             BottomNavTab(
                 route = QuickTabId.OFFICIAL_PRICE.route,
+                accent = Accent.BLUE,
                 label = QuickTabId.OFFICIAL_PRICE.label,
                 icon = Icons.Rounded.Public,
                 testTag = "bottom_tab_official_price",
             ),
             BottomNavTab(
                 route = QuickTabId.STUDENT.route,
+                accent = Accent.GREEN,
                 label = QuickTabId.STUDENT.label,
                 icon = Icons.Rounded.School,
                 testTag = "bottom_tab_perks",
             ),
             BottomNavTab(
                 route = QuickTabId.ORDERS.route,
+                accent = Accent.YELLOW,
                 label = QuickTabId.ORDERS.label,
                 icon = Icons.Rounded.ReceiptLong,
                 testTag = "bottom_tab_orders",
             ),
             BottomNavTab(
                 route = QuickTabId.LATENCY.route,
+                accent = Accent.RED,
                 label = QuickTabId.LATENCY.label,
                 icon = Icons.Rounded.Speed,
                 testTag = "bottom_tab_latency",
             ),
             BottomNavTab(
                 route = AppRoutes.TAB_PROFILE,
+                accent = Accent.GREEN,
                 label = "我的",
                 icon = Icons.Rounded.Person,
                 testTag = "bottom_tab_profile",
@@ -261,7 +273,14 @@ fun PriceBoardApp(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AmbientBackground {}
+        val activeRoute = if (currentRoute == AppRoutes.SUBPAGE_PATTERN) {
+            val name = backStackEntry?.arguments?.getString(AppRoutes.ARG_TAB_ID)
+            QuickTabId.entries.firstOrNull { it.name == name }?.route
+        } else currentRoute
+        AmbientBackground(
+            activeRoute = activeRoute,
+            accent = allCandidateTabs.firstOrNull { it.route == activeRoute }?.accent ?: Accent.YELLOW,
+        )
         NavHost(
             navController = navController,
             startDestination = AppRoutes.TAB_HOME,

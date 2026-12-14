@@ -2,9 +2,7 @@
 
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,7 +31,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -61,6 +59,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppFontMode
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 
 enum class CapsuleTone {
@@ -237,53 +236,27 @@ fun PriceNumberText(
 }
 
 @Composable
-fun CapsuleSegmentedControl(
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+fun FilterChipGroup(
     options: List<String>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
     testTagPrefix: String = "segment",
 ) {
-    val tokens = AppThemeTokens.colors
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(tokens.segmentSurface)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         options.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val bgColor by animateColorAsState(
-                targetValue = if (selected) tokens.selectedSegmentBg else Color.Transparent,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "segmentBg",
+            ExpressiveFilterChip(
+                label = label,
+                selected = index == selectedIndex,
+                accent = Accent.entries[index % Accent.entries.size],
+                testTag = "${testTagPrefix}_$index",
+                onClick = { onSelected(index) },
             )
-            val textColor by animateColorAsState(
-                targetValue = if (selected) tokens.selectedSegmentText else tokens.secondaryText,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "segmentText",
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(bgColor)
-                    .testTag("${testTagPrefix}_$index")
-                    .clickable { onSelected(index) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
@@ -357,6 +330,7 @@ data class BottomNavTab(
     val label: String,
     val icon: ImageVector,
     val testTag: String,
+    val accent: Accent = Accent.BLUE,
     val isFixed: Boolean = false,
 )
 

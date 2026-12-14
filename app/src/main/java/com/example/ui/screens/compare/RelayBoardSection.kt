@@ -2,6 +2,7 @@
 
 package com.example.ui.screens.compare
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,8 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.RelaySite
-import com.example.ui.components.CapsuleSegmentedControl
 import com.example.ui.components.CapsuleTone
+import com.example.ui.components.FilterChipGroup
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.PriceNumberText
@@ -122,7 +122,7 @@ fun RelayCalculatorCard(
                     .padding(top = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                CapsuleSegmentedControl(
+                FilterChipGroup(
                     options = listOf("正向算单价", "反向算目标倍率"),
                     selectedIndex = if (uiState.calcMode == RelayCalcMode.FORWARD_UNIT_PRICE) 0 else 1,
                     onSelected = { idx ->

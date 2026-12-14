@@ -2,6 +2,7 @@
 
 package com.example.ui.screens.quick
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,14 +27,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.OfficialPriceBenchmark
 import com.example.data.model.PurchasedOrderItem
 import com.example.data.model.SourceLatencyItem
+import com.example.ui.components.BrandBadge
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FinancialCard
@@ -357,11 +356,7 @@ private fun OfficialBenchmarkCard(item: OfficialPriceBenchmark) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconBadgeCircle(
-                    icon = Icons.Rounded.Public,
-                    contentDescription = item.serviceName,
-                    size = 36.dp,
-                )
+                BrandBadge(item.serviceName)
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = item.serviceName,
@@ -439,12 +434,7 @@ private fun PurchasedOrderCard(order: PurchasedOrderItem) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconBadgeCircle(
-                icon = Icons.Rounded.ReceiptLong,
-                contentDescription = null,
-                containerColor = AppThemeTokens.colors.greenBg,
-                tintColor = AppThemeTokens.colors.greenText,
-            )
+            BrandBadge(order.productTitle)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = order.productTitle,

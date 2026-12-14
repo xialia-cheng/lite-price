@@ -16,7 +16,7 @@ import com.example.ui.theme.AppThemeTokens
 @Composable
 fun Modifier.glassBorder(cornerRadius: Dp = 14.dp): Modifier {
     val tokens = AppThemeTokens.colors
-    val outerColor = if (tokens.isDark) Color(0x80000000) else Color(0x1A1C1B1B)
+    val outerColor = if (tokens.isDark) Color.Black.copy(alpha = 0.5f) else tokens.primaryText.copy(alpha = 0.1f)
     val edge = tokens.glassHighlightEdge
     return drawWithCache {
         val outerStrokePx = 0.8.dp.toPx()

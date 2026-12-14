@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,11 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.OfferSummary
 import com.example.data.model.RiskLevel
-import com.example.ui.components.GoogleBlue
+import com.example.ui.components.BrandBadge
 import com.example.ui.components.GoogleGreen
 import com.example.ui.components.GoogleRed
 import com.example.ui.components.GoogleYellow
@@ -84,12 +80,6 @@ fun PriceCardItem(
         label = "priceCardPressScale",
     )
 
-    val (brandIcon, brandBg, brandTint) = when (offer.category) {
-        "AI订阅" -> Triple(Icons.Rounded.AutoAwesome, GoogleBlue.copy(alpha = 0.16f), AppThemeTokens.colors.iconBadgeTint)
-        "网盘会员" -> Triple(Icons.Rounded.Cloud, GoogleGreen.copy(alpha = 0.16f), AppThemeTokens.colors.greenText)
-        else -> Triple(Icons.Rounded.Subscriptions, GoogleYellow.copy(alpha = 0.16f), AppThemeTokens.colors.amberText)
-    }
-
     val isCarpoolOrShort = offer.isNonStandard ||
         offer.specBadge.contains("拼车") ||
         offer.specBadge.contains("短质保") ||
@@ -126,21 +116,7 @@ fun PriceCardItem(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                // Brand icon badge
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(brandBg),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = brandIcon,
-                        contentDescription = offer.category,
-                        tint = brandTint,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                BrandBadge(offer.title)
 
                 Column(
                     modifier = Modifier.weight(1f),

@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSortMode
 import com.example.ui.components.ExpressiveFilterChip
-import com.example.ui.components.GoogleBlue
 import com.example.ui.components.glassBorder
 import com.example.ui.components.glassSurfaceBrush
 import com.example.ui.theme.Accent
@@ -43,7 +42,6 @@ import com.example.ui.theme.AppThemeTokens
 private val DrawerShape = RoundedCornerShape(14.dp)
 private val FlatChipShape = RoundedCornerShape(10.dp)
 private val FlatSwitchRowShape = RoundedCornerShape(10.dp)
-private val FlatSelectedBg = GoogleBlue.copy(alpha = 0.22f)
 
 private val DeliveryOptions = listOf(
     null to "全部",
@@ -177,7 +175,7 @@ fun FilterDrawerPanel(
                 Spacer(modifier = Modifier.width(8.dp))
                 FlatActionPill(
                     text = "收起",
-                    backgroundColor = FlatSelectedBg,
+                    backgroundColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = AppThemeTokens.colors.iconBadgeTint,
                     onClick = onCollapse,
                     testTag = "drawer_collapse_button",
@@ -198,24 +196,25 @@ private fun CompactPitfallSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(FlatSwitchRowShape)
-            .background(if (checked) FlatSelectedBg else AppThemeTokens.colors.neutralBg)
+            .background(if (checked) MaterialTheme.colorScheme.primaryContainer else AppThemeTokens.colors.neutralBg)
             .padding(horizontal = 14.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
+            modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = AppThemeTokens.colors.primaryText,
-            maxLines = 1,
+            maxLines = 2,
         )
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = GoogleBlue,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
                 uncheckedThumbColor = AppThemeTokens.colors.secondaryText,
                 uncheckedTrackColor = AppThemeTokens.colors.neutralBg,
                 uncheckedBorderColor = Color.Transparent,

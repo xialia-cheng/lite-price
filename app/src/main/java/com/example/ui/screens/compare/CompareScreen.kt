@@ -2,6 +2,7 @@
 
 package com.example.ui.screens.compare
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +48,7 @@ import com.example.ui.components.CapsuleTone
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.ExpressiveFilterChip
+import com.example.ui.components.FilterChipGroup
 import com.example.ui.components.GoogleBlue
 import com.example.ui.components.StatusCapsule
 import com.example.ui.components.glassBorder
@@ -210,8 +210,7 @@ fun CompareScreen(
                             }
                         }
 
-                        // Translucent Glass Segmented Switcher (50% Capsule)
-                        GlassCapsuleSegmentedBar(
+                        FilterChipGroup(
                             options = listOf("订阅与会员", "中转站倍率榜"),
                             selectedIndex = uiState.selectedTabIndex,
                             onSelected = viewModel::selectTab,
@@ -221,9 +220,7 @@ fun CompareScreen(
                         // Category Quick-Filter Row + Lightweight Glass Drawer (Subscriptions Tab Only)
                         if (uiState.selectedTabIndex == 0) {
                             LazyRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(38.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -315,7 +312,7 @@ fun CompareScreen(
                     }
 
                     item(key = "relay_filter_toggle", contentType = "relay_toggle") {
-                        GlassCapsuleSegmentedBar(
+                        FilterChipGroup(
                             options = listOf("精选可用 (99%+)", "全部站点"),
                             selectedIndex = if (uiState.onlyFeaturedRelays) 0 else 1,
                             onSelected = { idx -> viewModel.setOnlyFeaturedRelays(idx == 0) },
@@ -342,53 +339,6 @@ fun CompareScreen(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlassCapsuleSegmentedBar(
-    options: List<String>,
-    selectedIndex: Int,
-    onSelected: (Int) -> Unit,
-    testTagPrefix: String,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(46.dp)
-            .clip(ControlShape)
-            .background(glassSurfaceBrush())
-            .glassBorder(cornerRadius = 10.dp)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val interaction = remember(label) { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) AppThemeTokens.colors.selectedSegmentBg else Color.Transparent)
-                    .testTag("${testTagPrefix}_$index")
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        onClick = { onSelected(index) },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) AppThemeTokens.colors.selectedSegmentText else AppThemeTokens.colors.secondaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

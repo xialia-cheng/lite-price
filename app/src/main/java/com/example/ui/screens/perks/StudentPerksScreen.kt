@@ -2,6 +2,7 @@
 
 package com.example.ui.screens.perks
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,10 +33,8 @@ import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -60,17 +58,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.EligibilityStatus
 import com.example.data.model.StudentPerk
+import com.example.ui.components.BrandBadge
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.ExpressiveFilterChip
 import com.example.ui.components.FinancialCard
-import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.StatusCapsule
 import com.example.ui.components.ThemedGlassSnackbarHost
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
-import com.example.ui.theme.ExpressiveShapes
 import com.example.viewmodel.StudentPerksViewModel
 import kotlinx.coroutines.launch
 
@@ -89,8 +86,8 @@ fun StudentPerksScreen(
         listOf(
             null to "全部条件",
             EligibilityStatus.ELIGIBLE to "可直接领",
-            EligibilityStatus.ONE_STEP_AWAY to "差一个条件",
-            EligibilityStatus.NOT_ELIGIBLE to "不适合",
+            EligibilityStatus.ONE_STEP_AWAY to "待补材料",
+            EligibilityStatus.NOT_ELIGIBLE to "暂不符合",
         )
     }
     val categoryOptions = remember {
@@ -221,7 +218,7 @@ fun StudentPerksScreen(
                                         label = label,
                                         selected = selected,
                                         onClick = { viewModel.selectCategory(value) },
-                                        accent = perkStyle(value).accent,
+                                        accent = perkAccent(value),
                                         testTag = "perk_category_$label",
                                     )
                                 }
@@ -287,22 +284,13 @@ fun StudentPerksScreen(
     }
 }
 
-private enum class PerkStyle(val accent: Accent, val shape: Shape) {
-    DEVELOPMENT(Accent.BLUE, ExpressiveShapes.Hexagon),
-    COMPUTE(Accent.RED, ExpressiveShapes.Diamond),
-    CLOUD(Accent.GREEN, ExpressiveShapes.Clover),
-    OFFICE(Accent.YELLOW, ExpressiveShapes.Label),
-    MEDIA(Accent.BLUE, ExpressiveShapes.Drop),
-    DEFAULT(Accent.BLUE, CircleShape),
-}
-
-private fun perkStyle(category: String) = when (category) {
-    "开发工具" -> PerkStyle.DEVELOPMENT
-    "AI 算力" -> PerkStyle.COMPUTE
-    "云服务" -> PerkStyle.CLOUD
-    "办公效率" -> PerkStyle.OFFICE
-    "影音娱乐" -> PerkStyle.MEDIA
-    else -> PerkStyle.DEFAULT
+private fun perkAccent(category: String) = when (category) {
+    "开发工具" -> Accent.BLUE
+    "AI 算力" -> Accent.RED
+    "云服务" -> Accent.GREEN
+    "办公效率" -> Accent.YELLOW
+    "影音娱乐" -> Accent.BLUE
+    else -> Accent.BLUE
 }
 
 @Composable
@@ -312,12 +300,11 @@ private fun StudentPerkCard(
     modifier: Modifier = Modifier,
 ) {
     val tokens = AppThemeTokens.colors
-    val style = perkStyle(perk.category)
-    val palette = tokens[style.accent]
+    val palette = tokens[perkAccent(perk.category)]
     val (statusLabel, statusTone, statusIcon) = when (perk.eligibilityStatus) {
         EligibilityStatus.ELIGIBLE -> Triple("可直接领", CapsuleTone.GREEN, Icons.Rounded.CheckCircle)
-        EligibilityStatus.ONE_STEP_AWAY -> Triple("差一个条件", CapsuleTone.AMBER, Icons.Rounded.PendingActions)
-        EligibilityStatus.NOT_ELIGIBLE -> Triple("不适合", CapsuleTone.NEUTRAL, Icons.Rounded.RemoveCircleOutline)
+        EligibilityStatus.ONE_STEP_AWAY -> Triple("待补材料", CapsuleTone.AMBER, Icons.Rounded.PendingActions)
+        EligibilityStatus.NOT_ELIGIBLE -> Triple("暂不符合", CapsuleTone.NEUTRAL, Icons.Rounded.RemoveCircleOutline)
     }
 
     FinancialCard(
@@ -331,40 +318,18 @@ private fun StudentPerkCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            IconBadgeCircle(
-                icon = Icons.Rounded.School,
-                contentDescription = perk.title,
-                containerColor = palette.container,
-                tintColor = palette.tint,
-                shape = style.shape,
-                size = 36.dp,
-            )
+            BrandBadge(perk.title)
 
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Text(
-                        text = perk.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = tokens.primaryText,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    StatusCapsule(
-                        text = statusLabel,
-                        tone = statusTone,
-                        leadingIcon = statusIcon,
-                    )
-                }
-
+                Text(
+                    text = perk.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = tokens.primaryText,
+                )
+                StatusCapsule(text = statusLabel, tone = statusTone, leadingIcon = statusIcon)
                 Text(
                     text = perk.highlightBenefit,
                     style = MaterialTheme.typography.titleSmall,
@@ -409,7 +374,9 @@ private fun StudentPerkCard(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = perk.missingCondition,
+                    text = if (perk.eligibilityStatus == EligibilityStatus.ONE_STEP_AWAY) {
+                        perk.missingCondition.substringAfter("：")
+                    } else perk.missingCondition,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium,

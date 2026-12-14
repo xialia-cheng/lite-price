@@ -1,14 +1,14 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -22,8 +22,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 import kotlin.math.PI
 import kotlin.math.cos
@@ -36,131 +36,57 @@ val GoogleGreen = Color(0xFF34A853)
 
 private const val TWO_PI = (2.0 * PI).toFloat()
 
-/**
- * 165Hz low-overdraw Google four-color ambient background.
- * - Four theme-sized corner glow orbs using Modifier.drawWithCache static radial gradients
- *   with explicit radius = size.minDimension / 2f (preventing hard square edges & full-screen overdraw).
- * - Slow 14–18s sinusoidal drift read strictly inside lambda Modifier.graphicsLayer { ... }
- *   so animation never triggers recomposition or relayout.
- */
+private val orbColors = mapOf(
+    Accent.BLUE to GoogleBlue, Accent.RED to GoogleRed,
+    Accent.YELLOW to GoogleYellow, Accent.GREEN to GoogleGreen,
+)
+
 @Composable
-fun AmbientBackground(
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "googleFourColorAmbient")
-
-    val bluePhaseState = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = TWO_PI,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 15000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "blueOrbPhase",
-    )
-    val redPhaseState = infiniteTransition.animateFloat(
-        initialValue = 1.4f,
-        targetValue = 1.4f + TWO_PI,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "redOrbPhase",
-    )
-    val yellowPhaseState = infiniteTransition.animateFloat(
-        initialValue = 2.8f,
-        targetValue = 2.8f + TWO_PI,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "yellowOrbPhase",
-    )
-    val greenPhaseState = infiniteTransition.animateFloat(
-        initialValue = 4.2f,
-        targetValue = 4.2f + TWO_PI,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 14200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "greenOrbPhase",
-    )
-
-    val density = LocalDensity.current
-    val driftAmplitudePx = with(density) { 26.dp.toPx() }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+fun AmbientBackground(activeRoute: String?, accent: Accent, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "ambient")
+    BoxWithConstraints(
+        modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
     ) {
-        // Top-Start: Google Blue (#4285F4)
-        AmbientGlowOrb(
-            color = GoogleBlue,
-            phaseState = bluePhaseState,
-            amplitudeX = driftAmplitudePx,
-            amplitudeY = driftAmplitudePx * 0.85f,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset(x = (-68).dp, y = (-56).dp),
+        // Rotate the leading color into the upper field. Vary its position even between
+        // destinations with the same accent. Coordinates are fractions from screen center.
+        val bias = ((activeRoute?.hashCode() ?: 0).mod(11) - 5) * 0.025f
+        val anchors = listOf(
+            Offset(-0.12f + bias, -0.30f), Offset(0.24f, -0.06f + bias),
+            Offset(0.10f - bias, 0.30f), Offset(-0.26f, 0.10f - bias),
         )
-
-        // Top-End: Google Red (#EA4335)
-        AmbientGlowOrb(
-            color = GoogleRed,
-            phaseState = redPhaseState,
-            amplitudeX = -driftAmplitudePx * 0.9f,
-            amplitudeY = driftAmplitudePx * 0.95f,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 72.dp, y = (-42).dp),
-        )
-
-        // Bottom-Start: Google Yellow (#FBBC04)
-        AmbientGlowOrb(
-            color = GoogleYellow,
-            phaseState = yellowPhaseState,
-            amplitudeX = driftAmplitudePx * 0.85f,
-            amplitudeY = -driftAmplitudePx * 0.9f,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = (-64).dp, y = 58.dp),
-        )
-
-        // Bottom-End: Google Green (#34A853)
-        AmbientGlowOrb(
-            color = GoogleGreen,
-            phaseState = greenPhaseState,
-            amplitudeX = -driftAmplitudePx,
-            amplitudeY = -driftAmplitudePx * 0.8f,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 68.dp, y = 48.dp),
-        )
-
-        content()
+        val width = constraints.maxWidth.toFloat()
+        val height = constraints.maxHeight.toFloat()
+        orbColors.forEach { (key, color) ->
+            val slot = (key.ordinal - accent.ordinal).mod(anchors.size)
+            val anchor = anchors[slot]
+            val offset = animateOffsetAsState(
+                Offset(anchor.x * width, anchor.y * height), tween(1100), label = "orbPosition"
+            )
+            val phase = transition.animateFloat(
+                initialValue = key.ordinal * 1.4f,
+                targetValue = key.ordinal * 1.4f + TWO_PI,
+                animationSpec = infiniteRepeatable(tween(14500 + key.ordinal * 1300, easing = LinearEasing)),
+                label = "orbBreathing",
+            )
+            AmbientGlowOrb(color, phase, offset)
+        }
     }
 }
 
 @Composable
-private fun AmbientGlowOrb(
-    color: Color,
-    phaseState: State<Float>,
-    amplitudeX: Float,
-    amplitudeY: Float,
-    modifier: Modifier = Modifier,
-) {
+private fun AmbientGlowOrb(color: Color, phaseState: State<Float>, offset: State<Offset>) {
     val dark = AppThemeTokens.colors.isDark
     val orbSize = if (dark) 280.dp else 320.dp
-    val glowAlpha = if (dark) 0.18f else 0.16f
+    val glowAlpha = 0.18f
     Box(
-        modifier = modifier
+        modifier = Modifier
             .size(orbSize)
             .graphicsLayer {
-                val angle = phaseState.value.toDouble()
-                translationX = (sin(angle) * amplitudeX).toFloat()
-                translationY = (cos(angle * 0.85) * amplitudeY).toFloat()
+                val angle = phaseState.value
+                translationX = offset.value.x + sin(angle) * 22.dp.toPx()
+                translationY = offset.value.y + cos(angle) * 28.dp.toPx()
+                alpha = 0.89f + 0.11f * sin(angle)
             }
             .drawWithCache {
                 val radius = size.minDimension / 2f
