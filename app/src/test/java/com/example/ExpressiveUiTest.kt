@@ -1,6 +1,5 @@
 package com.example
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,15 +28,14 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.example.data.model.EligibilityStatus
 import com.example.data.repository.FakeStudentPerkRepository
+import com.example.ui.components.AmbientBackground
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.BrandBadge
 import com.example.ui.components.FloatingGlassDock
 import com.example.ui.screens.home.HomeHubScreen
-import com.example.ui.screens.home.homeTileGradientStops
 import com.example.ui.screens.perks.StudentPerksScreen
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AppTheme
-import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.StudentPerksViewModel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -151,29 +149,31 @@ class ExpressiveUiTest {
         compose.runOnIdle { assertEquals(EligibilityStatus.NOT_ELIGIBLE, model.uiState.value.selectedStatus) }
     }
 
-    @Test fun homePastelTileSurfacesMaintainWcagContrastInBothThemes() {
+    @Test fun homeTileSurfacesMaintainWcagContrastInBothThemes() {
         val dark = mutableStateOf(false)
+        val verifiedThemes = mutableSetOf<Boolean>()
         compose.setContent {
             AppTheme(darkTheme = dark.value) {
                 val scheme = MaterialTheme.colorScheme
-                val tokens = AppThemeTokens.colors
-                val stops = homeTileGradientStops(scheme.surfaceContainerLowest, tokens.isDark)
-                assertEquals(4, stops.size)
-                stops.forEachIndexed { index, stop ->
-                    assertEquals(1f, stop.alpha, 0.001f)
-                    val bgLum = stop.luminance()
-                    val primaryContrast = (maxOf(bgLum, scheme.onSurface.luminance()) + 0.05f) /
-                        (minOf(bgLum, scheme.onSurface.luminance()) + 0.05f)
-                    val secondaryContrast = (maxOf(bgLum, scheme.onSurfaceVariant.luminance()) + 0.05f) /
-                        (minOf(bgLum, scheme.onSurfaceVariant.luminance()) + 0.05f)
-                    assertTrue("Stop $index primary contrast $primaryContrast < 4.5 (dark=${dark.value})", primaryContrast >= 4.5f)
-                    assertTrue("Stop $index secondary contrast $secondaryContrast < 4.5 (dark=${dark.value})", secondaryContrast >= 4.5f)
-                }
+                val expectedBg = if (dark.value) Color(0xFF0B0D11) else Color(0xFFF8F9FA)
+                val expectedTile = if (dark.value) Color(0xFF161A22) else Color(0xFFFFFFFF)
+                assertEquals(expectedBg, scheme.background)
+                assertEquals(expectedTile, scheme.surfaceContainerLowest)
+                assertEquals(1f, scheme.surfaceContainerLowest.alpha, 0.001f)
+                val bgLum = scheme.surfaceContainerLowest.luminance()
+                val primaryContrast = (maxOf(bgLum, scheme.onSurface.luminance()) + 0.05f) /
+                    (minOf(bgLum, scheme.onSurface.luminance()) + 0.05f)
+                val secondaryContrast = (maxOf(bgLum, scheme.onSurfaceVariant.luminance()) + 0.05f) /
+                    (minOf(bgLum, scheme.onSurfaceVariant.luminance()) + 0.05f)
+                assertTrue("Tile primary contrast $primaryContrast < 4.5 (dark=${dark.value})", primaryContrast >= 4.5f)
+                assertTrue("Tile secondary contrast $secondaryContrast < 4.5 (dark=${dark.value})", secondaryContrast >= 4.5f)
+                verifiedThemes.add(dark.value)
             }
         }
         compose.waitForIdle()
         dark.value = true
         compose.waitForIdle()
+        assertEquals(setOf(false, true), verifiedThemes)
     }
 
     @Test fun floatingGlassDockRendersAndClicksWithNullAndLiveHazeState() {
@@ -192,9 +192,9 @@ class ExpressiveUiTest {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .hazeSource(state = hazeState)
-                            .background(MaterialTheme.colorScheme.background),
+                            .hazeSource(state = hazeState),
                     ) {
+                        AmbientBackground("tab_home", Accent.BLUE)
                         Text("底层文字内容", modifier = Modifier.align(Alignment.BottomCenter))
                     }
                     FloatingGlassDock(
