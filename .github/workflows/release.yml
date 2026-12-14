@@ -5,9 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'New version (X.Y.Z)'
-        required: true
+        description: 'Version (X.Y.Z), leave blank for automatic versioning'
+        required: false
         type: string
+      bump:
+        description: Increment when version is blank
+        type: choice
+        options: [patch, minor, major]
+        default: patch
       changelog:
         description: Release notes
         type: string
@@ -29,15 +34,40 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-36.1" "build-tools;36.0.0"
+      - name: Accept Android SDK licenses
+        run: |
+          sdkmgr="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$sdkmgr" ] || sdkmgr="$(command -v sdkmanager)"
+          yes | "$sdkmgr" --licenses >/dev/null || true
       - name: Set APK version
         env:
-          VERSION: ${{ inputs.version || github.ref_name }}
+          VERSION: ${{ inputs.version }}
+          BUMP: ${{ inputs.bump || 'patch' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version="${VERSION#v}"
-          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then [[ "$VERSION" == "v$version" ]]; fi
+          semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v${semver}$ ]]
+            version="${GITHUB_REF_NAME#v}"
+          elif [[ -n "$VERSION" ]]; then
+            version="${VERSION#v}"
+          else
+            # Checkout does not persist credentials. Authenticate only this fetch.
+            git -c credential.helper='!gh auth git-credential' fetch --tags --force
+            latest=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | sed -En "/^v${semver}$/p" | head -n1)
+            if [[ -z "$latest" ]]; then
+              version=1.0.0
+            else
+              IFS=. read -r major minor patch <<< "${latest#v}"
+              case "$BUMP" in
+                patch) version="$major.$minor.$((patch + 1))" ;;
+                minor) version="$major.$((minor + 1)).0" ;;
+                major) version="$((major + 1)).0.0" ;;
+                *) exit 1 ;;
+              esac
+            fi
+          fi
+          [[ "$version" =~ ^${semver}$ ]]
           echo "RELEASE_VERSION_NAME=$version" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
       - run: ./gradlew :app:testDebugUnitTest
