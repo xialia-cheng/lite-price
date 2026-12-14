@@ -1,0 +1,3 @@
+gpu_model,unit,currency,hourly_price,available
+A100 80GB,hour,USD,1.50,true
+RTX 4090,hour,USD,0.50,true

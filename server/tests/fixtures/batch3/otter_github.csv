@@ -1,0 +1,3 @@
+model,input_usd_per_m,currency
+gpt-4o,0.50,USD
+gpt-4o,12,CNY

@@ -6,6 +6,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from statistics import median
 from zoneinfo import ZoneInfo
 
+RANK_TIERS = ("T1", "T2")
+RANK_PRICE_TYPES = ("official", "guest_display")
+
 TTL_SECONDS = {
     "relay": 10800,
     "virtual": 86400,
@@ -98,14 +101,45 @@ class Quote:
     is_standard: bool = True
     risk_level: str = "normal"
     is_bait: bool = False
+    trust_tier: str = "T2"
+    price_type: str = "official"
+
+
+def trusted(row):
+    return row.trust_tier in RANK_TIERS and row.price_type in RANK_PRICE_TYPES
+
+
+def price_flags(total, anchor=None, peers=()):
+    """Strictly below 30% of anchor or at least 30% below the peer median."""
+    flags = set()
+    if anchor is not None and total * 10 < anchor * 3:
+        flags.add("below_anchor")
+    if peers:
+        mid = median(map(Decimal, peers))
+        if mid > 0 and total * 10 <= mid * 7:
+            flags.add("below_median")
+    return flags
 
 
 def filter_rankable(quotes, now):
-    excluded = {"credential", "shared", "short_warranty", "bait", "nonstandard"}
+    excluded = {
+        "credential",
+        "shared",
+        "short_warranty",
+        "bait",
+        "nonstandard",
+        "self_pay",
+        "first_month",
+        "below_anchor",
+        "below_median",
+        "outlier",
+        "reference",
+    }
     return [
         q
         for q in quotes
-        if q.stock_status == "in_stock"
+        if trusted(q)
+        and q.stock_status == "in_stock"
         and q.spec_match == "exact"
         and q.is_standard
         and q.risk_level == "normal"

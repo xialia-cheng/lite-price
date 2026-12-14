@@ -12,7 +12,12 @@ class Category(BaseModel):
     enabled: bool
 
 
-class Source(BaseModel):
+class Provenance(BaseModel):
+    trust_tier: Literal["T1", "T2", "T3", "T4", "T5"] = "T2"
+    price_type: Literal["official", "guest_display", "reference"] = "official"
+
+
+class Source(Provenance):
     id: int
     key: str
     name: str
@@ -21,7 +26,7 @@ class Source(BaseModel):
     last_ok_at: int | None
 
 
-class Quote(BaseModel):
+class Quote(Provenance):
     "凭据类 source_url 必须为空，仅供风险观察。过期不参与统计，超过30天不下发。缺失信任信息时标记 degraded。"
 
     merchant_name: str
@@ -108,7 +113,7 @@ class Rate(BaseModel):
     official_discount: float | None
 
 
-class Site(BaseModel):
+class Site(Provenance):
     id: int
     site_name: str
     recharge_verified: bool

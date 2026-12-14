@@ -30,9 +30,49 @@ def library(t):
     }
 
 
+# One source per shop so leases, daily limits and failures stay independent.
+GUEST_HOSTS = {
+    "kbb": "vip.yeard.cn",
+    "kbb_mingyang": "mingyang.kbb1.cn",
+    "kbb_6cdk": "6cdk.cn",
+    "kbb_xmang": "xmang.cc",
+    "kkam": "vip.kkam.cn",
+    "kkam_tysqu": "tysqu.com",
+    "cccsup": "vip.cccsup.com",
+    "dayu": "vip.dayu22.cn",
+}
+VALIDATORS = {"otter", "otter_github", "tokenprice"}
+OPEN = {
+    "frankfurter",
+    "openrouter",
+    "litellm",
+    "models_dev",
+    "sinan",
+    "mofcloud",
+    "steam",
+    "cheapshark",
+}
+
+
 def endpoints():
     base = settings.new_api_base.rstrip("/")
     return {
+        **{
+            key: [url] if (url := getattr(settings, key + "_url")) else []
+            for key in (
+                "frankfurter",
+                "openrouter",
+                "sinan",
+                "mofcloud",
+                "steam",
+                "cheapshark",
+                "quova",
+                "otter",
+                "otter_github",
+                "tokenprice",
+                *GUEST_HOSTS,
+            )
+        },
         "aiprice": [
             x for x in (settings.aiprice_lowest_url, settings.aiprice_official_url) if x
         ],
@@ -113,6 +153,17 @@ def sync(db):
         "models_dev": "models.dev · MIT",
         "new_api": "New API · 公开定价",
         "sub2api": "Sub2API · 公开定价",
+        "frankfurter": "Frankfurter · USD/CNY 公开参考汇率",
+        "openrouter": "OpenRouter · 模型公开输入价",
+        "sinan": "Sinan Compute · 单卡小时价",
+        "mofcloud": "MofCloud · 单卡小时价",
+        "steam": "Steam · 商店地区价",
+        "cheapshark": "CheapShark · Steam 美元商店价",
+        "quova": "Quova · 公开旗舰店会员基准价",
+        "otter": "水獭 · llms.txt 仅校验",
+        "otter_github": "水獭 GitHub 同步 · 仅校验",
+        "tokenprice": "TokenPrice · 仅校验",
+        **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},
     }
     for key, urls in endpoints().items():
         for url in urls:
@@ -126,6 +177,13 @@ def sync(db):
                 or u.fragment
             ):
                 raise ValueError("Expected public HTTPS URL without credentials")
+            if key in GUEST_HOSTS and u.hostname != GUEST_HOSTS[key]:
+                raise ValueError("Unexpected shop host")
+            if (
+                u.hostname.rstrip(".") in GUEST_HOSTS.values()
+                and key not in GUEST_HOSTS
+            ):
+                raise ValueError("Shop endpoints require a rate-limited guest adapter")
             if key == "aiprice" and u.hostname not in (
                 "aiprice.club",
                 "www.aiprice.club",
@@ -147,7 +205,13 @@ def sync(db):
         values = dict(
             key=key,
             name=notes[key].split(" ·")[0],
-            type=key if relay else "open_data",
+            type=key if relay else "kawang" if key in GUEST_HOSTS else "open_data",
+            trust_tier="T1" if key in OPEN else "T4" if key in VALIDATORS else "T2",
+            price_type="guest_display"
+            if key in GUEST_HOSTS
+            else "reference"
+            if key in VALIDATORS
+            else "official",
             base_url="https://" + host,
             license_note=notes[key],
             attribution=f"{notes[key]} ({host})",
@@ -157,5 +221,10 @@ def sync(db):
             if enabled
             else "disabled",
         )
+        # Catalog refresh is not authorization to promote a quarantined feed.
+        if old and old.trust_tier in ("T3", "T4", "T5"):
+            values["trust_tier"] = max(old.trust_tier, values["trust_tier"])
+        if old and old.price_type == "reference":
+            values["price_type"] = "reference"
         upsert(db, sources, ["key"], values)
     set_meta(db, "manual_version", LIBRARY["version"])

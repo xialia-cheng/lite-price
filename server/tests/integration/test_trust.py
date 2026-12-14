@@ -1,0 +1,278 @@
+"""Synthetic observations only. The public endpoints exercise the same policy as ingest."""
+
+from datetime import datetime
+
+import pytest
+from sqlalchemy import insert, select, update
+
+from app.catalog import query
+from app.catalog.registry import PRODUCTS
+from app.collectors.adapters import relay_prices
+from app.core.db import engine
+from app.core.schema import (
+    official_prices,
+    price_history,
+    quotes,
+    relay_quotes,
+    sources,
+    spu_daily_stats,
+)
+from app.core.security import now
+from app.normalize.pipeline import ZONE, ingest
+from app.pricing.kernel import TTL_SECONDS
+
+
+@pytest.fixture
+def feeds(client, monkeypatch):
+    # Independent publishers for the same whitelisted product. The last one
+    # demonstrates that reference prices stay ineligible even from a T2 feed.
+    modes = [
+        ("T1", "official"),
+        ("T2", "guest_display"),
+        ("T3", "official"),
+        ("T4", "reference"),
+        ("T5", "guest_display"),
+        ("T2", "reference"),
+    ]
+    result = []
+    with engine.begin() as db:
+        for idx, (tier, kind) in enumerate(modes):
+            key = f"mock{idx}"
+            result.append(
+                db.execute(
+                    insert(sources)
+                    .values(
+                        key=key,
+                        type="open_data",
+                        name=key,
+                        base_url="https://example.invalid",
+                        health="healthy",
+                        schedule_tier="A",
+                        enabled=1,
+                        trust_tier=tier,
+                        price_type=kind,
+                    )
+                    .returning(*sources.c)
+                ).one()
+            )
+    product = next(p for p in PRODUCTS if p["id"] == 1)
+    monkeypatch.setitem(
+        product,
+        "bindings",
+        [
+            *product["bindings"],
+            *[{"source": src.key, "product_key": product["key"]} for src in result],
+        ],
+    )
+    return result
+
+
+def offer(price, merchant, **extra):
+    return "quote", {
+        "title": "ChatGPT Plus 月卡",
+        "product_key": "chatgpt-plus",
+        "price_cents": price,
+        "source_url": "https://example.invalid/buy",
+        "merchant_key": merchant,
+        "stock_status": "in_stock",
+        "duration_days": 30,
+        **extra,
+    }
+
+
+def official(price, product="chatgpt-plus", channel="official"):
+    return "official", {
+        "product_key": product,
+        "channel": channel,
+        "region": "CN",
+        "currency": "CNY",
+        "price_minor": price,
+    }
+
+
+def get(client, path):
+    result = client.get("/v1/" + path, headers=client.admin)
+    assert result.status_code == 200, result.text
+    return result.json()
+
+
+def test_mixed_tiers_and_expires(client, feeds):
+    t = now()
+    with engine.begin() as db:
+        for src, price in zip(feeds, (10000, 9000, 1, 2, 3, 4), strict=True):
+            # An external payload cannot promote itself.
+            ingest(db, src, [offer(price, src.key, trust_tier="T1")], t)
+        assert db.scalars(
+            select(price_history.c.total_cents).order_by(price_history.c.id)
+        ).all() == [10000, 9000]
+        day = db.execute(select(spu_daily_stats)).one()
+        assert (
+            day.lowest_cents,
+            day.avg_cents,
+            day.median_cents,
+            day.channel_count,
+        ) == (9000, 9500, 9500, 2)
+
+    detail = get(client, "spu/1")
+    assert detail["deal"]["channel_count"] == 2
+    assert detail["deal"]["historical_low_cents"] == 9000
+    assert get(client, "deals")["items"][0]["lowest_cents"] == 9000
+    assert get(client, "deals?budget_max_cents=10")["items"] == []
+    assert get(client, "spu/1/history")["points"][0]["avg_cents"] == 9500
+    assert len(detail["quotes"]) == len(feeds)
+    for row, src in zip(detail["quotes"], feeds, strict=True):
+        assert (row["trust_tier"], row["price_type"]) == (
+            src.trust_tier,
+            src.price_type,
+        )
+        if src in feeds[2:]:
+            assert row["degraded"] and "reference" in row["risk_flags"]
+            assert row["source_url"] is None
+        else:
+            assert row["source_url"]
+    assert (
+        client.post(
+            "/v1/favorites",
+            headers=client.admin,
+            json={"target_type": "spu", "target_id": "1", "target_price_cents": None},
+        ).status_code
+        == 200
+    )
+    assert get(client, "favorites/changes")["items"][0]["current_cents"] == 9000
+    with engine.begin() as db:
+        db.execute(
+            update(sources).where(sources.c.id == feeds[1].id).values(trust_tier="T5")
+        )
+        db.execute(
+            update(quotes)
+            .where(quotes.c.source_id == feeds[0].id)
+            .values(ttl_expires_at=t)
+        )
+    assert get(client, "deals")["items"] == []
+    assert get(client, "favorites/changes")["items"][0]["current_cents"] is None
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_order_independent_guards(feeds, reverse):
+    t = now()
+    records = [
+        offer(2999, "floor"),
+        offer(7000, "seven"),
+        offer(9900, "first"),
+        offer(10100, "second"),
+        offer(100, "self", title="ChatGPT Plus 月卡 自 付"),
+        offer(100, "intro", coupon_note="首月限新"),
+        offer(100000, "sponsored", sponsored=True),
+        offer(3000, "other-spec", delivery="卡密"),
+    ]
+    if reverse:
+        records.reverse()
+    with engine.begin() as db:
+        ingest(db, feeds[0], [official(10000)], t)
+        ingest(db, feeds[1], records, t)
+        rows = {q.merchant_key: q for q in db.execute(select(quotes))}
+        assert "below_anchor" in rows["floor"].risk_flags
+        assert "below_median" in rows["seven"].risk_flags
+        assert rows["floor"].is_outlier and rows["seven"].is_outlier
+        assert not rows["other-spec"].is_outlier
+        assert {"bait", "self_pay"} <= set(rows["self"].risk_flags)
+        assert {"bait", "first_month"} <= set(rows["intro"].risk_flags)
+        assert sorted(db.scalars(select(price_history.c.total_cents))) == [
+            3000,
+            9900,
+            10100,
+        ]
+        assert db.scalar(select(spu_daily_stats.c.channel_count)) == 3
+
+
+def test_late_anchor_rechecks_current_observation_across_midnight(feeds):
+    midnight = int(datetime(2026, 12, 14, tzinfo=ZONE).timestamp())
+    with engine.begin() as db:
+        ingest(db, feeds[1], [offer(1500, "shop")], midnight - 60)
+        assert db.scalar(select(spu_daily_stats.c.lowest_cents)) == 1500
+        ingest(db, feeds[3], [official(10000)], midnight)
+        assert not db.scalar(select(quotes.c.is_outlier))
+        ingest(db, feeds[0], [official(10000)], midnight + 60)
+        assert db.scalar(select(quotes.c.is_outlier))
+        assert not query.history_rows(db, 1)
+        # Same body fetched again must not bypass the new guard.
+        ingest(db, feeds[1], [offer(1500, "shop")], midnight + 120, unchanged=True)
+        assert not query.history_rows(db, 1)
+        # A revoked baseline must not permanently quarantine the legitimate price.
+        ingest(db, feeds[1], [offer(9000, "shop")], midnight + 180)
+        assert not db.scalar(select(quotes.c.is_outlier))
+        assert db.scalar(select(spu_daily_stats.c.lowest_cents)) == 9000
+
+
+def test_relay_trust_and_official_discount(client, feeds):
+    t = now()
+    with engine.begin() as db:
+        for n, src in enumerate(feeds):
+            data = list(
+                relay_prices(
+                    {"price": 2 if n < 2 else 0.25},
+                    {"data": [{"model_name": "gpt-4o", "model_ratio": 2}]},
+                )
+            )
+            if n == 0 or n >= 2:
+                data.append(official(1000 if n == 0 else 1, "gpt-4o", "api"))
+            ingest(db, src, data, t)
+        assert db.scalars(
+            select(relay_quotes.c.rankable).order_by(relay_quotes.c.id)
+        ).all() == [1, 1, 0, 0, 0, 0]
+        # Even a stale denominator or legacy rankable bit cannot override policy.
+        db.execute(update(relay_quotes).values(rankable=True))
+
+    ranking = get(client, "relay/models/gpt-4o")
+    assert ranking["official_input_cents"] == 1000
+    assert [s["trust_tier"] for s in ranking["sites"]] == ["T1", "T2"]
+    assert len(get(client, "relay/sites?view=lowest")["items"]) == 2
+    assert get(client, f"relay/sites/{feeds[3].id}")["site"]["trust_tier"] == "T4"
+    rates = client.post(
+        "/v1/relay/calc",
+        headers=client.admin,
+        json={"recharge_price": 2, "group_ratio": 1, "model_key": "gpt-4o"},
+    ).json()["rates"]
+    assert len(rates) == 2 and all(r["official_discount"] == 0.8 for r in rates)
+    with engine.begin() as db:
+        db.execute(
+            update(official_prices)
+            .where(official_prices.c.source_id == feeds[0].id)
+            .values(currency="USD", fx_date=t - TTL_SECONDS["official"])
+        )
+        assert query.official(db, "gpt-4o", t) is None
+
+
+def test_unknown_delivery_cannot_split_peer_median(feeds):
+    from app.normalize.pipeline import digest
+
+    t = now()
+    with engine.begin() as db:
+        ingest(db, feeds[0], [offer(10000, "a"), offer(10000, "b")], t)
+        # Reproduce a pre-0003 quote keyed with a literal "unknown".
+        spec = next(p["spec"] for p in PRODUCTS if p["id"] == 1)
+        db.execute(
+            update(quotes)
+            .where(quotes.c.merchant_key == "a")
+            .values(spec_fingerprint=digest([spec, "exact", "unknown"]))
+        )
+        ingest(db, feeds[0], [offer(5500, "c", delivery="unknown")], t)
+        assert "below_median" in db.scalar(
+            select(quotes.c.risk_flags).where(quotes.c.merchant_key == "c")
+        )
+        ingest(db, feeds[0], [offer(10000, "a", delivery="unknown")], t)
+        assert len(db.execute(select(quotes)).all()) == 3
+        day = db.execute(select(spu_daily_stats)).one()
+        assert (day.lowest_cents, day.channel_count) == (10000, 2)
+
+
+def test_late_anchor_preserves_later_valid_quote_on_same_day(feeds):
+    midnight = int(datetime(2026, 12, 14, tzinfo=ZONE).timestamp())
+    with engine.begin() as db:
+        ingest(db, feeds[1], [offer(1500, "shop", delivery="x")], midnight - 3600)
+        ingest(db, feeds[0], [offer(9000, "other", delivery="y")], midnight - 600)
+        ingest(db, feeds[0], [official(10000)], midnight + 60)
+        day = db.execute(
+            select(spu_daily_stats).where(spu_daily_stats.c.date == "2026-12-13")
+        ).one()
+        assert (day.lowest_cents, day.avg_cents, day.channel_count) == (9000, 9000, 1)

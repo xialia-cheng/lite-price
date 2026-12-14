@@ -1,0 +1,3 @@
+# Model catalog
+- openai/gpt-4o: input $1.00 / 1M tokens, output $10.00 / 1M
+- [Full source](https://invalid.example/not-followed)

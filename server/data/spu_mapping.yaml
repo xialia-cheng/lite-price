@@ -137,6 +137,14 @@ spus:
   bindings:
   - source: aiprice
     product_key: baidu-svip
+  - {source: kbb, product_key: baidu-svip}
+  - {source: kbb_mingyang, product_key: baidu-svip}
+  - {source: kbb_6cdk, product_key: baidu-svip}
+  - {source: kbb_xmang, product_key: baidu-svip}
+  - {source: kkam, product_key: baidu-svip}
+  - {source: kkam_tysqu, product_key: baidu-svip}
+  - {source: cccsup, product_key: baidu-svip}
+  - {source: dayu, product_key: baidu-svip}
   - source: aiprice
     title_keywords:
     - 百度网盘超级会员
@@ -312,6 +320,14 @@ spus:
   bindings:
   - source: aiprice
     product_key: bilibili
+  - {source: kbb, product_key: bilibili}
+  - {source: kbb_mingyang, product_key: bilibili}
+  - {source: kbb_6cdk, product_key: bilibili}
+  - {source: kbb_xmang, product_key: bilibili}
+  - {source: kkam, product_key: bilibili}
+  - {source: kkam_tysqu, product_key: bilibili}
+  - {source: cccsup, product_key: bilibili}
+  - {source: dayu, product_key: bilibili}
   - source: aiprice
     title_keywords:
     - 哔哩哔哩大会员
@@ -337,6 +353,14 @@ spus:
   bindings:
   - source: aiprice
     product_key: iqiyi
+  - {source: kbb, product_key: iqiyi}
+  - {source: kbb_mingyang, product_key: iqiyi}
+  - {source: kbb_6cdk, product_key: iqiyi}
+  - {source: kbb_xmang, product_key: iqiyi}
+  - {source: kkam, product_key: iqiyi}
+  - {source: kkam_tysqu, product_key: iqiyi}
+  - {source: cccsup, product_key: iqiyi}
+  - {source: dayu, product_key: iqiyi}
   - source: aiprice
     title_keywords:
     - 爱奇艺黄金会员
@@ -362,6 +386,14 @@ spus:
   bindings:
   - source: aiprice
     product_key: tencent-video
+  - {source: kbb, product_key: tencent-video}
+  - {source: kbb_mingyang, product_key: tencent-video}
+  - {source: kbb_6cdk, product_key: tencent-video}
+  - {source: kbb_xmang, product_key: tencent-video}
+  - {source: kkam, product_key: tencent-video}
+  - {source: kkam_tysqu, product_key: tencent-video}
+  - {source: cccsup, product_key: tencent-video}
+  - {source: dayu, product_key: tencent-video}
   - source: aiprice
     title_keywords:
     - 腾讯视频 VIP
@@ -441,3 +473,21 @@ spus:
     - 年卡
     - 季卡
     - 试用
+- id: 19
+  key: a100-80gb-hour
+  name: A100 80GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec: {gpu: A100 80GB, unit: gpu_hour}
+  bindings:
+  - {source: sinan, product_key: a100-80gb-hour}
+  - {source: mofcloud, product_key: a100-80gb-hour}
+- id: 20
+  key: steam-1145360
+  name: Hades（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1145360, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1145360}
+  - {source: cheapshark, product_key: steam-1145360}

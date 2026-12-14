@@ -446,3 +446,23 @@ relay_quotes.append_column(
 )
 official_prices.append_column(Column("input_per_m", Numeric(20, 8)))
 collector_runs.append_column(Column("quality", JSON))
+
+for table in (sources, quotes, relay_quotes):
+    table.append_column(
+        Column(
+            "trust_tier",
+            Text,
+            CheckConstraint("trust_tier IN ('T1', 'T2', 'T3', 'T4', 'T5')"),
+            nullable=False,
+            server_default="T2",
+        )
+    )
+    table.append_column(
+        Column(
+            "price_type",
+            Text,
+            CheckConstraint("price_type IN ('official', 'guest_display', 'reference')"),
+            nullable=False,
+            server_default="official",
+        )
+    )

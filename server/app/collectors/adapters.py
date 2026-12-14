@@ -1,4 +1,4 @@
-"""Public JSON only. Return typed records, never authenticated sessions."""
+"""Public catalogs only. Return typed records, never authenticated sessions."""
 
 import random
 import time
@@ -9,36 +9,57 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.catalog.registry import GUEST_HOSTS, VALIDATORS
+from app.core.config import settings
 from app.pricing.kernel import relay, rounded
+
+from . import catalogs
+from .membership import memberships
 
 
 class Adapter:
     lock = Lock()
     last = {}
 
-    def __init__(self, client, clock=time.monotonic, sleep=time.sleep):
+    def __init__(self, client, clock=time.monotonic, sleep=time.sleep, *, guest=False):
         self.client, self.clock, self.sleep = client, clock, sleep
+        self.interval = 5 if guest else 2
+        self.remaining = 50
 
-    def read(self, url):
+    def read(self, url, *, params=None, text=False, decimal_json=False):
         domain = urlsplit(url).hostname
         for delay in (5, 20, 60, None):
+            if not self.remaining:
+                raise ValueError("Request budget exhausted")
+            self.remaining -= 1
             with self.lock:
-                wait = self.last.get(domain, -2) + 2 - self.clock()
+                wait = (
+                    self.last.get(domain, -self.interval) + self.interval - self.clock()
+                )
                 if wait > 0:
                     self.sleep(wait)
                 self.last[domain] = self.clock()
             try:
                 response = self.client.get(
                     url,
+                    params=params,
                     timeout=30,
                     follow_redirects=False,
                     headers={
                         "User-Agent": "LitePrice/1.0 (public price reader)",
-                        "Accept": "application/json",
+                        "Accept": "application/json, text/html, text/csv, text/plain"
+                        if text
+                        else "application/json",
                     },
                 )
                 response.raise_for_status()
-                return response.json()
+                if text:
+                    return response.text
+                return (
+                    response.json(parse_float=Decimal)
+                    if decimal_json
+                    else response.json()
+                )
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code < 500 or delay is None:
                     raise
@@ -212,8 +233,53 @@ def relay_prices(status, pricing, sub=False):
 
 
 def collect(key, urls, client, official_url=""):
-    adapter = Adapter(client)
-    payloads = [adapter.read(url) for url in urls]
+    adapter = Adapter(client, guest=key in GUEST_HOSTS)
+    params = settings.collector_params.get(key, {})
+    if key == "frankfurter":
+        return list(
+            catalogs.frankfurter(
+                adapter.read(
+                    urls[0], params={"from": "USD", "to": "CNY"}, decimal_json=True
+                )
+            )
+        )
+    if key == "steam":
+        params = {
+            **params,
+            "appids": ",".join(catalogs.GAMES),
+            "cc": "cn",
+            "filters": "price_overview",
+        }
+        return list(catalogs.steam(adapter.read(urls[0], params=params), urls[0]))
+    if key == "cheapshark":
+        records = []
+        for appid in catalogs.GAMES:
+            query = {**params, "storeID": "1", "steamAppID": appid}
+            records.extend(
+                catalogs.cheapshark(adapter.read(urls[0], params=query), urls[0], appid)
+            )
+        return records
+    if key in GUEST_HOSTS or key == "quova":
+        page = adapter.read(urls[0], params=params, text=True)
+        return list(memberships(key, page, urls[0]))
+    if key in VALIDATORS:
+        return list(
+            catalogs.validation(adapter.read(urls[0], params=params, text=True))
+        )
+    if key in ("sinan", "mofcloud"):
+        return list(
+            catalogs.compute(adapter.read(urls[0], params=params, text=True), urls[0])
+        )
+    payloads = [
+        adapter.read(
+            url,
+            params=params,
+            decimal_json=key in ("openrouter", "litellm", "models_dev"),
+        )
+        for url in urls
+    ]
+    if key == "openrouter":
+        return list(catalogs.openrouter(payloads[0]))
     if key == "aiprice":
         return [
             entry

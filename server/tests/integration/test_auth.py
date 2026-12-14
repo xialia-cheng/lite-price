@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, insert, select, update
 
 from app.auth import routes
+from app.catalog.registry import endpoints
 from app.core.schema import (
     favorites,
     invite_codes,
@@ -61,7 +62,7 @@ def confirm(c, code, name=email):
 def test_health_and_errors(client):
     c = client
     assert c.get("/health").json()["sources"] == dict(
-        healthy=0, degraded=0, down=0, disabled=5
+        healthy=0, degraded=0, down=0, disabled=len(endpoints())
     )
     assert c.get("/docs").json()["code"] == "not_found"
     assert c.get(me).status_code == 401

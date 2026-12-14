@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +24,25 @@ class Settings(BaseSettings):
     aiprice_official_url: str = "https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/official-price.json"
     new_api_base: str = ""
     sub2api_pricing_url: str = ""
+    frankfurter_url: str = "https://api.frankfurter.app/latest"
+    openrouter_url: str = "https://openrouter.ai/api/v1/models"
+    quova_url: str = "https://vip.quova.me"
+    sinan_url: str = ""
+    mofcloud_url: str = ""
+    steam_url: str = ""
+    cheapshark_url: str = ""
+    otter_url: str = ""
+    otter_github_url: str = ""
+    tokenprice_url: str = ""
+    kbb_url: str = "https://vip.yeard.cn/inside/getGoods"
+    kbb_mingyang_url: str = "https://mingyang.kbb1.cn/inside/getGoods"
+    kbb_6cdk_url: str = "https://6cdk.cn/inside/getGoods"
+    kbb_xmang_url: str = "https://xmang.cc/inside/getGoods"
+    kkam_url: str = ""
+    kkam_tysqu_url: str = ""
+    cccsup_url: str = ""
+    dayu_url: str = ""
+    collector_params: dict[str, dict[str, str]] = Field(default_factory=dict)
     backup_target: str = ""
     backup_passphrase: SecretStr = SecretStr("")
     log_level: str = "INFO"

@@ -1,9 +1,19 @@
 """Single worker consumes both scheduled and administrator requests."""
 
+from datetime import datetime
+
 import httpx
 from sqlalchemy import insert, select, update
 
-from app.catalog.registry import PRODUCTS, endpoints, meta, set_meta, sync
+from app.catalog.registry import (
+    GUEST_HOSTS,
+    PRODUCTS,
+    VALIDATORS,
+    endpoints,
+    meta,
+    set_meta,
+    sync,
+)
 from app.core.config import settings
 from app.core.db import engine
 from app.core.schema import (
@@ -14,10 +24,40 @@ from app.core.schema import (
     sources,
 )
 from app.core.security import error, now
-from app.normalize.pipeline import digest, ingest
+from app.normalize.pipeline import ZONE, digest, ingest
 from app.notify.mail import MailSender
+from app.pricing.fx import convert, save_rate
+from app.pricing.kernel import TTL_SECONDS
 
 from .adapters import collect
+
+
+def daily_limit(db, key, t):
+    """Reserve once per Shanghai calendar day, across cron, manual and restart."""
+    if key not in GUEST_HOSTS and key not in VALIDATORS:
+        return False
+    previous = int(meta(db, "last_round:" + GUEST_HOSTS.get(key, key), 0))
+    return previous and (
+        t - previous < 5
+        or datetime.fromtimestamp(previous, ZONE).date()
+        == datetime.fromtimestamp(t, ZONE).date()
+    )
+
+
+def market_quotes(db, records, t):
+    for kind, row in records:
+        if kind != "market":
+            yield kind, row
+            continue
+        fx = convert(db, row, t)
+        if fx["price_cny_cents"] is None:
+            continue  # no valid reference: count the row as fetched, not matched
+        quote = {k: v for k, v in row.items() if k not in ("currency", "price_minor")}
+        quote["price_cents"] = fx["price_cny_cents"]
+        if fx["fx_date"] is not None:
+            # The converted quote may never outlive the rate that denominates it.
+            quote["fx_expires_at"] = fx["fx_date"] + TTL_SECONDS["official"]
+        yield "quote", quote
 
 
 def enqueue(db, key):
@@ -27,7 +67,8 @@ def enqueue(db, key):
     if not settings.collector_enabled or not s.enabled:
         error("source_disabled", 409)
     if (
-        meta(db, "pending:" + key) == "1"
+        daily_limit(db, key, now())
+        or meta(db, "pending:" + key) == "1"
         or int(meta(db, "lease:" + key, 0)) > now()
         or (s.health == "down" and int(meta(db, "probe:" + key, 0)) > now())
     ):
@@ -60,6 +101,10 @@ def run(key, transport=None, manual=False):
             return
         if manual and meta(db, "pending:" + key) != "1":
             return
+        if daily_limit(db, key, start):
+            return
+        if key in GUEST_HOSTS or key in VALIDATORS:
+            set_meta(db, "last_round:" + GUEST_HOSTS.get(key, key), start)
         set_meta(db, "lease:" + key, start + 900)
         set_meta(db, "pending:" + key, 0)
     reason = None
@@ -71,19 +116,31 @@ def run(key, transport=None, manual=False):
         if not records:
             raise ValueError("Empty response")
         t = now()
-        fingerprint = digest([PRODUCTS, records] if key == "aiprice" else records)
+        fetched = len(records)
         with engine.begin() as db:
             db.exec_driver_sql("BEGIN IMMEDIATE")
+            records = list(market_quotes(db, records, t))
+            fingerprint = digest(
+                [PRODUCTS, records]
+                if any(kind == "quote" for kind, _ in records)
+                else records
+            )
             unchanged = meta(db, "hash:" + key) == fingerprint
             if not unchanged:
                 set_meta(db, "hash:" + key, fingerprint)
                 set_meta(db, "changed:" + key, t)
             elif (
                 src.schedule_tier == "A"
+                and key not in GUEST_HOSTS
+                and key != "frankfurter"
                 and t - int(meta(db, "changed:" + key, t)) >= 259200
             ):
                 reason = "开放数据连续三天未更新"
-            matched = ingest(db, src, records, t, unchanged)
+            if key == "frankfurter":
+                save_rate(db, src, records[0][1], t)
+                matched = 1
+            else:
+                matched = ingest(db, src, records, t, unchanged)
             if not meta(db, "first:" + str(src.id)):
                 set_meta(db, "first:" + str(src.id), t)
             table = relay_quotes if src.schedule_tier == "B" else quotes
@@ -94,12 +151,14 @@ def run(key, transport=None, manual=False):
             if fresh * 2 < len(times):
                 reason = "新鲜报价不足一半"
             deviations = []
-            if key in ("litellm", "models_dev"):
+            if key in ("litellm", "models_dev", "openrouter") or key in VALIDATORS:
                 c = official_prices.c
                 rates = {}
                 for model, price in db.execute(
                     select(c.product_key, c.input_per_m).where(
-                        c.channel == "api", c.input_per_m.is_not(None)
+                        c.channel == "api",
+                        c.input_per_m.is_not(None),
+                        c.checked_at > t - TTL_SECONDS["official"],
                     )
                 ):
                     rates.setdefault(model, set()).add(price)
@@ -117,8 +176,8 @@ def run(key, transport=None, manual=False):
                     source_id=src.id,
                     started_at=start,
                     finished_at=t,
-                    status="ok" if matched == len(records) else "partial",
-                    fetched_count=len(records),
+                    status="ok" if matched == fetched else "partial",
+                    fetched_count=fetched,
                     matched_count=matched,
                     quality=quality,
                 )
@@ -136,13 +195,18 @@ def run(key, transport=None, manual=False):
             set_meta(db, "lease:" + key, 0)
     except Exception as exc:
         failures = src.consecutive_failures + 1
-        summary = type(exc).__name__
+        blocked = (
+            key in GUEST_HOSTS
+            and isinstance(exc, httpx.HTTPStatusError)
+            and exc.response.status_code in (403, 429)
+        )
+        summary = f"HTTP {exc.response.status_code}" if blocked else type(exc).__name__
         with engine.begin() as db:
             db.execute(
                 update(sources)
                 .where(sources.c.id == src.id)
                 .values(
-                    health="down" if failures >= 3 else "degraded",
+                    health="down" if blocked or failures >= 3 else "degraded",
                     consecutive_failures=failures,
                     last_error=summary,
                 )
@@ -159,9 +223,9 @@ def run(key, transport=None, manual=False):
                 )
             )
             set_meta(db, "lease:" + key, 0)
-            if failures >= 3:
+            if blocked or failures >= 3:
                 set_meta(db, "probe:" + key, now() + 86400)
-                reason = "连续采集失败，已降频"
+                reason = f"{summary}，已熔断" if blocked else "连续采集失败，已降频"
     if reason:
         notify(key, reason)
 

@@ -1935,6 +1935,24 @@ components:
     Source:
       type: object
       properties:
+        trust_tier:
+          type: string
+          enum:
+          - T1
+          - T2
+          - T3
+          - T4
+          - T5
+          title: Trust Tier
+          default: T2
+        price_type:
+          type: string
+          enum:
+          - official
+          - guest_display
+          - reference
+          title: Price Type
+          default: official
         id:
           type: integer
           title: Id
@@ -1973,6 +1991,24 @@ components:
     Quote:
       type: object
       properties:
+        trust_tier:
+          type: string
+          enum:
+          - T1
+          - T2
+          - T3
+          - T4
+          - T5
+          title: Trust Tier
+          default: T2
+        price_type:
+          type: string
+          enum:
+          - official
+          - guest_display
+          - reference
+          title: Price Type
+          default: official
         merchant_name:
           type: string
           title: Merchant Name
@@ -2317,6 +2353,24 @@ components:
     Site:
       type: object
       properties:
+        trust_tier:
+          type: string
+          enum:
+          - T1
+          - T2
+          - T3
+          - T4
+          - T5
+          title: Trust Tier
+          default: T2
+        price_type:
+          type: string
+          enum:
+          - official
+          - guest_display
+          - reference
+          title: Price Type
+          default: official
         id:
           type: integer
           title: Id

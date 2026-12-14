@@ -1,6 +1,7 @@
 import hashlib
 import json
 import unicodedata
+from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -17,7 +18,8 @@ from app.core.schema import (
     spu,
     spu_daily_stats,
 )
-from app.pricing import kernel
+from app.normalize.policy import anchors, market_rows
+from app.pricing import fx, kernel
 
 ZONE = ZoneInfo("Asia/Shanghai")
 
@@ -64,29 +66,39 @@ def rankable(rows, t, risk="normal"):
             q.self_operated,
             q.is_outlier,
             risk_level=risk,
+            trust_tier=q.trust_tier,
+            price_type=q.price_type,
         )
         for q in rows
     ]
     return kernel.filter_rankable(candidates, t)
 
 
-def snapshot(db, sid, t):
+def snapshot(db, sid, t, revoked=()):
     risk = db.scalar(select(spu.c.risk_level).where(spu.c.id == sid))
     valid = rankable(
         db.execute(
-            select(quotes).where(quotes.c.spu_id == sid, quotes.c.verified_at <= t)
+            market_rows(quotes).where(quotes.c.spu_id == sid, quotes.c.verified_at <= t)
         ),
         t,
         risk,
     )
-    if not valid:
-        return
     prices = [v.total_cents for v in valid]
     day = datetime.fromtimestamp(t, ZONE).date().isoformat()
     stats = spu_daily_stats.c
     old = db.scalar(
         select(stats.lowest_cents).where(stats.spu_id == sid, stats.date == day)
     )
+    # A late anchor can invalidate an earlier offer in this same snapshot day.
+    # Do not carry its low forward, or erase prior days on an ordinary expiry.
+    if old in revoked:
+        old = None
+    if not prices:
+        if revoked and old is None:
+            db.execute(
+                delete(spu_daily_stats).where(stats.spu_id == sid, stats.date == day)
+            )
+        return
     upsert(
         db,
         spu_daily_stats,
@@ -102,7 +114,7 @@ def snapshot(db, sid, t):
     )
 
 
-def normalize(db, source, row, t, unchanged=False):
+def _stage(db, source, row, t, unchanged, pending):
     verified = min(t, row.get("source_timestamp") or t)
     product = match(source.key, row)
     title = norm(
@@ -113,6 +125,11 @@ def normalize(db, source, row, t, unchanged=False):
         + str(row.get("product_key", ""))
     )
     flags = set(row.get("risk_flags", []))
+    terms = title + norm(str(row.get("coupon_note", "")))
+    if "自付" in terms:
+        flags.update(("bait", "self_pay"))
+    if any(word in terms for word in ("首月", "限新", "新客专享", "新用户专享")):
+        flags.update(("bait", "first_month"))
     credential = bool(
         row.get("credential")
         or "credential" in flags
@@ -176,23 +193,21 @@ def normalize(db, source, row, t, unchanged=False):
     warranty = row.get("warranty_days")
     if warranty is not None and warranty < 7:
         flags.add("short_warranty")
-    if (
-        any(
-            s in title
-            for s in (
-                "拼车",
-                "日抛",
-                "车位",
-                "试用",
-                "功能受限",
-                "短质保",
-                "季卡",
-                "年卡",
-                "不含",
-            )
+    duration = product["spec"].get("duration_days")
+    if any(
+        s in title
+        for s in (
+            "拼车",
+            "日抛",
+            "车位",
+            "试用",
+            "功能受限",
+            "短质保",
+            "季卡",
+            "年卡",
+            "不含",
         )
-        or row.get("duration_days", 30) != 30
-    ):
+    ) or (duration is not None and row.get("duration_days", duration) != duration):
         flags.add("nonstandard")
     if row.get("is_bait"):
         flags.add("bait")
@@ -201,28 +216,38 @@ def normalize(db, source, row, t, unchanged=False):
         if flags.intersection({"shared", "nonstandard", "short_warranty", "credential"})
         else row.get("spec_match", "exact")
     )
+    delivery = row.get("delivery") or "unknown"
+    # Missing delivery historically used None in the fingerprint, although
+    # the stored/displayed value is "unknown". Do not split one peer group.
+    fingerprint = digest(
+        [product["spec"], spec, None if delivery == "unknown" else delivery]
+    )
     key = dict(
         spu_id=sid,
         source_id=source.id,
         merchant_key=row.get("merchant_key") or source.key,
-        spec_fingerprint=digest([product["spec"], spec, row.get("delivery")]),
+        spec_fingerprint=fingerprint,
     )
     old = db.execute(select(quotes).filter_by(**key)).first()
-    if unchanged and old:
-        db.execute(
-            update(quotes)
-            .where(quotes.c.id == old.id)
-            .values(
-                verified_at=verified,
-                ttl_expires_at=verified + kernel.TTL_SECONDS["open_data"],
+    if old is None and delivery == "unknown":
+        legacy = dict(key, spec_fingerprint=digest([product["spec"], spec, "unknown"]))
+        old = db.execute(select(quotes).filter_by(**legacy)).first()
+        if old:
+            db.execute(
+                update(quotes)
+                .where(quotes.c.id == old.id)
+                .values(spec_fingerprint=fingerprint)
             )
-        )
-        return sid
+    previous = pending[sid].setdefault(
+        (source.id, key["merchant_key"], key["spec_fingerprint"]), old
+    )
     price = row["price_cents"]
     fee = row.get("fee_cents") or 0
     shipping = row.get("shipping_cents") or 0
     total = kernel.total_cents(price, fee, shipping)
-    baseline = old.baseline_cents if old else None
+    baseline = (
+        previous.baseline_cents if previous and kernel.trusted(previous) else None
+    )
     outlier = bool(
         row.get("is_outlier")
         or baseline is not None
@@ -234,25 +259,30 @@ def normalize(db, source, row, t, unchanged=False):
     url = row.get("source_url") or ""
     if credential or not url.startswith("https://"):
         url = None
+    expires = verified + kernel.TTL_SECONDS["open_data"]
+    if row.get("fx_expires_at") is not None:
+        expires = min(expires, row["fx_expires_at"])
     values = dict(
         **key,
+        trust_tier=source.trust_tier,
+        price_type=source.price_type,
         merchant_name=row.get("merchant_name") or source.name,
-        delivery=row.get("delivery", "unknown"),
+        delivery=delivery,
         warranty_days=warranty,
         price_cents=price,
         fee_cents=fee,
         shipping_cents=shipping,
         total_cents=total,
-        baseline_cents=baseline if outlier else total,
+        baseline_cents=baseline,
         stock_status=stock,
         spec_match=spec,
         risk_flags=sorted(flags),
         sponsored=bool(row.get("sponsored")),
         self_operated=bool(row.get("self_operated")),
         source_url=url,
-        collected_at=t,
+        collected_at=old.collected_at if unchanged and old else t,
         verified_at=verified,
-        ttl_expires_at=verified + kernel.TTL_SECONDS["open_data"],
+        ttl_expires_at=expires,
         is_outlier=outlier,
         updated_at=t,
         tax_note=row.get("tax_note"),
@@ -260,34 +290,137 @@ def normalize(db, source, row, t, unchanged=False):
         usdt_price=row.get("usdt_price"),
     )
     upsert(db, quotes, list(key), values)
-    if (
-        not outlier
-        and not credential
-        and spec == "exact"
-        and not (values["sponsored"] or values["self_operated"] or "bait" in flags)
-        and (
-            not old
-            or old.is_outlier
-            or (old.total_cents, old.stock_status) != (total, stock)
+    return sid
+
+
+def product_keys(product):
+    return {product["key"]} | {
+        r["product_key"] for r in product["bindings"] if "product_key" in r
+    }
+
+
+def _settle(db, product, t, pending):
+    """Evaluate peers after the complete batch, before any history or stats write."""
+    sid = product["id"]
+    c = official_prices.c
+    anchor = db.scalar(
+        anchors(t)
+        .where(
+            c.channel.in_(("official", "app_store")),
+            c.product_key.in_(product_keys(product)),
+            c.price_cny_cents > 0,
         )
-    ):
-        db.execute(
-            insert(price_history).values(
-                spu_id=sid,
-                source_id=source.id,
-                merchant_key=key["merchant_key"],
-                total_cents=total,
-                stock_status=stock,
-                recorded_at=verified,
+        .order_by(c.price_cny_cents)
+    )
+    rows = db.execute(
+        market_rows(quotes).where(
+            quotes.c.spu_id == sid,
+            quotes.c.verified_at <= t,
+            quotes.c.ttl_expires_at > t,
+        )
+    ).all()
+    candidates = [q for q in rows if rankable([q], t, product["risk_level"])]
+    # A candidate cannot act as its own T2 anchor.
+    fallback = sorted(
+        (q.total_cents, q.id)
+        for q in candidates
+        if q.trust_tier == "T2" and q.price_type == "official" and q.total_cents > 0
+    )
+
+    def anchor_for(q):
+        return anchor or next((price for price, rid in fallback if rid != q.id), None)
+
+    # Include pre-0003 observations stored with an explicit "unknown" even
+    # before their next refresh. All candidates above are exact matches.
+    legacy_unknown = digest([product["spec"], "exact", "unknown"])
+    default_unknown = digest([product["spec"], "exact", None])
+
+    def group(q):
+        return (
+            default_unknown
+            if q.spec_fingerprint == legacy_unknown
+            else q.spec_fingerprint
+        )
+
+    groups = defaultdict(list)
+    revoked = defaultdict(set)
+    for q in candidates:
+        if not kernel.price_flags(q.total_cents, anchor_for(q)):
+            groups[group(q)].append(q)
+    for q in candidates:
+        key = (q.source_id, q.merchant_key, q.spec_fingerprint)
+        old = pending.get(key, q)
+        peers = [r.total_cents for r in groups[group(q)] if r.id != q.id]
+        flags = kernel.price_flags(q.total_cents, anchor_for(q), peers)
+        if flags:
+            baseline = q.baseline_cents
+            if old and old.total_cents == q.total_cents and not old.is_outlier:
+                end = datetime.fromtimestamp(old.verified_at, ZONE).replace(
+                    hour=23, minute=59, second=59
+                )
+                revoked[min(t, int(end.timestamp()))].add(q.total_cents)
+                baseline = None
+            db.execute(
+                update(quotes)
+                .where(quotes.c.id == q.id)
+                .values(
+                    is_outlier=True,
+                    baseline_cents=baseline,
+                    risk_flags=sorted(set(q.risk_flags) | flags),
+                )
             )
-        )
+            continue
+        if key not in pending:
+            continue
+        if q.total_cents != q.baseline_cents:
+            db.execute(
+                update(quotes)
+                .where(quotes.c.id == q.id)
+                .values(baseline_cents=q.total_cents)
+            )
+        if (
+            not old
+            or not rankable([old], old.verified_at)
+            or old.total_cents != q.total_cents
+        ):
+            db.execute(
+                insert(price_history).values(
+                    spu_id=sid,
+                    source_id=q.source_id,
+                    merchant_key=q.merchant_key,
+                    total_cents=q.total_cents,
+                    stock_status=q.stock_status,
+                    recorded_at=q.verified_at,
+                )
+            )
+    # The official feed can land after midnight. Rebuild only affected days,
+    # preserving other SPUs and the raw evidence behind a revoked observation.
+    for at, prices in revoked.items():
+        snapshot(db, sid, at, prices)
+    return bool(revoked)
+
+
+def normalize(db, source, row, t, unchanged=False):
+    """Normalize a single offer, including the same guards used by bulk ingest."""
+    pending = defaultdict(dict)
+    sid = _stage(db, source, row, t, unchanged, pending)
+    if sid is not None:
+        product = next(p for p in PRODUCTS if p["id"] == sid)
+        _settle(db, product, t, pending[sid])
     return sid
 
 
 def ingest(db, source, records, t, unchanged=False):
+    pending = defaultdict(dict)
     touched = {}
+    anchor_keys = set()
     matched = 0
-    if unchanged and source.key in ("litellm", "models_dev"):
+    rate = fx.latest(db, t)
+    if (
+        unchanged
+        and source.key != "aiprice"
+        and any(k == "official" for k, _ in records)
+    ):
         db.execute(
             update(official_prices)
             .where(official_prices.c.source_id == source.id)
@@ -300,33 +433,49 @@ def ingest(db, source, records, t, unchanged=False):
             db.execute(delete(table).where(table.c.source_id == source.id))
     for kind, row in records:
         if kind == "quote":
-            sid = normalize(db, source, row, t, unchanged)
+            sid = _stage(db, source, row, t, unchanged, pending)
             if not sid:
                 continue
             touched[sid] = min(t, row.get("source_timestamp") or t)
-        elif kind == "official" and not unchanged:
-            db.execute(
-                insert(official_prices).values(
-                    **{k: v for k, v in row.items() if k != "checked_at"},
-                    source_id=source.id,
-                    price_cny_cents=row["price_minor"]
-                    if row["currency"] == "CNY"
-                    else None,
-                    checked_at=min(t, row.get("checked_at") or t),
-                    is_estimated=False,
+        elif kind == "official":
+            if row["channel"] in ("official", "app_store") and kernel.trusted(source):
+                anchor_keys.add(row["product_key"])
+            if not unchanged:
+                db.execute(
+                    insert(official_prices).values(
+                        **{k: v for k, v in row.items() if k != "checked_at"},
+                        source_id=source.id,
+                        **fx.convert(db, row, t, fx=rate),
+                        checked_at=min(t, row.get("checked_at") or t),
+                    )
                 )
-            )
         elif kind == "relay":
             db.execute(
                 insert(relay_quotes).values(
-                    **row,
-                    source_id=source.id,
-                    site_name=source.name,
-                    collected_at=t,
-                    ttl_expires_at=t + kernel.TTL_SECONDS["relay"],
+                    {
+                        **row,
+                        "source_id": source.id,
+                        "site_name": source.name,
+                        "trust_tier": source.trust_tier,
+                        "price_type": source.price_type,
+                        "rankable": kernel.trusted(source) and row["rankable"],
+                        "collected_at": t,
+                        "ttl_expires_at": t + kernel.TTL_SECONDS["relay"],
+                    }
                 )
             )
+        else:
+            raise ValueError("Unknown record kind")
         matched += 1
-    for sid, at in touched.items():
-        snapshot(db, sid, at)
+    for product in PRODUCTS:
+        sid = product["id"]
+        if sid not in touched and not anchor_keys.intersection(product_keys(product)):
+            continue
+        revoked = _settle(db, product, t, pending[sid])
+        if sid in touched and kernel.trusted(source):
+            at = touched[sid]
+            if at + kernel.TTL_SECONDS["open_data"] > t:
+                snapshot(db, sid, at)
+        elif revoked:
+            snapshot(db, sid, t)
     return matched

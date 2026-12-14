@@ -1,6 +1,6 @@
 # 简比价服务端
 
-Python 3.12。唯一契约见 [OpenAPI](../docs/openapi.yaml)，已接通 Batch 1 与 Batch 2 共 39 个操作。计价只接受同一 SPU 的报价，历史输入必须是已通过过滤的变化点。
+Python 3.12。唯一契约见 [OpenAPI](../docs/openapi.yaml)，沿用 Batch 1 与 Batch 2 共 39 个操作。计价只接受同一 SPU 的报价，历史输入必须是已通过过滤的变化点。
 
 ## 本地调试
 
@@ -29,7 +29,7 @@ uv run uvicorn app.main:app --no-access-log
 
 ## Batch 2 采集与核验
 
-升级前备份数据库，运行 alembic upgrade head 应到 0002。启动时写入品类、SPU、来源和人工库版本。SPU 数字 ID 及 key 在 Git 中固定，移除后归档，不得复用。调整 YAML 或 JSON 后重建镜像并重启两个进程。
+升级前备份数据库，运行 alembic upgrade head 应到 0003。启动时写入品类、SPU、来源和人工库版本。SPU 数字 ID 及 key 在 Git 中固定，移除后归档，不得复用。调整 YAML 或 JSON 后重建镜像并重启两个进程。
 
 默认 COLLECTOR_ENABLED=false。仅在核实公开访问权限和授权范围后启用。每个部署运行一个 worker。后台手动采集返回成功表示已排队，约 15 秒轮询一次，状态查看 /v1/admin/collector-runs。熔断后每天探活，恢复后回原计划。
 
@@ -44,6 +44,24 @@ uv run uvicorn app.main:app --no-access-log
 中转示例默认关闭。禁止填入带凭证的 URL。采集测试使用 tests/fixtures 下的合成数据和 MockTransport。AI价网两个测试文件节选自 2026-12-13 的公开快照，来源 [AI价网](https://aiprice.club/)（CC BY 4.0），仅删减条目并调整 count。云端已核验 AI价网和 LiteLLM 文件。models.dev 及用户配置的中转站上线前须用获准的真实公开样本复核映射。未配置可用报价源时默认推荐列表为空。
 
 学生库 checked_at 为 Unix 秒。0 表示尚无实查记录，已有日期仅沿用客户端样本。未核验条目统一为 unverified 且 stale=true，不能视作当前可领承诺。维护者复核后更新日期、状态和版本。过维护周期的条目重新提示待复核。
+
+## Batch 3 信任分级与来源配置
+
+原始记录保留来源标记。只有 T1/T2 非 `reference` 的合格报价可参与最低价和统计。游客价标记 `guest_display`，不是登录、专属会员或结算价。T3–T5 仅供参考；重新同步目录不会把已降至参考级的来源提升回榜单。部分源只写基准库，并不产生商品报价。
+
+所有新源均受 `COLLECTOR_ENABLED` 总开关控制。已给出完整地址的源预置在 .env.example；其余环境变量默认空，填入获准的公开 HTTPS 完整路径后再重启。不得在 URL 中填写查询串、凭证、片段。额外公开查询参数通过 `COLLECTOR_PARAMS` 按 source key 提供，如 `{"sinan":{"region":"cn"}}`，值为字符串，不得填密钥。工作进程只发起公开 GET，不跟随重定向。
+
+| 来源 | 配置、样本与口径 |
+|---|---|
+| Frankfurter | FRANKFURTER_URL 固定请求 from=USD、to=CNY；汇率、发布日（UTC Unix 秒）写入 app_meta.usd_cny_rate、usd_cny_date，同时更新已有美元基准。缺失、超过 7 日或未来的汇率不参与折算；API 以未舍入的每百万 token 美元输入单价折算后按分四舍五入。来源降级后的新观测仅写 reference_usd_cny_*，此前已采信的汇率按原有效期自然过期。 |
+| OpenRouter | OPENROUTER_URL；prompt 每 token 美元价换算至百万 token，与 LiteLLM 和 models.dev 对齐。模型差异在管理采集记录 deviations 中。 |
+| Sinan Compute、MofCloud | SINAN_URL、MOFCLOUD_URL；JSON/CSV，当前白名单仅 A100 80GB 单卡小时，币种及单位须明确。 |
+| Steam、CheapShark | STEAM_URL、CHEAPSHARK_URL；使用 Steam AppID 白名单，首个 SPU 为 Hades 标准版。Steam 国区 final 已是分；CheapShark 限 Steam 商店，美国区换算作变体，不混排。 |
+| Quova | QUOVA_URL；公开 SSR 页面明确标识官方旗舰店或官方直营、可确认单月规格的爱奇艺、腾讯视频、百度网盘、B 站价格，仅作官方锚点。 |
+| 水獭、TokenPrice | OTTER_URL、OTTER_GITHUB_URL、TOKENPRICE_URL；每日各一轮，仅作 T4 校验。支持含明确每百万输入美元单价的 llms.txt 文本行、Markdown 表格及同步后的 CSV/JSON。文本中的链接不会触发新请求。 |
+| 会员游客价 | KBB_URL、KBB_MINGYANG_URL、KBB_6CDK_URL、KBB_XMANG_URL 预设 /inside/getGoods；KKAM_URL、KKAM_TYSQU_URL、CCCSUP_URL、DAYU_URL 分别只接受 vip.kkam.cn、tysqu.com、vip.cccsup.com、vip.dayu22.cn。按站点每日一轮（上海自然日，含管理员触发），同站请求间隔至少 5 秒，含重试最多 50 次。403/429 不重试，当次熔断，最早 24 小时后探活。 |
+
+新增来源仅用 tests/fixtures/batch3 中合成样本与 httpx.MockTransport 验证。未核验真实站点的页面结构、参数或可访问性。若实际公开格式与样本不同，应补充脱敏夹具并复测，不猜测币种、库存、会员有效期或登录后价格。
 
 ## 合并前交叉审查
 

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Header, Query, Request, Response
@@ -15,9 +16,11 @@ from app.core.schema import (
     merchant_notes,
     raw_offers,
     sources,
+    spu,
     spu_daily_stats,
 )
 from app.core.security import digest, error, now
+from app.normalize.pipeline import ZONE, rankable
 from app.normalize.pipeline import digest as checksum
 from app.userdata import repository
 
@@ -69,21 +72,39 @@ def private(db, table, user, model):
 
 def changes(db, user):
     result = []
+    t = now()
+    today = datetime.fromtimestamp(t, ZONE).date().isoformat()
     for row in repository.records(db, favorites, user.id):
         if row.target_type != "spu":
             continue
         c = spu_daily_stats.c
-        points = db.scalars(
-            select(c.lowest_cents)
-            .where(c.spu_id == row.target_id)
-            .order_by(c.date.desc())
-            .limit(2)
-        ).all()
+        product = db.execute(
+            select(spu).where(
+                spu.c.id == row.target_id,
+                spu.c.status == "active",
+                spu.c.risk_level == "normal",
+            )
+        ).first()
+        active = rankable(query.offers(db, product, t), t) if product else []
+        previous = (
+            db.scalar(
+                select(c.lowest_cents)
+                .where(
+                    c.spu_id == row.target_id,
+                    c.date < today,
+                    c.lowest_cents.is_not(None),
+                )
+                .order_by(c.date.desc())
+                .limit(1)
+            )
+            if product
+            else None
+        )
         result.append(
             m.ChangeItem(
                 id=row.id,
-                current_cents=points[0] if points else None,
-                previous_cents=points[1] if len(points) > 1 else None,
+                current_cents=min((q.total_cents for q in active), default=None),
+                previous_cents=previous,
             )
         )
     return result

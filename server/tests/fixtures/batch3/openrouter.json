@@ -1,0 +1,5 @@
+{"data":[
+  {"id":"openai/gpt-4o", "pricing":{"prompt":"0.0000025", "completion":"0.000010"}},
+  {"id":"other/subcent", "pricing":{"prompt":"0.0000000019"}},
+  {"id":"openrouter/auto", "pricing":{"prompt":"-1"}}
+]}

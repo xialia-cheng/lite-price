@@ -84,3 +84,22 @@ def test_stats():
         historical_low_at=old,
     )
     assert not statistics([q] * 3, now)["insufficient"]
+
+
+def test_trust_and_guard_boundaries():
+    from app.pricing.kernel import price_flags
+
+    quote = Quote(100, 1, "in_stock", "exact")
+    other = [
+        replace(quote, trust_tier=tier, total_cents=1)
+        for tier in ("T3", "T4", "T5", "T6")
+    ]
+    other.append(replace(quote, trust_tier="T1", price_type="reference"))
+    guest = replace(quote, price_type="guest_display")
+    t1 = replace(quote, trust_tier="T1")
+    assert filter_rankable([*other, t1, guest], 0) == [t1, guest]
+    assert not price_flags(3000, 10000)
+    assert price_flags(2999, 10000) == {"below_anchor"}
+    assert price_flags(7000, peers=[9900, 10100]) == {"below_median"}
+    assert not price_flags(7001, peers=[10000, 10001])
+    assert not price_flags(0, peers=[0])

@@ -1,0 +1,6 @@
+{"code":200,"data":{"list":[
+  {"goods_id":15,"goods_name":"爱奇艺黄金会员 月卡","tourist_price":"19.99","vip_price":"0.01","stock":4,"goods_url":"/store/15"},
+  {"goods_id":16,"goods_name":"爱奇艺黄金会员","price":"3.99","stock":8},
+  {"goods_id":17,"goods_name":"爱奇艺黄金会员 月卡","remark":"自付 首月限新","price":"1.50","stock":8},
+  {"goods_id":18,"goods_name":"腾讯音乐VIP 月卡","price":"2.00","stock":2}
+]}}

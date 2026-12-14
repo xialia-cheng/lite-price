@@ -1,0 +1,5 @@
+{"data":[
+  {"gpu":"NVIDIA A100 80GB", "unit":"gpu_hour", "price_cny":"9.985", "stock":5},
+  {"gpu":"NVIDIA A100 40GB", "unit":"gpu_hour", "price_cny":"5.5", "stock":1},
+  {"gpu":"A100 80GB", "unit":"day", "price_cny":"80", "stock":1}
+]}

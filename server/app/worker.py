@@ -57,9 +57,7 @@ def heartbeat():
     logging.info('{"event":"heartbeat"}')
 
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    scheduler = BlockingScheduler(timezone="Asia/Shanghai")
+def register_jobs(scheduler):
     scheduler.add_job(cleanup, "cron", hour=3)
     scheduler.add_job(heartbeat, "interval", minutes=1)
     with engine.begin() as db:
@@ -73,10 +71,18 @@ if __name__ == "__main__":
                     run,
                     "cron",
                     args=[key],
-                    hour="*" if key in ("new_api", "sub2api") else 2,
-                    minute=i * 10,
+                    hour="*"
+                    if key in ("new_api", "sub2api")
+                    else (2 + (i * 10) // 60) % 24,
+                    minute=(i * 10) % 60,
                     max_instances=1,
                     coalesce=True,
                 )
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    scheduler = BlockingScheduler(timezone="Asia/Shanghai")
+    register_jobs(scheduler)
     heartbeat()
     scheduler.start()

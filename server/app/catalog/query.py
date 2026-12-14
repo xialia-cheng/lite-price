@@ -15,6 +15,7 @@ from app.core.schema import (
 )
 from app.core.security import error
 from app.normalize.pipeline import ZONE, rankable
+from app.normalize.policy import anchors, market_rows
 from app.pricing import kernel
 
 from . import models as m
@@ -62,14 +63,13 @@ def history(db, p, t, days):
 
 def offers(db, p, t):
     return db.execute(
-        select(
-            quotes,
-            sources.c.name.label("source_name"),
-            sources.c.attribution,
-            sources.c.health,
+        market_rows(quotes)
+        .add_columns(sources.c.name.label("source_name"), sources.c.health)
+        .where(
+            quotes.c.spu_id == p.id,
+            quotes.c.verified_at > t - 30 * 86400,
+            quotes.c.verified_at <= t,
         )
-        .join(sources)
-        .where(quotes.c.spu_id == p.id, quotes.c.verified_at > t - 30 * 86400)
         .order_by(quotes.c.id)
     ).all()
 
@@ -149,13 +149,18 @@ def detail(db, p, t, uid):
         flags = list(row.risk_flags)
         if row.is_outlier:
             flags.append("outlier")
-        if p.risk_level == "high" or "credential" in flags:
+        if not kernel.trusted(row):
+            # Existing clients recompute the minimum using link-bearing offers.
+            # Expose references for inspection, without making them purchasable.
+            flags.append("reference")
+        if p.risk_level == "high" or "credential" in flags or "reference" in flags:
             fields["source_url"] = None
         fields.update(
             currency="CNY",
             risk_flags=flags,
             fresh=row.ttl_expires_at > t,
-            degraded=row.health != "healthy"
+            degraded=not kernel.trusted(row)
+            or row.health != "healthy"
             or row.delivery == "unknown"
             or row.is_outlier
             or row.stock_status == "unknown"
@@ -209,8 +214,7 @@ def search(db, q, t):
 
 def relay_rows(db, t, model=None):
     stmt = (
-        select(relay_quotes, sources.c.attribution)
-        .join(sources)
+        market_rows(relay_quotes)
         .where(relay_quotes.c.collected_at > t - 604800)
         .order_by(relay_quotes.c.effective_ratio, relay_quotes.c.id)
     )
@@ -227,7 +231,10 @@ def sites(db, t, view, model=None):
     rows = [
         r
         for r in relay_rows(db, t, model)
-        if r.rankable and r.ttl_expires_at > t and not (r.sponsored or r.self_operated)
+        if kernel.trusted(r)
+        and r.rankable
+        and r.ttl_expires_at > t
+        and not (r.sponsored or r.self_operated)
     ]
     if view != "lowest" and rows:
         mid = median([r.effective_ratio for r in rows])
@@ -258,13 +265,8 @@ def sites(db, t, view, model=None):
 def official(db, key, t):
     c = official_prices.c
     return db.scalar(
-        select(c.price_cny_cents)
-        .where(
-            c.channel == "api",
-            c.product_key == key,
-            c.checked_at > t - 604800,
-            c.price_cny_cents.is_not(None),
-        )
+        anchors(t)
+        .where(c.channel == "api", c.product_key == key)
         .order_by(c.checked_at.desc(), c.id.desc())
     )
 
@@ -291,7 +293,7 @@ def calculate(db, body, t):
         error("invalid_request")
     rates = []
     for r in relay_rows(db, t, body.model_key):
-        if r.ttl_expires_at <= t:
+        if not kernel.trusted(r) or r.ttl_expires_at <= t:
             continue
         result = kernel.relay(
             body.recharge_price,

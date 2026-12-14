@@ -90,3 +90,19 @@
   price_basis: 单价
   enabled: false
   spec_schema: {}
+- key: compute
+  parent_key: A
+  name: 云算力
+  price_basis: 单卡小时价
+  enabled: true
+  spec_schema:
+    gpu: string
+    unit: string
+- key: games
+  parent_key: A
+  name: 游戏
+  price_basis: 标准版单价
+  enabled: true
+  spec_schema:
+    steam_appid: integer
+    platform: string

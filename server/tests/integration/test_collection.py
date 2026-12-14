@@ -61,7 +61,7 @@ def test_catalog(client, monkeypatch):
     with engine.begin() as db:
         sync(db)
         sync(db)
-        assert db.scalar(select(func.count()).select_from(spu)) == len(PRODUCTS) == 18
+        assert db.scalar(select(func.count()).select_from(spu)) == len(PRODUCTS) == 20
         assert not db.exec_driver_sql("pragma foreign_key_check").all()
     c = client
     for path in (
@@ -348,18 +348,22 @@ def test_public_aiprice_snapshots(enabled, monkeypatch):
         )
         assert "菲律宾" in row.region
         assert db.scalar(select(func.count()).select_from(quotes)) == 2
-        assert db.scalar(select(func.count()).select_from(price_history)) == 2
+        assert db.scalar(select(func.count()).select_from(price_history)) == 1
     c = enabled
     data = c.get("/v1/spu/1", headers=c.admin).json()
-    assert data["deal"]["lowest_cents"] == 1150
+    # The 11.50 aggregate is below 30% of the 104.00 App Store anchor.
+    assert data["deal"]["lowest_cents"] is None
+    assert data["quotes"][0]["total_cents"] == 1150
+    assert "below_anchor" in data["quotes"][0]["risk_flags"]
     assert (
         data["quotes"][0]["source_url"]
         == "https://aiprice.club/market/category/gpt-plus"
     )
     assert data["quotes"][0]["verified_at"] == t
     assert "https://aiprice.club/" in data["deal"]["attribution"]
-    assert data["history"]["points"] == [
-        {"date_label": "12-13", "min_cents": 1150, "avg_cents": 1150}
+    assert data["history"]["points"] == []
+    assert c.get("/v1/spu/2/history", headers=c.admin).json()["points"] == [
+        {"date_label": "12-13", "min_cents": 13900, "avg_cents": 13900}
     ]
     assert [
         item["raw_title"]
