@@ -18,15 +18,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.example.data.model.EligibilityStatus
+import com.example.data.model.OfferFilterState
+import com.example.data.repository.FakePriceRepository
 import com.example.data.repository.FakeStudentPerkRepository
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.BottomNavTab
@@ -36,14 +44,21 @@ import com.example.ui.components.GoogleBlue
 import com.example.ui.components.GoogleGreen
 import com.example.ui.components.GoogleRed
 import com.example.ui.components.GoogleYellow
+import com.example.ui.components.PriceAtlasChart
 import com.example.ui.components.ambientOrbSpecs
+import com.example.ui.screens.detail.OfferDetailScreen
 import com.example.ui.screens.home.HomeHubScreen
 import com.example.ui.screens.perks.StudentPerksScreen
+import com.example.ui.screens.quick.LowPriceQuickScreen
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AppTheme
+import com.example.viewmodel.OfferDetailViewModel
+import com.example.viewmodel.QuickTabViewModel
 import com.example.viewmodel.StudentPerksViewModel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -64,16 +79,21 @@ class ExpressiveUiTest {
                 HomeHubScreen(emptyList(), {}, { _, _ -> }, {}, {})
             }
         }
-        val left = compose.onNodeWithTag("home_feature_WATCHLIST").fetchSemanticsNode().boundsInRoot
-        val right = compose.onNodeWithTag("home_feature_LOW_PRICE").fetchSemanticsNode().boundsInRoot
-        val minH = with(compose.density) { 116.dp.toPx() - 1f }
-        val maxH = with(compose.density) { 124.dp.toPx() + 1f }
-        assertEquals(left.width, right.width, 1f)
-        assertEquals(left.height, right.height, 1f)
-        assertEquals(left.top, right.top, 1f)
-        assertTrue(right.left > left.right)
-        assertTrue(left.height < left.width)
-        assertTrue("Expected compact tile height in 116dp..124dp, got ${left.height}", left.height in minH..maxH)
+        fun checkRow(first: String, second: String, min: Int, max: Int): Float {
+            val left = compose.onNodeWithTag("home_feature_$first").fetchSemanticsNode().boundsInRoot
+            val right = compose.onNodeWithTag("home_feature_$second").fetchSemanticsNode().boundsInRoot
+            assertEquals(left.width, right.width, 1f)
+            assertEquals(left.height, right.height, 1f)
+            assertEquals(left.top, right.top, 1f)
+            assertTrue(right.left > left.right)
+            with(compose.density) {
+                assertTrue(left.height in min.dp.toPx()..max.dp.toPx())
+            }
+            return left.height
+        }
+        val hero = checkRow("MEMBERSHIP", "LOW_PRICE", 136, 144)
+        val compact = checkRow("WATCHLIST", "RELAY", 86, 94)
+        assertTrue(hero > compact)
         compose.onNodeWithTag("home_feature_ORDERS").assertIsDisplayed()
         compose.onNodeWithTag("home_feature_LATENCY").assertIsDisplayed()
 
@@ -229,10 +249,10 @@ class ExpressiveUiTest {
         val lightSpecs = ambientOrbSpecs(isDark = false)
         assertEquals(4, lightSpecs.size)
         assertEquals(setOf(GoogleBlue, GoogleGreen, GoogleRed, GoogleYellow), lightSpecs.map { it.color }.toSet())
-        assertEquals(0.11f, lightSpecs.first { it.color == GoogleBlue }.alpha, 0.001f)
-        assertEquals(0.11f, lightSpecs.first { it.color == GoogleGreen }.alpha, 0.001f)
-        assertTrue(lightSpecs.first { it.color == GoogleRed }.alpha in 0.07f..0.08f)
-        assertTrue(lightSpecs.first { it.color == GoogleYellow }.alpha in 0.07f..0.08f)
+        assertEquals(0.13f, lightSpecs.first { it.color == GoogleBlue }.alpha, 0.001f)
+        assertEquals(0.13f, lightSpecs.first { it.color == GoogleGreen }.alpha, 0.001f)
+        assertEquals(0.10f, lightSpecs.first { it.color == GoogleRed }.alpha, 0.001f)
+        assertEquals(0.09f, lightSpecs.first { it.color == GoogleYellow }.alpha, 0.001f)
 
         val darkSpecs = ambientOrbSpecs(isDark = true)
         assertEquals(2, darkSpecs.size)
@@ -250,5 +270,67 @@ class ExpressiveUiTest {
         compose.waitForIdle()
         dark.value = true
         compose.waitForIdle()
+    }
+
+    @Test fun historyMatchesEveryAvailableOffer() = runBlocking {
+        val repo = FakePriceRepository()
+        val offers = repo.observeOffers("", OfferFilterState(onlyInStock = true)).first()
+        assertTrue(offers.isNotEmpty())
+        for (offer in offers) {
+            val history = requireNotNull(repo.observePriceHistory(offer.spuId).first())
+            assertEquals(history, repo.observePriceHistory(offer.spuId).first())
+            assertEquals(90, history.points90d.distinctBy { it.dateLabel }.size)
+            assertEquals(history.points90d, history.slice(null, false))
+            assertEquals(7, history.slice(7, true).size)
+            assertEquals(offer.history30dLowPrice, history.slice(30, false).minOf { it.minPrice }, 0.001)
+            assertEquals(offer.lowestInStockPrice, history.points90d.last().minPrice, 0.001)
+            assertEquals(offer.dailyEquivalentPrice, history.slice(7, true).last().minPrice, 0.001)
+            assertEquals(history.points90d.last().avgPrice * history.dailyRatio,
+                history.slice(30, true).last().avgPrice, 0.001)
+        }
+        assertEquals(null, repo.observePriceHistory("missing").first())
+    }
+
+    @Test fun atlasSwitchesRangeUnitsAndInspectsPoints() {
+        val history = runBlocking {
+            requireNotNull(FakePriceRepository().observePriceHistory("spu-chatgpt-plus-1m").first())
+        }
+        compose.setContent { AppTheme(darkTheme = false) { PriceAtlasChart(history, 2) } }
+        compose.onAllNodesWithText("30天史低")[0].assertIsDisplayed()
+        compose.onNodeWithText("¥146.00").assertIsDisplayed()
+        compose.onNodeWithText("7天").performClick()
+        compose.onAllNodesWithText("7天史低")[0].assertIsDisplayed()
+        compose.onNodeWithText("折合日均").performClick()
+        compose.onNodeWithText("¥4.87").assertIsDisplayed()
+        val plot = compose.onNodeWithTag("atlas_plot")
+        plot.performTouchInput { click(center) }
+        compose.onNodeWithText("12-10 ", substring = true).assertIsDisplayed()
+        plot.performTouchInput { swipeLeft() }
+        compose.onNodeWithText("12-07 ", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("90天").performClick()
+        compose.onAllNodesWithText("90天史低")[0].assertIsDisplayed()
+        compose.onNodeWithText("全部").performClick()
+        compose.onAllNodesWithText("90天史低")[0].assertIsDisplayed()
+    }
+
+    @Test fun lowPriceScreenChangesProductInDarkMode() {
+        val model = QuickTabViewModel(FakePriceRepository())
+        compose.setContent { AppTheme(darkTheme = true) { LowPriceQuickScreen(model, {}) } }
+        compose.onNodeWithTag("atlas_product_spu-claude-pro-1m").performScrollTo().performClick()
+        compose.onNodeWithText("¥155.00").assertIsDisplayed()
+        compose.onNodeWithTag("atlas_plot").assertIsDisplayed()
+    }
+
+    @Test fun detailChartAllowsVerticalListScrolling() {
+        val model = OfferDetailViewModel("spu-chatgpt-plus-1m", FakePriceRepository())
+        compose.setContent { AppTheme(darkTheme = false) { OfferDetailScreen(model, onBack = {}) } }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasTestTag("atlas_plot"))
+        val plot = compose.onNodeWithTag("atlas_plot")
+        val before = plot.fetchSemanticsNode().boundsInRoot.top
+        plot.performTouchInput { swipeUp(durationMillis = 600) }
+        compose.waitForIdle()
+        assertTrue(plot.fetchSemanticsNode().boundsInRoot.top < before)
+        compose.onNodeWithTag("atlas_tooltip").assertDoesNotExist()
     }
 }

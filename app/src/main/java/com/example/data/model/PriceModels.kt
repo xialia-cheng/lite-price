@@ -288,3 +288,18 @@ data class SourceLatencyItem(
     @SerialName("checked_at_label")
     val checkedAtLabel: String,
 )
+
+data class PriceHistoryPoint(val dateLabel: String, val minPrice: Double, val avgPrice: Double)
+
+data class PriceHistorySeries(
+    val spuId: String,
+    val dailyRatio: Double,
+    val points90d: List<PriceHistoryPoint>,
+) {
+    fun slice(days: Int?, daily: Boolean): List<PriceHistoryPoint> {
+        val window = days?.let { points90d.takeLast(it) } ?: points90d
+        return if (!daily) window else window.map {
+            it.copy(minPrice = it.minPrice * dailyRatio, avgPrice = it.avgPrice * dailyRatio)
+        }
+    }
+}

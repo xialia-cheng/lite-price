@@ -1,8 +1,8 @@
 package com.example.data.repository
 
-import com.example.data.model.AppThemeMode
 import android.content.Context
 import com.example.data.model.AppFontMode
+import com.example.data.model.AppThemeMode
 import com.example.data.model.AppUpdateInfo
 import com.example.data.model.EligibilityStatus
 import com.example.data.model.FavoriteOfferItem
@@ -13,6 +13,8 @@ import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSortMode
 import com.example.data.model.OfferSummary
 import com.example.data.model.OfficialPriceBenchmark
+import com.example.data.model.PriceHistoryPoint
+import com.example.data.model.PriceHistorySeries
 import com.example.data.model.PurchasedOrderItem
 import com.example.data.model.QuickTabId
 import com.example.data.model.QuoteItem
@@ -23,7 +25,12 @@ import com.example.data.model.StockStatus
 import com.example.data.model.StudentPerk
 import com.example.data.model.UserAccount
 import com.example.data.security.LocalRelayKeyStore
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.round
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
@@ -146,6 +154,32 @@ class FakeAuthRepository : AuthRepository {
 }
 
 class FakePriceRepository : PriceRepository {
+    // Anchor the demo series to the fixture date, independent of device time and locale.
+    private val sampleEnd = LocalDate.of(2026, 12, 13)
+    private val dayFormat = DateTimeFormatter.ofPattern("MM-dd", Locale.ROOT)
+
+    override fun observePriceHistory(spuId: String): Flow<PriceHistorySeries?> =
+        _detailsMap.map { it[spuId]?.summary }
+            .distinctUntilChanged()
+            .map { offer ->
+                if (offer == null || offer.lowestInStockPrice <= 0) return@map null
+                val current = offer.lowestInStockPrice
+                val low = minOf(current, offer.history30dLowPrice)
+                val phase = spuId.hashCode().mod(31)
+                val points = List(90) { index ->
+                    val ago = 89 - index
+                    val wave = 0.5 + 0.3 * sin((index + phase) * 0.31) + 0.2 * sin(index * 0.87 + phase)
+                    val price = when (ago) {
+                        0 -> current
+                        10 + phase % 17 -> low
+                        else -> round(low * (1 + wave * 0.105 - if (ago >= 30) 0.035 else 0.0) * 100) / 100
+                    }
+                    val mean = round(price * (1.04 + 0.02 * wave) * 100) / 100
+                    PriceHistoryPoint(sampleEnd.minusDays(ago.toLong()).format(dayFormat), price, mean)
+                }
+                PriceHistorySeries(spuId, offer.dailyEquivalentPrice / current, points)
+            }
+
 
     private val _detailsMap = MutableStateFlow(seedOfferDetails())
     private val _favoriteBaselines = MutableStateFlow(
@@ -755,7 +789,12 @@ class FakePriceRepository : PriceRepository {
                 highRiskCredentialNotice = "低价企业版子席位存在管理员随时踢出及云文档权限失控风险，仅作区间观察，不提供跳转。",
             ),
         )
-        return list.associateBy { it.summary.spuId }
+        return list.associate { detail ->
+            val count = detail.quotes.count {
+                it.stockStatus == StockStatus.IN_STOCK && !it.sponsored && !it.selfOperated
+            }
+            detail.summary.spuId to detail.copy(summary = detail.summary.copy(inStockChannelCount = count))
+        }
     }
 
     private fun seedRelaySites(): List<RelaySite> = listOf(

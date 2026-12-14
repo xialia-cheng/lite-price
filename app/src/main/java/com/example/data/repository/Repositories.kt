@@ -1,7 +1,7 @@
 package com.example.data.repository
 
-import com.example.data.model.AppThemeMode
 import com.example.data.model.AppFontMode
+import com.example.data.model.AppThemeMode
 import com.example.data.model.AppUpdateInfo
 import com.example.data.model.EligibilityStatus
 import com.example.data.model.FavoriteOfferItem
@@ -11,6 +11,7 @@ import com.example.data.model.OfferDetail
 import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSummary
 import com.example.data.model.OfficialPriceBenchmark
+import com.example.data.model.PriceHistorySeries
 import com.example.data.model.PurchasedOrderItem
 import com.example.data.model.QuickTabId
 import com.example.data.model.RelaySite
@@ -34,6 +35,7 @@ interface AuthRepository {
 }
 
 interface PriceRepository {
+    fun observePriceHistory(spuId: String): Flow<PriceHistorySeries?>
     fun observeOffers(query: String, filter: OfferFilterState): Flow<List<OfferSummary>>
     fun observeOfferDetail(spuId: String): Flow<OfferDetail?>
     suspend fun toggleFavorite(spuId: String): Result<Boolean>

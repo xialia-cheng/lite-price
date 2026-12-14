@@ -13,11 +13,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 
 private val brands = mapOf(
+    "Gemini" to R.drawable.ic_brand_gemini_color,
     "ChatGPT Plus" to R.drawable.ic_brand_openai,
     "OpenAI ChatGPT Plus" to R.drawable.ic_brand_openai,
     "Claude Pro" to R.drawable.ic_brand_claude_color,
@@ -41,16 +44,21 @@ private val monochrome = setOf(
 )
 
 @Composable
-fun BrandBadge(title: String) {
+fun BrandBadge(
+    title: String,
+    size: Dp = 36.dp,
+    iconSize: Dp = 22.dp,
+    shape: Shape = RoundedCornerShape(12.dp),
+) {
     val logo = brands.entries.firstOrNull { title.startsWith(it.key) }?.value
     val scheme = MaterialTheme.colorScheme
     Box(
-        Modifier.size(36.dp).background(scheme.surfaceContainerHigh, RoundedCornerShape(12.dp)),
+        Modifier.size(size).background(scheme.surfaceContainerHigh, shape),
         contentAlignment = Alignment.Center,
     ) {
         if (logo != null) {
             Icon(
-                painterResource(logo), contentDescription = null, modifier = Modifier.size(22.dp),
+                painterResource(logo), contentDescription = null, modifier = Modifier.size(iconSize),
                 tint = if (logo in monochrome) scheme.onSurface else Color.Unspecified,
             )
         } else {
@@ -58,7 +66,7 @@ fun BrandBadge(title: String) {
                 title.startsWith("夸克网盘") -> Icons.Rounded.CloudQueue
                 else -> Icons.Rounded.Subscriptions
             }
-            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = scheme.onSurface)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize), tint = scheme.onSurface)
         }
     }
 }

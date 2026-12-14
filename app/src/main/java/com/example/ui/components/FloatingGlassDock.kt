@@ -38,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -64,18 +63,19 @@ fun FloatingGlassDock(
     val tokens = AppThemeTokens.colors
     val surface by animateColorAsState(tokens.elevatedSurface, label = "dockGlass")
     val glassTint by animateColorAsState(
-        tokens.elevatedSurface.copy(alpha = if (tokens.isDark) 0.56f else 0.52f),
+        tokens.elevatedSurface.copy(alpha = 0.58f),
         label = "dockGlassTint",
     )
     val fallbackTintColor by animateColorAsState(
         tokens.elevatedSurface.copy(alpha = 0.95f),
         label = "dockFallbackTint",
     )
-    val hazeStyle = remember(glassTint, fallbackTintColor) {
+    val background = MaterialTheme.colorScheme.background
+    val hazeStyle = remember(glassTint, fallbackTintColor, background) {
         HazeStyle(
-            backgroundColor = Color.Transparent,
+            backgroundColor = background,
             tint = HazeTint(glassTint),
-            blurRadius = 10.dp,
+            blurRadius = 14.dp,
             noiseFactor = 0f,
             fallbackTint = HazeTint(fallbackTintColor),
         )

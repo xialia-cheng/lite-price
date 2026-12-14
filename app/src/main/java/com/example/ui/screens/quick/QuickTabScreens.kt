@@ -2,7 +2,6 @@
 
 package com.example.ui.screens.quick
 
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +61,7 @@ import com.example.ui.components.GoogleBlue
 import com.example.ui.components.GoogleGreen
 import com.example.ui.components.GoogleRed
 import com.example.ui.components.IconBadgeCircle
+import com.example.ui.components.PriceAtlasChart
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
 import com.example.ui.screens.compare.PriceCardItem
@@ -229,11 +232,44 @@ fun LowPriceQuickScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     QuickTabScaffold(
-        title = "精选低价",
-        subtitle = "接近 30 天历史低价的合规在售条目",
+        title = "低价 · 价格图谱",
+        subtitle = "选择商品，查看最低价与均价走势",
         badgeText = "低价 ${uiState.lowPriceOffers.size} 项",
         onBack = onBack,
     ) {
+        item(key = "atlas_products") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(uiState.membershipOffers, key = { it.spuId }) { offer ->
+                    val selected = offer.spuId == uiState.atlasId
+                    val scheme = MaterialTheme.colorScheme
+                    Row(
+                        Modifier.clip(CircleShape)
+                            .background(if (selected) scheme.primaryContainer else scheme.surfaceContainerLowest)
+                            .testTag("atlas_product_${offer.spuId}")
+                            .selectable(selected) { viewModel.selectAtlas(offer.spuId) }
+                            .padding(start = 5.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        BrandBadge(offer.title, 28.dp, 16.dp, CircleShape)
+                        Text(offer.title, style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) AppThemeTokens.colors.blue.onContainer else scheme.onSurface)
+                    }
+                }
+            }
+        }
+        uiState.history?.let { history ->
+            val product = uiState.membershipOffers.firstOrNull { it.spuId == history.spuId }
+            if (product != null) {
+                item(key = "atlas_chart") {
+                    PriceAtlasChart(history, product.inStockChannelCount)
+                }
+            }
+        }
+        item(key = "low_heading") {
+            Text("近30天破史低精选", style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface)
+        }
         if (uiState.lowPriceOffers.isEmpty()) {
             item(key = "low_empty", contentType = "empty") {
                 EmptyStateCard(

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.OfferDetail
+import com.example.data.model.PriceHistorySeries
 import com.example.data.repository.PriceRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class OfferDetailUiState(
+    val history: PriceHistorySeries? = null,
     val detail: OfferDetail? = null,
     val isLoading: Boolean = true,
     val isTogglingFavorite: Boolean = false,
@@ -29,6 +31,11 @@ class OfferDetailViewModel(
 
     init {
         loadDetail()
+        viewModelScope.launch {
+            priceRepository.observePriceHistory(spuId)
+                .catch { emit(null) }
+                .collect { history -> _uiState.update { it.copy(history = history) } }
+        }
     }
 
     fun loadDetail() {

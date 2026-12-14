@@ -62,12 +62,12 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.OfferDetail
+import com.example.data.model.PriceHistorySeries
 import com.example.data.model.QuoteItem
 import com.example.data.model.StockStatus
 import com.example.ui.components.CapsuleTone
@@ -75,6 +75,7 @@ import com.example.ui.components.ElectricBluePillButton
 import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.IconBadgeCircle
+import com.example.ui.components.PriceAtlasChart
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
 import com.example.ui.components.ThemedGlassSnackbarHost
@@ -198,6 +199,7 @@ fun OfferDetailScreen(
                         else -> {
                             OfferDetailContent(
                                 detail = uiState.detail!!,
+                                history = uiState.history,
                                 onOpenChannel = ::openExternalSafe,
                             )
                         }
@@ -211,6 +213,7 @@ fun OfferDetailScreen(
 @Composable
 private fun OfferDetailContent(
     detail: OfferDetail,
+    history: PriceHistorySeries?,
     onOpenChannel: (String, String) -> Unit,
 ) {
     val tokens = AppThemeTokens.colors
@@ -308,38 +311,9 @@ private fun OfferDetailContent(
             }
         }
 
-        // Three-Column Multi-Metric Price Board
-        item(key = "three_metric_board") {
-            FinancialCard(contentPadding = PaddingValues(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MetricTile(
-                        label = "有货最低",
-                        value = String.format(Locale.US, "¥%.2f", detail.summary.lowestInStockPrice),
-                        highlight = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricTile(
-                        label = "当前中位",
-                        value = String.format(Locale.US, "¥%.2f", detail.summary.medianPrice),
-                        highlight = false,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricTile(
-                        label = "30天历史低",
-                        value = String.format(Locale.US, "¥%.2f", detail.summary.history30dLowPrice),
-                        highlight = false,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "统计口径说明：仅统计有货、同规格、24h 内新鲜且非引流（≥0.1x 基准价）的合规渠道报价；合作/自营渠道不计入最低价与中位数。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.secondaryText,
-                )
+        history?.let { series ->
+            item(key = "price_history") {
+                PriceAtlasChart(series, detail.summary.inStockChannelCount)
             }
         }
 
@@ -433,37 +407,6 @@ private fun OfferDetailContent(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MetricTile(
-    label: String,
-    value: String,
-    highlight: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = AppThemeTokens.colors
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (highlight) tokens.iconBadgeBg else tokens.segmentSurface)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (highlight) tokens.iconBadgeTint else tokens.secondaryText,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
-        PriceNumberText(
-            text = value,
-            fontSize = 17.sp,
-            color = if (highlight) tokens.iconBadgeTint else tokens.primaryText,
-        )
     }
 }
 

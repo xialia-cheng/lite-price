@@ -50,10 +50,10 @@ internal fun ambientOrbSpecs(isDark: Boolean): List<AmbientOrbSpec> = if (isDark
     )
 } else {
     listOf(
-        AmbientOrbSpec(Accent.BLUE, GoogleBlue, 0.11f),
-        AmbientOrbSpec(Accent.GREEN, GoogleGreen, 0.11f),
-        AmbientOrbSpec(Accent.RED, GoogleRed, 0.08f),
-        AmbientOrbSpec(Accent.YELLOW, GoogleYellow, 0.07f),
+        AmbientOrbSpec(Accent.BLUE, GoogleBlue, 0.13f),
+        AmbientOrbSpec(Accent.GREEN, GoogleGreen, 0.13f),
+        AmbientOrbSpec(Accent.RED, GoogleRed, 0.10f),
+        AmbientOrbSpec(Accent.YELLOW, GoogleYellow, 0.09f),
     )
 }
 

@@ -5,7 +5,6 @@ package com.example.ui.navigation
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -20,6 +19,7 @@ import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -339,7 +339,9 @@ fun PriceBoardApp(
 
             // Fixed Tab 1 (Default Start): 主页（纯导航，不显示报价列表）
             composable(AppRoutes.TAB_HOME) {
+                val quickState by quickVm.uiState.collectAsStateWithLifecycle()
                 HomeHubScreen(
+                    membershipCount = quickState.membershipOffers.size,
                     enabledQuickTabs = enabledQuickTabs,
                     onToggleTab = { tab ->
                         scope.launch { appContainer.appConfigRepository.toggleQuickTab(tab) }

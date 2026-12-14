@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,16 +63,17 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.QuickTabId
 import com.example.data.repository.MAX_OPTIONAL_QUICK_TABS
+import com.example.ui.components.BrandBadge
 import com.example.ui.components.IconBadgeCircle
+import com.example.ui.components.PriceSparkline
 import com.example.ui.components.glassBorder
 import com.example.ui.components.glassSurfaceBrush
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
-
-private val HomeTileShape = RoundedCornerShape(26.dp)
 
 private data class HomeFeatureEntry(
     val tabId: QuickTabId,
@@ -90,9 +92,9 @@ enum class HomeCategoryTarget(val label: String, val accent: Accent) {
 }
 
 private val features = listOf(
+    HomeFeatureEntry(QuickTabId.MEMBERSHIP, "订阅全量览", Icons.Rounded.CardMembership, Accent.BLUE),
+    HomeFeatureEntry(QuickTabId.LOW_PRICE, "30天史低与价格图谱", Icons.Rounded.LocalOffer, Accent.GREEN),
     HomeFeatureEntry(QuickTabId.WATCHLIST, "收藏价差实时看", Icons.Rounded.Star, Accent.YELLOW),
-    HomeFeatureEntry(QuickTabId.LOW_PRICE, "近30天史低精选", Icons.Rounded.LocalOffer, Accent.GREEN),
-    HomeFeatureEntry(QuickTabId.MEMBERSHIP, "订阅会员全量览", Icons.Rounded.CardMembership, Accent.BLUE),
     HomeFeatureEntry(QuickTabId.RELAY, "倍率榜与换算器", Icons.Rounded.Hub, Accent.RED),
     HomeFeatureEntry(QuickTabId.OFFICIAL_PRICE, "官价原价与换算", Icons.Rounded.Public, Accent.BLUE),
     HomeFeatureEntry(QuickTabId.STUDENT, "高校教育权益库", Icons.Rounded.School, Accent.GREEN),
@@ -117,6 +119,7 @@ fun HomeHubScreen(
     onReplaceTab: (QuickTabId, QuickTabId) -> Unit,
     onFeatureClick: (QuickTabId) -> Unit,
     onCategoryClick: (HomeCategoryTarget) -> Unit,
+    membershipCount: Int = 18,
 ) {
     var editing by remember { mutableStateOf<HomeFeatureEntry?>(null) }
     val haptics = LocalHapticFeedback.current
@@ -196,6 +199,8 @@ fun HomeHubScreen(
                 HomeTile(
                     entry.tabId.label, entry.icon, entry.accent, "home_feature_${entry.tabId.name}",
                     subtitle = entry.subtitle,
+                    feature = entry.tabId,
+                    membershipCount = membershipCount,
                     pinned = entry.tabId in enabledQuickTabs,
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -225,6 +230,8 @@ private fun HomeTile(
     accent: Accent,
     tag: String,
     subtitle: String? = null,
+    feature: QuickTabId? = null,
+    membershipCount: Int = 0,
     pinned: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
@@ -235,6 +242,9 @@ private fun HomeTile(
     val scheme = MaterialTheme.colorScheme
     val tokens = AppThemeTokens.colors
     val palette = tokens[accent]
+    val hero = feature == QuickTabId.MEMBERSHIP || feature == QuickTabId.LOW_PRICE
+    val compact = feature != null && !hero
+    val shape = RoundedCornerShape(if (hero) 24.dp else 22.dp)
     val borderColor = if (tokens.isDark) {
         Color.White.copy(alpha = 0.08f)
     } else {
@@ -243,14 +253,14 @@ private fun HomeTile(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(118.dp)
+            .height(if (hero) 138.dp else if (compact) 90.dp else 118.dp)
             .graphicsLayer {
                 scaleX = scale.value
                 scaleY = scale.value
             }
-            .clip(HomeTileShape)
+            .clip(shape)
             .background(scheme.surfaceContainerLowest)
-            .border(1.dp, borderColor, HomeTileShape)
+            .border(1.dp, borderColor, shape)
             .testTag(tag)
             .semantics {
                 if (onLongClick != null) stateDescription = if (pinned) "已固定至底栏" else "未固定"
@@ -262,22 +272,52 @@ private fun HomeTile(
                 onLongClick = onLongClick,
                 onClick = onClick,
             )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            .padding(horizontal = if (hero) 9.dp else 8.dp, vertical = if (compact) 5.dp else 10.dp),
+        horizontalAlignment = if (hero) Alignment.Start else Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp, Alignment.CenterVertically),
     ) {
-        Box {
-            IconBadgeCircle(icon = icon, contentDescription = null, containerColor = palette.container,
-                tintColor = palette.onContainer, size = 36.dp)
-            if (pinned) {
-                Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(palette.tint, CircleShape))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box {
+                IconBadgeCircle(
+                    icon = icon, contentDescription = null, containerColor = palette.container,
+                    tintColor = palette.onContainer, size = if (compact) 28.dp else 34.dp,
+                )
+                if (pinned) {
+                    Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(palette.tint, CircleShape))
+                }
             }
+            if (hero) Text(title, style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
         }
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-            color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!hero) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (subtitle != null) {
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (hero) {
+            Spacer(Modifier.weight(1f))
+            if (feature == QuickTabId.MEMBERSHIP) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-13).dp)) {
+                        listOf("ChatGPT Plus", "Claude Pro", "Gemini").forEach { brand ->
+                            Box(Modifier.border(2.dp, scheme.surfaceContainerLowest, CircleShape)) {
+                                BrandBadge(brand, 28.dp, 16.dp, CircleShape)
+                            }
+                        }
+                    }
+                    Text(
+                        "$membershipCount 款在售",
+                        Modifier.background(palette.container, CircleShape).padding(horizontal = 5.dp, vertical = 4.dp),
+                        color = palette.onContainer, style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp, maxLines = 1,
+                    )
+                }
+            } else {
+                PriceSparkline(Modifier.fillMaxWidth().height(36.dp))
+            }
         }
     }
 }

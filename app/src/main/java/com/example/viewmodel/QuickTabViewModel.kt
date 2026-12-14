@@ -7,9 +7,11 @@ import com.example.data.model.FavoriteOfferItem
 import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSummary
 import com.example.data.model.OfficialPriceBenchmark
+import com.example.data.model.PriceHistorySeries
 import com.example.data.model.PurchasedOrderItem
 import com.example.data.model.SourceLatencyItem
 import com.example.data.repository.PriceRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +20,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class QuickTabsUiState(
+    val atlasId: String? = null,
+    val history: PriceHistorySeries? = null,
     val favorites: List<FavoriteOfferItem> = emptyList(),
     val lowPriceOffers: List<OfferSummary> = emptyList(),
     val membershipOffers: List<OfferSummary> = emptyList(),
@@ -35,6 +39,20 @@ class QuickTabViewModel(
     private val _uiState = MutableStateFlow(QuickTabsUiState())
     val uiState: StateFlow<QuickTabsUiState> = _uiState.asStateFlow()
 
+    private var historyJob: Job? = null
+
+    fun selectAtlas(spuId: String?) {
+        if (spuId == uiState.value.atlasId) return
+        historyJob?.cancel()
+        _uiState.update { it.copy(atlasId = spuId, history = null) }
+        if (spuId == null) return
+        historyJob = viewModelScope.launch {
+            priceRepository.observePriceHistory(spuId)
+                .catch { emit(null) }
+                .collect { history -> _uiState.update { it.copy(history = history) } }
+        }
+    }
+
     init {
         observeAllQuickStreams()
     }
@@ -50,12 +68,16 @@ class QuickTabViewModel(
             priceRepository.observeOffers(query = "", filter = OfferFilterState())
                 .catch { e -> _uiState.update { it.copy(errorMessage = e.message) } }
                 .collect { offers ->
-                    val curatedLow = offers.filter {
+                    val available = offers.filter { it.inStockChannelCount > 0 }
+                    if (available.none { it.spuId == uiState.value.atlasId }) {
+                        selectAtlas(available.firstOrNull()?.spuId)
+                    }
+                    val curatedLow = available.filter {
                         !it.isNonStandard && it.lowestInStockPrice <= it.history30dLowPrice * 1.08
                     }.sortedBy { it.lowestInStockPrice / it.history30dLowPrice.coerceAtLeast(1.0) }
                     _uiState.update {
                         it.copy(
-                            membershipOffers = offers,
+                            membershipOffers = available,
                             lowPriceOffers = curatedLow,
                         )
                     }
