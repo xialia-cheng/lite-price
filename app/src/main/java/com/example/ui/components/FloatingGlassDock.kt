@@ -38,7 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -64,18 +64,18 @@ fun FloatingGlassDock(
     val tokens = AppThemeTokens.colors
     val surface by animateColorAsState(tokens.elevatedSurface, label = "dockGlass")
     val glassTint by animateColorAsState(
-        tokens.elevatedSurface.copy(alpha = if (tokens.isDark) 0.78f else 0.74f),
+        tokens.elevatedSurface.copy(alpha = if (tokens.isDark) 0.54f else 0.48f),
         label = "dockGlassTint",
     )
     val fallbackTintColor by animateColorAsState(
-        tokens.elevatedSurface.copy(alpha = 0.96f),
+        tokens.elevatedSurface.copy(alpha = 0.95f),
         label = "dockFallbackTint",
     )
-    val hazeStyle = remember(surface, glassTint, fallbackTintColor) {
+    val hazeStyle = remember(glassTint, fallbackTintColor) {
         HazeStyle(
-            backgroundColor = surface,
+            backgroundColor = Color.Transparent,
             tint = HazeTint(glassTint),
-            blurRadius = 22.dp,
+            blurRadius = 18.dp,
             noiseFactor = 0.06f,
             fallbackTint = HazeTint(fallbackTintColor),
         )
@@ -108,11 +108,6 @@ fun FloatingGlassDock(
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .height(66.dp)
-                .shadow(
-                    elevation = if (tokens.isDark) 12.dp else 8.dp,
-                    shape = CircleShape,
-                    clip = false,
-                )
                 .clip(CircleShape)
                 .then(
                     if (hazeState != null) {

@@ -84,11 +84,13 @@ private val HomeTileShape = RoundedCornerShape(26.dp)
 internal fun homeTileGradientStops(
     baseSurface: Color,
     isDark: Boolean,
-): List<Color> {
-    val tintAlpha = if (isDark) 0.07f else 0.04f
-    return listOf(GoogleBlue, GoogleGreen, GoogleYellow, GoogleRed).map { accent ->
-        accent.copy(alpha = tintAlpha).compositeOver(baseSurface)
-    }
+): List<Color> = listOf(
+    GoogleBlue to if (isDark) 0.07f else 0.04f,
+    GoogleGreen to if (isDark) 0.07f else 0.04f,
+    GoogleYellow to if (isDark) 0.07f else 0.025f,
+    GoogleRed to if (isDark) 0.07f else 0.04f,
+).map { (accent, alpha) ->
+    accent.copy(alpha = alpha).compositeOver(baseSurface)
 }
 
 private data class HomeFeatureEntry(

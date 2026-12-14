@@ -15,10 +15,10 @@ val LavenderBadgeDark = Color(0x2E4285F4)
 val LavenderBadgeTintLight = Color(0xFF1A73E8)
 val LavenderBadgeTintDark = Color(0xFF8AB4F8)
 
-// Light Mode Warm Financial Paper Surfaces
-val WarmPaperBgLight = Color(0xFFFDFCFB)
-val WarmCardLight = Color(0xFFF6F3F2)
-val WarmSegmentBgLight = Color(0xFFF1EDEC)
+// Light Mode Neutral Paper Surfaces
+val WarmPaperBgLight = Color(0xFFF8F9FA)
+val WarmCardLight = Color(0xFFF3F5F7)
+val WarmSegmentBgLight = Color(0xFFECEFF3)
 val ElevatedWhiteLight = Color(0xFFFFFFFF)
 val DeepCharcoalTextLight = Color(0xFF202124)
 val CoolSlateTextLight = Color(0xFF454558)
@@ -42,7 +42,7 @@ val SemanticAmberTextLight = Color(0xFF945600)
 val SemanticAmberBgDark = Color(0xFF3A2A11)
 val SemanticAmberTextDark = Color(0xFFFFCB6B)
 
-val SemanticNeutralBgLight = Color(0xFFECEAE9)
+val SemanticNeutralBgLight = Color(0xFFEAECEF)
 val SemanticNeutralTextLight = Color(0xFF565560)
 val SemanticNeutralBgDark = Color(0xFF2C2C33)
 val SemanticNeutralTextDark = Color(0xFFAFAEB9)
@@ -119,7 +119,7 @@ val LightExtendedColors = AppExtendedColors(
     redBg = SemanticRedBgLight,
     redText = SemanticRedTextLight,
     glassTopSheen = Color(0xEBFFFFFF),
-    glassBottomFill = Color(0xCCF6F3F2),
+    glassBottomFill = Color(0xCCF3F5F7),
     glassHighlightEdge = Color(0xFFFFFFFF),
     ambientGlowBlue = Color(0x161A73E8),
     ambientGlowWarm = Color(0x1EE8D9CE),
