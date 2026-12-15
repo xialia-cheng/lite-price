@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -296,10 +297,19 @@ private fun OfferDetailContent(
                         boldWeight = FontWeight.Medium,
                     )
 
-                    Spacer(modifier = Modifier.height(18.dp))
-
+                    if (detail.summary.attribution == null) {
+                        Spacer(Modifier.height(18.dp))
+                    }
                     detail.summary.attribution?.let {
-                        Text(it, style = MaterialTheme.typography.labelSmall, color = tokens.secondaryText)
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = it,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.secondaryText,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(10.dp))
                     }
                     if (detail.summary.riskLevel != RiskLevel.HIGH) ElectricBluePillButton(
                         text = if (lowestInStockQuote != null) {

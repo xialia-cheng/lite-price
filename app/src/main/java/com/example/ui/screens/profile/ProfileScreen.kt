@@ -494,9 +494,9 @@ fun ProfileScreen(
 
                         // Preserved Account Session Card (Strict Zero-Privilege Admin UI Red Line)
                         item(key = "account_card", contentType = "account_card") {
-                            val email = uiState.user?.email ?: "lin@example.com"
-                            val role = uiState.user?.role ?: "user"
-                            val daysLeft = uiState.user?.sessionDaysRemaining ?: 29
+                            val email = uiState.user?.email ?: "暂无账号信息"
+                            val role = uiState.user?.role
+                            val daysLeft = uiState.user?.sessionDaysRemaining
 
                             FinancialCard(contentPadding = PaddingValues(12.dp)) {
                                 Row(
@@ -526,10 +526,10 @@ fun ProfileScreen(
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f, fill = false),
                                             )
-                                            StatusCapsule(text = role, tone = CapsuleTone.BRAND)
+                                            role?.let { StatusCapsule(text = it, tone = CapsuleTone.BRAND) }
                                         }
                                         Text(
-                                            text = "30 天单令牌会话有效 · 剩余 $daysLeft 天",
+                                            text = daysLeft?.let { "30 天单令牌会话有效 · 剩余 $it 天" } ?: "暂无会话信息",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = tokens.secondaryText,
                                         )
@@ -749,6 +749,7 @@ private fun SoftActionPill(
         color = containerColor,
         modifier = modifier
             .height(46.dp)
+            .alpha(if (enabled) 1f else 0.5f)
             .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
@@ -862,10 +863,10 @@ internal fun UpdatePreferences(settings: UpdateSettings, save: (UpdateSettings) 
         Spacer(Modifier.height(8.dp))
     }
     if (pending) {
-        Text("待应用（点击右侧「应用」生效）", color = colors.iconBadgeTint, style = MaterialTheme.typography.bodySmall)
+        Text("待应用（点击右侧「应用」生效）", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp), color = colors.iconBadgeTint, style = MaterialTheme.typography.bodySmall)
     } else if (accelerated) {
-        Text("当前镜像 · ${settings.mirror}", color = colors.iconBadgeTint, style = MaterialTheme.typography.bodySmall)
+        Text("当前镜像 · ${settings.mirror}", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp), color = colors.iconBadgeTint, style = MaterialTheme.typography.bodySmall)
     } else {
-        Text("直连检查更新失败时自动尝试加速镜像", color = colors.secondaryText, style = MaterialTheme.typography.bodySmall)
+        Text("直连检查更新失败时自动尝试加速镜像", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp), color = colors.secondaryText, style = MaterialTheme.typography.bodySmall)
     }
 }

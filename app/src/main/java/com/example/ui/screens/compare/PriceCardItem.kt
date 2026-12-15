@@ -242,7 +242,13 @@ fun PriceCardItem(
             )
         }
         offer.attribution?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = AppThemeTokens.colors.secondaryText)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = it,
+                modifier = Modifier.padding(horizontal = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = AppThemeTokens.colors.secondaryText,
+            )
         }
     }
 }

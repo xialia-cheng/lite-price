@@ -382,7 +382,7 @@ private fun StudentPerkCard(
                     text = if (perk.eligibilityStatus == EligibilityStatus.ONE_STEP_AWAY) {
                         perk.missingCondition.substringAfter("：")
                     } else perk.missingCondition,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (perk.eligibilityStatus == EligibilityStatus.ONE_STEP_AWAY) {

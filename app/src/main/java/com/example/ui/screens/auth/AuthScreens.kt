@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,8 +58,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -126,7 +129,9 @@ private fun SoftInputField(
     passwordVisible: Boolean = false,
     onTogglePassword: (() -> Unit)? = null,
     testTag: String? = null,
+    onDone: (() -> Unit)? = null,
 ) {
+    val focus = LocalFocusManager.current
     val tokens = AppThemeTokens.colors
     TextField(
         value = value,
@@ -163,7 +168,14 @@ private fun SoftInputField(
         } else {
             VisualTransformation.None
         },
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboardType,
+            imeAction = if (onDone == null) ImeAction.Next else ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onDone = {
+            focus.clearFocus()
+            onDone?.invoke()
+        }),
         shape = RoundedCornerShape(10.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = tokens.segmentSurface,
@@ -243,6 +255,7 @@ fun LoginScreen(
                             color = tokens.primaryText,
                         )
                         StatusCapsule(
+                            maxLines = 3,
                             text = "私人邀请制 · 30 天单令牌会话",
                             tone = CapsuleTone.BRAND,
                             leadingIcon = Icons.Rounded.Shield,
@@ -296,10 +309,12 @@ fun LoginScreen(
                             passwordVisible = passwordVisible,
                             onTogglePassword = { passwordVisible = !passwordVisible },
                             testTag = "login_password_input",
+                            onDone = { viewModel.login(email, password, onLoginSuccess) },
                         )
 
                         if (uiState.errorMessage != null) {
                             StatusCapsule(
+                                maxLines = 3,
                                 text = uiState.errorMessage!!,
                                 tone = CapsuleTone.RED,
                             )
@@ -434,6 +449,7 @@ fun RegisterScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatusCapsule(
+                            maxLines = 3,
                             text = "私人内测制，每个邀请码限次原子扣减，已开启注册限频",
                             tone = CapsuleTone.AMBER,
                             leadingIcon = Icons.Rounded.ConfirmationNumber,
@@ -482,10 +498,12 @@ fun RegisterScreen(
                             placeholder = "如 INV-2026-ALPHA",
                             leadingIcon = Icons.Rounded.ConfirmationNumber,
                             testTag = "register_invite_code_input",
+                            onDone = { viewModel.registerWithInviteCode(email, password, confirmPassword, inviteCode, onRegisterSuccess) },
                         )
 
                         if (uiState.errorMessage != null) {
                             StatusCapsule(
+                                maxLines = 3,
                                 text = uiState.errorMessage!!,
                                 tone = CapsuleTone.RED,
                             )
@@ -600,10 +618,14 @@ fun ResetPasswordScreen(
 
                         val cooldown = uiState.resetCooldownSeconds
                         ElectricBluePillButton(
-                            text = if (cooldown > 0) "重新发送 (${cooldown}s)" else "发送验证码",
+                            text = when {
+                                uiState.isSendingResetCode -> "正在发送验证码..."
+                                cooldown > 0 -> "重新发送 (${cooldown}s)"
+                                else -> "发送验证码"
+                            },
                             onClick = { viewModel.sendResetCode(email) },
-                            enabled = cooldown == 0,
-                            isSubmitting = uiState.isSubmitting && cooldown == 0 && code.isEmpty(),
+                            enabled = cooldown == 0 && !uiState.isResettingPassword,
+                            isSubmitting = uiState.isSendingResetCode,
                             leadingIcon = Icons.Rounded.MarkEmailRead,
                             modifier = Modifier.fillMaxWidth(),
                             testTag = "reset_send_code_button",
@@ -619,6 +641,7 @@ fun ResetPasswordScreen(
                             ) {
                                 Text(
                                     text = uiState.resetNotice!!,
+                                    maxLines = 3,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = tokens.amberText,
                                 )
@@ -654,10 +677,12 @@ fun ResetPasswordScreen(
                             passwordVisible = passwordVisible,
                             onTogglePassword = { passwordVisible = !passwordVisible },
                             testTag = "reset_new_password_input",
+                            onDone = { viewModel.confirmResetPassword(email, code, newPassword, onResetComplete) },
                         )
 
                         if (uiState.errorMessage != null) {
                             StatusCapsule(
+                                maxLines = 3,
                                 text = uiState.errorMessage!!,
                                 tone = CapsuleTone.RED,
                             )
@@ -665,13 +690,14 @@ fun ResetPasswordScreen(
 
                         if (uiState.resetSucceeded) {
                             StatusCapsule(
+                                maxLines = 3,
                                 text = "密码已重置，请使用新密码登录",
                                 tone = CapsuleTone.GREEN,
                             )
                         }
 
                         ElectricBluePillButton(
-                            text = if (uiState.isSubmitting) "正在重置密码..." else "确认重置密码",
+                            text = if (uiState.isResettingPassword) "正在重置密码..." else "确认重置密码",
                             onClick = {
                                 viewModel.confirmResetPassword(
                                     email = email,
@@ -680,7 +706,8 @@ fun ResetPasswordScreen(
                                     onSuccess = onResetComplete,
                                 )
                             },
-                            isSubmitting = uiState.isSubmitting,
+                            enabled = !uiState.isSendingResetCode,
+                            isSubmitting = uiState.isResettingPassword,
                             modifier = Modifier.fillMaxWidth(),
                             testTag = "reset_confirm_button",
                         )

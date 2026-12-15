@@ -98,7 +98,7 @@ fun FinancialCard(
         Modifier
             .clip(shape)
             .background(glassSurfaceBrush())
-            .glassBorder(cornerRadius = 14.dp)
+            .glassBorder(shape)
     } else {
         Modifier.solidCard(shape, elevated)
     }
@@ -157,6 +157,7 @@ fun StatusCapsule(
     tone: CapsuleTone,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
+    maxLines: Int = 1,
 ) {
     val tokens = AppThemeTokens.colors
     val shape = when (tone) {
@@ -193,7 +194,7 @@ fun StatusCapsule(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = fg,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
     }

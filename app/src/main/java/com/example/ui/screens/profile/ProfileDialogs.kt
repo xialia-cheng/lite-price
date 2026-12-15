@@ -172,7 +172,6 @@ fun LocalRelayKeyDialog(
                 shape = RoundedCornerShape(10.dp),
                 onClick = {
                     onSave(siteName, rawKey)
-                    rawKey = ""
                 },
                 enabled = !isSaving,
                 colors = ButtonDefaults.buttonColors(containerColor = tokens.brandPrimary),
@@ -240,7 +239,6 @@ fun DeleteAccountConfirmDialog(
                     shape = RoundedCornerShape(10.dp),
                     onClick = {
                         onConfirmDelete(password)
-                        password = ""
                     },
                     enabled = !isSubmitting && (isDemo || password.isNotEmpty()),
                     modifier = Modifier

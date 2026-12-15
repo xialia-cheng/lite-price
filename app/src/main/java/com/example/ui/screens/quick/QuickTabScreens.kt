@@ -153,9 +153,11 @@ private fun QuickTabScaffold(
                 }
                 if (errorMessage != null) {
                     item(key = "quick_error") {
-                        EmptyStateCard(title = "加载未完成", subtitle = errorMessage)
-                        if (onRetry != null) androidx.compose.material3.TextButton(onClick = onRetry) {
-                            Text("重试")
+                        Column {
+                            EmptyStateCard(title = "加载未完成", subtitle = errorMessage)
+                            if (onRetry != null) androidx.compose.material3.TextButton(onClick = onRetry) {
+                                Text("重试")
+                            }
                         }
                     }
                 }

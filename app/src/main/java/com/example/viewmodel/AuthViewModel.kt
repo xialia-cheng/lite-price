@@ -20,6 +20,8 @@ data class AuthUiState(
     val resetNotice: String? = null,
     val resetCooldownSeconds: Int = 0,
     val resetSucceeded: Boolean = false,
+    val isSendingResetCode: Boolean = false,
+    val isResettingPassword: Boolean = false,
 )
 
 class AuthViewModel(
@@ -106,7 +108,7 @@ class AuthViewModel(
     fun sendResetCode(email: String) {
         if (_uiState.value.isSubmitting || _uiState.value.resetCooldownSeconds > 0) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, resetSucceeded = false) }
+            _uiState.update { it.copy(isSubmitting = true, isSendingResetCode = true, errorMessage = null, resetSucceeded = false) }
             val result = try {
                 authRepository.sendResetCode(email)
             } catch (t: Throwable) {
@@ -118,6 +120,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
+                            isSendingResetCode = false,
                             resetNotice = notice,
                             errorMessage = null,
                         )
@@ -129,6 +132,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
+                            isSendingResetCode = false,
                             errorMessage = err.message ?: "发送验证码失败，请稍后重试",
                         )
                     }
@@ -145,7 +149,7 @@ class AuthViewModel(
     ) {
         if (_uiState.value.isSubmitting) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
+            _uiState.update { it.copy(isSubmitting = true, isResettingPassword = true, errorMessage = null) }
             val result = try {
                 authRepository.confirmResetPassword(email, code, newPassword)
             } catch (t: Throwable) {
@@ -157,6 +161,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
+                            isResettingPassword = false,
                             errorMessage = null,
                             resetSucceeded = true,
                         )
@@ -168,6 +173,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
+                            isResettingPassword = false,
                             errorMessage = err.message ?: "重置密码失败，请核对验证码",
                         )
                     }
