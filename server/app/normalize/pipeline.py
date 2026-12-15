@@ -237,9 +237,10 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     # the old, incorrectly monthly offer eligible until its two-day TTL ends.
     if (
         old is None
-        and source.key in {"kkam", "kkam_tysqu"}
+        and source.key in {"kkam", "kkam_tysqu", "kbb_xmang"}
         and row.get("raw_id")
-        and key["merchant_key"] == f"kkam:{row['raw_id']}"
+        and key["merchant_key"]
+        == f"{'kbb_xmang' if source.key == 'kbb_xmang' else 'kkam'}:{row['raw_id']}"
         and spec == "nonstandard"
         and "nonstandard" in row.get("risk_flags", ())
     ):

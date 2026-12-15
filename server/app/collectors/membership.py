@@ -21,6 +21,7 @@ BASE_EDITIONS = {
 # Quova's official anchors or the other shops by inference.
 EDITIONS = {
     **BASE_EDITIONS,
+    "baidu-svip": (*BASE_EDITIONS["baidu-svip"], "百度网盘vip升级svip"),
     "chatgpt-plus": ("chatgptplus", "gptplus"),
     "claude-pro": ("claudepro",),
     "cursor-pro": ("cursorpro",),
@@ -42,7 +43,7 @@ EDITIONS = {
 KKAM_BARE_GPT = re.compile(r"chatgpt(?:会员|单月|1个?月|30天|月卡|直充|代充|卡密|cdk)*")
 KKAM_VARIANT = re.compile(
     r"[两二三四五六七八九十]+个?月|(?:包|[一二两三四五六七八九十0-9])(?:年|季|周)"
-    r"|连包|续费包月|自动扣费|联名|联合会员|家庭版|团队版|企业版|pro(?:[+]|plus)|尊享版|代下|解析"
+    r"|连包|续费包月|自动扣费|联名|联合会员|家庭版|团队版|企业版|pro(?:[+]|plus)|尊享版|代下|解析|升级|补差"
 )
 ONE_MONTH = re.compile(r"(?<!\d)(?:1个?月|30天)|单月|包月|月卡|首月")
 OTHER_TERM = re.compile(
@@ -214,7 +215,9 @@ class Storefront(HTMLParser):
                 continue
             title = unicodedata.normalize("NFKC", " ".join(row["text"]))
             if re.search(
-                r"登录后|会员专享价|登录价|登录可见|会员价|美元|USD|\$", title, re.IGNORECASE
+                r"登录后|会员专享价|登录价|登录可见|会员价|美元|USD|\$",
+                title,
+                re.IGNORECASE,
             ):
                 continue
             if row["price"] is None:
@@ -455,7 +458,8 @@ def membership_rows(key, entries, url):
     """Match normalized listings after any cross-keyword deduplication."""
     official = key == "quova"
     kkam = key in {"kkam", "kkam_tysqu"}
-    editions = EDITIONS if kkam else BASE_EDITIONS
+    get_goods = kkam or key == "kbb_xmang"
+    editions = EDITIONS if get_goods else BASE_EDITIONS
     for row in entries:
         title = row["title"]
         compact = "".join(unicodedata.normalize("NFKC", title).casefold().split())
@@ -473,7 +477,7 @@ def membership_rows(key, entries, url):
         monthly = (
             str(days) == "30" if days is not None else ONE_MONTH.search(compact)
         ) and not OTHER_TERM.search(compact)
-        if kkam and (bare_gpt or KKAM_VARIANT.search(compact)):
+        if get_goods and (bare_gpt or KKAM_VARIANT.search(compact)):
             monthly = False
         try:
             if "$" in str(row["price"]):
@@ -524,7 +528,7 @@ def membership_rows(key, entries, url):
         else:
             raw_id = str(row["id"]) if row.get("id") is not None else None
             extra = {}
-            if kkam:
+            if get_goods:
                 extra["warranty_days"] = row.get("warranty_days")
                 extra["credential"] = bool(row.get("credential"))
             shop = "kkam" if kkam else key

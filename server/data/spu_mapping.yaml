@@ -182,6 +182,7 @@ spus:
   bindings:
   - source: aiprice
     product_key: quark-vip
+  - {source: kbb_xmang, product_key: quark-vip}
   - {source: kkam, product_key: quark-vip}
   - {source: kkam_tysqu, product_key: quark-vip}
   - source: aiprice
@@ -209,6 +210,7 @@ spus:
   bindings:
   - source: aiprice
     product_key: aliyun-vip
+  - {source: kbb_xmang, product_key: aliyun-vip}
   - {source: kkam, product_key: aliyun-vip}
   - {source: kkam_tysqu, product_key: aliyun-vip}
   - source: aiprice
@@ -236,6 +238,7 @@ spus:
   bindings:
   - source: aiprice
     product_key: xunlei-vip
+  - {source: kbb_xmang, product_key: xunlei-vip}
   - {source: kkam, product_key: xunlei-vip}
   - {source: kkam_tysqu, product_key: xunlei-vip}
   - source: aiprice
@@ -263,6 +266,7 @@ spus:
   bindings:
   - source: aiprice
     product_key: wps-pro
+  - {source: kbb_xmang, product_key: wps-pro}
   - {source: kkam, product_key: wps-pro}
   - {source: kkam_tysqu, product_key: wps-pro}
   - source: aiprice
@@ -443,6 +447,7 @@ spus:
   bindings:
   - source: aiprice
     product_key: youku
+  - {source: kbb_xmang, product_key: youku}
   - {source: kkam, product_key: youku}
   - {source: kkam_tysqu, product_key: youku}
   - source: aiprice

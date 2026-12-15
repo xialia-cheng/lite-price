@@ -25,7 +25,8 @@ from .membership import (
 )
 
 KKAM_URLS = {
-    key: f"https://{GUEST_HOSTS[key]}/inside/getGoods" for key in ("kkam", "kkam_tysqu")
+    key: f"https://{GUEST_HOSTS[key]}/inside/getGoods"
+    for key in ("kkam", "kkam_tysqu", "kbb_xmang")
 }
 KKAM_KEYWORDS = (
     "GPT",
@@ -45,6 +46,21 @@ KKAM_KEYWORDS = (
     "腾讯视频",
     "优酷",
 )
+XMANG_KEYWORDS = (
+    "百度网盘",
+    "夸克",
+    "阿里云盘",
+    "迅雷",
+    "WPS",
+    "哔哩哔哩",
+    "爱奇艺",
+    "腾讯视频",
+    "优酷",
+)
+POST_KEYWORDS = {
+    endpoint: XMANG_KEYWORDS if key == "kbb_xmang" else KKAM_KEYWORDS
+    for key, endpoint in KKAM_URLS.items()
+}
 # Diagnostics use only public product terms, never arbitrary titles, IDs or credentials.
 KKAM_TERMS = KKAM_KEYWORDS + (
     "腾讯音乐",
@@ -157,7 +173,7 @@ class Adapter:
             not self.guest
             or url not in KKAM_URLS.values()
             or params is not None
-            or form.get("keyWord") not in KKAM_KEYWORDS
+            or form.get("keyWord") not in POST_KEYWORDS[url]
             or form != _kkam_form(form["keyWord"])
         ):
             raise ValueError("Expected a public KKAM guest search")
@@ -376,7 +392,7 @@ def _kkam(adapter, key, url, quality):
     # One budget across all searches, including transport and server retries.
     adapter.remaining = min(adapter.remaining, 25)
     entries = {}
-    for keyword in KKAM_KEYWORDS:
+    for keyword in POST_KEYWORDS[endpoint]:
         response = adapter.read(
             endpoint,
             form=_kkam_form(keyword),

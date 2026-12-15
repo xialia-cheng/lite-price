@@ -50,6 +50,10 @@ def feeds(client, monkeypatch):
         url = default or f"https://{domain}/fixture"
         if key == "kkam":
             url = f"https://{domain}/inside/getGoods"
+        elif key == "quova":
+            url = "https://vip.quova.me"
+        elif key.startswith("kbb"):
+            url = f"https://{domain}/inside/getGoods"
         elif key == "kkam_tysqu":
             url = ""
         monkeypatch.setattr(settings, field, url)
@@ -89,6 +93,10 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
         "steam",
         "cheapshark",
         "kkam",
+        "quova",
+        "kbb",
+        "kbb_mingyang",
+        "kbb_6cdk",
         "kkam_tysqu",
         "cccsup",
         "dayu",
