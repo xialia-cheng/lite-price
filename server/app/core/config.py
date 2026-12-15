@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     aiprice_official_url: str = "https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/official-price.json"
     new_api_base: str = ""
     sub2api_pricing_url: str = ""
-    frankfurter_url: str = "https://api.frankfurter.app/latest"
+    frankfurter_url: str = "https://api.frankfurter.dev/v1/latest"
     openrouter_url: str = "https://openrouter.ai/api/v1/models"
     quova_url: str = "https://vip.quova.me"
     sinan_url: str = ""

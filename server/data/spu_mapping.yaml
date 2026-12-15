@@ -88,6 +88,8 @@ spus:
   - source: aiprice
     product_key: gemini-pro
   - source: aiprice
+    product_key: google-ai-pro
+  - source: aiprice
     title_keywords:
     - Google AI Pro
     - 月卡

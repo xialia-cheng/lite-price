@@ -73,7 +73,7 @@ def run(key, filename=None, *, status="ok"):
 
 
 def test_defaults_schedule_and_topology(feeds, monkeypatch):
-    assert endpoints()["frankfurter"] == ["https://api.frankfurter.app/latest"]
+    assert endpoints()["frankfurter"] == ["https://api.frankfurter.dev/v1/latest"]
     assert endpoints()["openrouter"] == ["https://openrouter.ai/api/v1/models"]
     assert endpoints()["quova"] == ["https://vip.quova.me"]
     for key in (
@@ -127,7 +127,7 @@ def test_exchange_rate_backfill_decimal_and_expiry(feeds, monkeypatch):
     with engine.connect() as db:
         assert query.official(db, "gpt-4o", TODAY) is None
     request, result = run("frankfurter")
-    assert dict(request.url.params) == {"from": "USD", "to": "CNY"}
+    assert dict(request.url.params) == {"base": "USD", "symbols": "CNY"}
     assert result.fetched_count == result.matched_count == 1
     with engine.connect() as db:
         assert meta(db, "usd_cny_rate") == "7.125"
@@ -349,3 +349,85 @@ def test_validation_zero_is_a_price_not_missing():
         validation('[{"model":"a","input_per_m":0},{"model":"b","input_per_m":"0"}]')
     )
     assert [row["input_per_m"] for _, row in entries] == [Decimal(0), Decimal(0)]
+
+
+@pytest.mark.parametrize("key", ["cccsup", "dayu", "kkam", "kkam_tysqu"])
+def test_guest_html_reaches_database_with_existing_spu(feeds, key):
+    run(key, "guest_ssr.html")
+    with engine.connect() as db:
+        row = db.execute(select(quotes)).one()
+    assert (row.spu_id, row.total_cents, row.stock_status) == (14, 2000, "in_stock")
+    assert (row.trust_tier, row.price_type) == ("T2", "guest_display")
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        (
+            '<html><body><div id="app">private@example.com</div><script>token="private"</script></body></html>',
+            "html_no_cards",
+        ),
+        ('{"data":{"email":"private@example.com"}}', "json_no_list"),
+        ('{"items":[{"name":"腾讯音乐 VIP","price":5}]}', "no_matching_products"),
+        ("private@example.com", "invalid_payload"),
+        (
+            "<title>安全验证</title><article>爱奇艺黄金会员 月卡 ￥1 现货</article>",
+            "access_restricted",
+        ),
+    ],
+)
+def test_guest_diagnostics(feeds, body, reason):
+    def handler(request):
+        assert request.method == "GET"
+        return httpx.Response(
+            200,
+            text=body,
+            headers={
+                "Content-Type": "text/html; charset=utf-8",
+                "Set-Cookie": "id=private",
+            },
+        )
+
+    jobs.run("cccsup", httpx.MockTransport(handler))
+    with engine.connect() as db:
+        result = db.execute(select(collector_runs)).one()
+        assert result.status == "failed"
+        assert result.error_summary.startswith(
+            reason + " HTTP 200 type=text/html bytes="
+        )
+        assert (
+            "private" not in result.error_summary
+            and "token" not in result.error_summary
+        )
+        assert ("shape=" in result.error_summary) == (reason != "access_restricted")
+        assert (
+            db.scalar(select(sources.c.last_error).where(sources.c.key == "cccsup"))
+            == "ValueError"
+        )
+        assert not db.scalar(select(func.count()).select_from(quotes))
+
+
+def test_example_public_urls(feeds, monkeypatch):
+    from dotenv import dotenv_values
+
+    env = dotenv_values(".env.example")
+    for key in ["steam", "cheapshark", "otter", "frankfurter"]:
+        url = env[key.upper() + "_URL"]
+        assert url and url.startswith("https://")
+        monkeypatch.setattr(settings, key + "_url", url)
+    with engine.begin() as db:
+        sync(db)
+    assert env["FRANKFURTER_URL"] == Settings.model_fields["frankfurter_url"].default
+
+
+def test_fx_does_not_follow_redirects(feeds):
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.host)
+        return httpx.Response(301, headers={"location": "https://other.invalid/"})
+
+    jobs.run("frankfurter", httpx.MockTransport(handler))
+    assert seen == ["api.frankfurter.dev"]
+    with engine.connect() as db:
+        assert db.scalar(select(collector_runs.c.status)) == "failed"

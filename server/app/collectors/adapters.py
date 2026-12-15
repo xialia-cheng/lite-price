@@ -14,7 +14,7 @@ from app.core.config import settings
 from app.pricing.kernel import relay, rounded
 
 from . import catalogs
-from .membership import memberships
+from .membership import PublicListingsUnavailable, memberships
 
 
 class Adapter:
@@ -26,7 +26,7 @@ class Adapter:
         self.interval = 5 if guest else 2
         self.remaining = 50
 
-    def read(self, url, *, params=None, text=False, decimal_json=False):
+    def read(self, url, *, params=None, text=False, decimal_json=False, storefront=False):
         domain = urlsplit(url).hostname
         for delay in (5, 20, 60, None):
             if not self.remaining:
@@ -53,6 +53,7 @@ class Adapter:
                     },
                 )
                 response.raise_for_status()
+                if storefront:return response
                 if text:
                     return response.text
                 return (
@@ -239,7 +240,7 @@ def collect(key, urls, client, official_url=""):
         return list(
             catalogs.frankfurter(
                 adapter.read(
-                    urls[0], params={"from": "USD", "to": "CNY"}, decimal_json=True
+                    urls[0], params={"base": "USD", "symbols": "CNY"}, decimal_json=True
                 )
             )
         )
@@ -260,8 +261,14 @@ def collect(key, urls, client, official_url=""):
             )
         return records
     if key in GUEST_HOSTS or key == "quova":
-        page = adapter.read(urls[0], params=params, text=True)
-        return list(memberships(key, page, urls[0]))
+        response = adapter.read(urls[0], params=params, text=True, storefront=True)
+        try:
+            rows=list(memberships(key,response.text,urls[0]))
+            if not rows:raise PublicListingsUnavailable("no_matching_products")
+            return rows
+        except PublicListingsUnavailable as exc:
+            exc.describe(response)
+            raise
     if key in VALIDATORS:
         return list(
             catalogs.validation(adapter.read(urls[0], params=params, text=True))

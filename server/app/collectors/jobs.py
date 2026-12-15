@@ -1,5 +1,6 @@
 """Single worker consumes both scheduled and administrator requests."""
 
+from collections import Counter
 from datetime import datetime
 
 import httpx
@@ -30,6 +31,7 @@ from app.pricing.fx import convert, save_rate
 from app.pricing.kernel import TTL_SECONDS
 
 from .adapters import collect
+from .membership import PublicListingsUnavailable
 
 
 def daily_limit(db, key, t):
@@ -136,11 +138,12 @@ def run(key, transport=None, manual=False):
                 and t - int(meta(db, "changed:" + key, t)) >= 259200
             ):
                 reason = "开放数据连续三天未更新"
+            counts = Counter() if key == "aiprice" else None
             if key == "frankfurter":
                 save_rate(db, src, records[0][1], t)
                 matched = 1
             else:
-                matched = ingest(db, src, records, t, unchanged)
+                matched = ingest(db, src, records, t, unchanged, counts=counts)
             if not meta(db, "first:" + str(src.id)):
                 set_meta(db, "first:" + str(src.id), t)
             table = relay_quotes if src.schedule_tier == "B" else quotes
@@ -171,6 +174,8 @@ def run(key, transport=None, manual=False):
                 freshness={"fresh": fresh, "total": len(times), "unchanged": unchanged},
                 deviations=sorted(deviations, key=lambda x: -x["spread"])[:20],
             )
+            if counts is not None:
+                quality["freshness"]["quote_counts"] = dict(counts)
             db.execute(
                 insert(collector_runs).values(
                     source_id=src.id,
@@ -201,6 +206,10 @@ def run(key, transport=None, manual=False):
             and exc.response.status_code in (403, 429)
         )
         summary = f"HTTP {exc.response.status_code}" if blocked else type(exc).__name__
+        detail = summary
+        if isinstance(exc, PublicListingsUnavailable):
+            summary = "ValueError"
+            detail = exc.summary
         with engine.begin() as db:
             db.execute(
                 update(sources)
@@ -219,7 +228,7 @@ def run(key, transport=None, manual=False):
                     status="failed",
                     fetched_count=0,
                     matched_count=0,
-                    error_summary=summary,
+                    error_summary=detail,
                 )
             )
             set_meta(db, "lease:" + key, 0)

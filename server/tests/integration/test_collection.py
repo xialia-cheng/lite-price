@@ -351,6 +351,19 @@ def test_public_aiprice_snapshots(enabled, monkeypatch):
         assert db.scalar(select(func.count()).select_from(price_history)) == 1
     c = enabled
     data = c.get("/v1/spu/1", headers=c.admin).json()
+    counts = c.get("/v1/admin/collector-runs", headers=c.admin).json()["items"][0][
+        "freshness"
+    ]["quote_counts"]
+    assert counts == {
+        "credential": 2,
+        "unmatched": 1,
+        "matched": 2,
+        "below_anchor": 1,
+        "rankable": 1,
+    }
+    assert [d["name"] for d in c.get("/v1/deals", headers=c.admin).json()["items"]] == [
+        "Claude Pro"
+    ]
     # The 11.50 aggregate is below 30% of the 104.00 App Store anchor.
     assert data["deal"]["lowest_cents"] is None
     assert data["quotes"][0]["total_cents"] == 1150
@@ -369,3 +382,21 @@ def test_public_aiprice_snapshots(enabled, monkeypatch):
         item["raw_title"]
         for item in c.get("/v1/admin/unmatched", headers=c.admin).json()["items"]
     ] == ["Cursor"]
+
+
+def test_aiprice_google_name_without_slug(enabled):
+    # The registry display name is also the adapter fallback when no slug exists.
+    payload = {
+        "items": [
+            {"product": "Google AI Pro", "lowest_cny": 88.9, "in_stock_offers": 2},
+            {
+                "product_key": "google-ai-pro",
+                "product": "Google AI Pro 共享账号",
+                "lowest_cny": 1,
+                "in_stock_offers": 1,
+            },
+        ]
+    }
+    collect("aiprice", payload)
+    deals = enabled.get("/v1/deals", headers=enabled.admin).json()["items"]
+    assert [(d["name"], d["lowest_cents"]) for d in deals] == [("Google AI Pro", 8890)]

@@ -114,7 +114,7 @@ def snapshot(db, sid, t, revoked=()):
     )
 
 
-def _stage(db, source, row, t, unchanged, pending):
+def _stage(db, source, row, t, unchanged, pending, counts=None):
     verified = min(t, row.get("source_timestamp") or t)
     product = match(source.key, row)
     title = norm(
@@ -188,6 +188,8 @@ def _stage(db, source, row, t, unchanged, pending):
             )
         )
     if not product:
+        if counts is not None:
+            counts["credential" if credential else "unmatched"] += 1
         return None
     sid = product["id"]
     warranty = row.get("warranty_days")
@@ -410,7 +412,7 @@ def normalize(db, source, row, t, unchanged=False):
     return sid
 
 
-def ingest(db, source, records, t, unchanged=False):
+def ingest(db, source, records, t, unchanged=False, *, counts=None):
     pending = defaultdict(dict)
     touched = {}
     anchor_keys = set()
@@ -433,7 +435,7 @@ def ingest(db, source, records, t, unchanged=False):
             db.execute(delete(table).where(table.c.source_id == source.id))
     for kind, row in records:
         if kind == "quote":
-            sid = _stage(db, source, row, t, unchanged, pending)
+            sid = _stage(db, source, row, t, unchanged, pending, counts)
             if not sid:
                 continue
             touched[sid] = min(t, row.get("source_timestamp") or t)
@@ -472,6 +474,42 @@ def ingest(db, source, records, t, unchanged=False):
         if sid not in touched and not anchor_keys.intersection(product_keys(product)):
             continue
         revoked = _settle(db, product, t, pending[sid])
+        if counts is not None and sid in touched:
+            # Only count distinct offers in this snapshot, after anchor/peer checks.
+            rows = db.execute(
+                market_rows(quotes).where(
+                    quotes.c.spu_id == sid, quotes.c.source_id == source.id
+                )
+            )
+            for q in rows:
+                if (source.id, q.merchant_key, q.spec_fingerprint) not in pending[sid]:
+                    continue
+                counts["matched"] += 1
+                if rankable([q], t, product["risk_level"]):
+                    counts["rankable"] += 1
+                elif not kernel.trusted(q):
+                    counts["untrusted"] += 1
+                elif product["risk_level"] == "high" or "credential" in q.risk_flags:
+                    counts["credential"] += 1
+                elif q.ttl_expires_at <= t:
+                    counts["expired"] += 1
+                elif q.stock_status != "in_stock":
+                    counts["not_in_stock"] += 1
+                elif q.spec_match != "exact":
+                    counts["nonstandard"] += 1
+                elif q.is_outlier:
+                    counts[
+                        next(
+                            (
+                                flag
+                                for flag in ("below_anchor", "below_median")
+                                if flag in q.risk_flags
+                            ),
+                            "outlier",
+                        )
+                    ] += 1
+                else:
+                    counts["excluded"] += 1
         if sid in touched and kernel.trusted(source):
             at = touched[sid]
             if at + kernel.TTL_SECONDS["open_data"] > t:
