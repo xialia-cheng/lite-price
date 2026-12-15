@@ -1,0 +1,141 @@
+from collections import Counter
+
+from sqlalchemy import event, insert, select
+
+from app import worker
+from app.auth import routes
+from app.core.db import engine, transaction
+from app.core.schema import (
+    favorites,
+    price_history,
+    quotes,
+    relay_quotes,
+    sources,
+    spu,
+    users,
+)
+
+DAY = 86400
+
+
+def test_catalog_sql_budgets(client):
+    with transaction() as db:
+        uid = db.scalar(select(users.c.id).where(users.c.role == "admin"))
+        products = db.scalars(
+            select(spu.c.id).where(spu.c.risk_level == "normal")
+        ).all()
+        assert len(products) >= 10
+        db.execute(
+            insert(favorites),
+            [
+                dict(user_id=uid, target_type="spu", target_id=str(sid), created_at=1)
+                for sid in products
+            ],
+        )
+    statements = Counter()
+
+    def count(conn, cursor, sql, parameters, context, executemany):
+        if sql.lstrip().upper().startswith("SELECT"):
+            statements["queries"] += 1
+
+    def get(path, limit):
+        statements.clear()
+        result = client.get(path, headers=client.admin)
+        assert result.status_code == 200
+        assert 1 <= statements["queries"] <= limit, (path, statements)
+        return result.json()
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        get("/v1/deals", 4)
+        get(f"/v1/spu/{products[0]}", 5)
+        assert len(get("/v1/favorites/changes", 4)["items"]) == len(products)
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+
+
+def test_last_active_admin_cannot_delete(client):
+    response = client.request(
+        "DELETE", "/v1/me", headers=client.admin, json={"password": "password"}
+    )
+    assert response.status_code == 403
+    assert response.json()["code"] == "forbidden"
+    assert client.get("/v1/me", headers=client.admin).status_code == 200
+
+    with transaction() as db:
+        routes.create_user(
+            db, "second-admin@example.com", routes.hasher.hash("password"), role="admin"
+        )
+    result = client.request(
+        "DELETE", "/v1/me", headers=client.admin, json={"password": "password"}
+    )
+    assert result.status_code == 200
+
+
+def test_save_rejects_oversized_text(client):
+    response = client.post(
+        "/v1/favorites",
+        headers=client.admin,
+        json={"target_type": "spu", "target_id": "a" * 1025},
+    )
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_request"
+
+
+def test_cleanup_only_removes_expired_rows_past_retention(client, monkeypatch):
+    instant = 2_000_000_000
+    monkeypatch.setattr(worker, "now", lambda: instant)
+    with transaction() as db:
+        sid = db.scalar(select(spu.c.id).limit(1))
+        source = db.scalar(select(sources.c.id).limit(1))
+        for key, offset in [("old", 1), ("kept", 0)]:
+            db.execute(
+                insert(quotes).values(
+                    spu_id=sid,
+                    source_id=source,
+                    merchant_key=key,
+                    merchant_name=key,
+                    delivery="direct",
+                    spec_fingerprint=key,
+                    price_cents=100,
+                    total_cents=100,
+                    stock_status="in_stock",
+                    spec_match="exact",
+                    risk_flags=[],
+                    collected_at=instant - 60 * DAY,
+                    verified_at=instant - 60 * DAY,
+                    updated_at=instant - 60 * DAY,
+                    ttl_expires_at=instant - 30 * DAY - offset,
+                )
+            )
+            db.execute(
+                insert(relay_quotes).values(
+                    source_id=source,
+                    site_name=key,
+                    recharge_price=1,
+                    recharge_verified=1,
+                    group_name="test",
+                    group_ratio=1,
+                    model_key="test",
+                    model_ratio=1,
+                    completion_ratio=1,
+                    effective_ratio=1,
+                    collected_at=instant - 20 * DAY,
+                    ttl_expires_at=instant - 7 * DAY - offset,
+                )
+            )
+            db.execute(
+                insert(price_history).values(
+                    spu_id=sid,
+                    source_id=source,
+                    merchant_key=key,
+                    total_cents=100,
+                    stock_status="in_stock",
+                    recorded_at=instant - 365 * DAY - offset,
+                )
+            )
+    worker.cleanup()
+    with engine.connect() as db:
+        assert db.scalars(select(quotes.c.merchant_key)).all() == ["kept"]
+        assert db.scalars(select(relay_quotes.c.site_name)).all() == ["kept"]
+        assert db.scalars(select(price_history.c.merchant_key)).all() == ["kept"]

@@ -191,9 +191,8 @@ def test_validation_is_not_an_official_anchor(feeds):
         assert query.official(db, "gpt-4o", TODAY) == 1781
         assert not db.execute(select(quotes)).first()
         assert db.scalar(select(func.count()).select_from(official_prices)) == 5
-    assert list(
-        validation("| Model | Input ($/1M) |\n| --- | --- |\n| gpt-4o | $0.05 |")
-    )[0][1]["input_per_m"] == Decimal("0.05")
+    rows = validation("| Model | Input ($/1M) |\n| --- | --- |\n| gpt-4o | $0.05 |")
+    assert next(iter(rows))[1]["input_per_m"] == Decimal("0.05")
 
 
 def test_compute_and_game_whitelists(feeds, monkeypatch):

@@ -110,7 +110,7 @@ VOID_TAGS = {
 }
 PRODUCT_CLASS = re.compile(
     r"(?:^|[\s_-])(?:goods|product|commodity|offer)(?:[-_](?:item|card|row|box|tile))(?=$|[\s_-])",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -131,7 +131,7 @@ class Storefront(HTMLParser):
             or re.search(
                 r"(?:^|\s)(?:hidden|d-none|old-price|original-price|vip-price|member-price)(?:$|\s)",
                 attrs.get("class") or "",
-                re.I,
+                re.IGNORECASE,
             )
             or attrs.get("aria-hidden") == "true"
             or re.search(
@@ -214,7 +214,7 @@ class Storefront(HTMLParser):
                 continue
             title = unicodedata.normalize("NFKC", " ".join(row["text"]))
             if re.search(
-                r"登录后|会员专享价|登录价|登录可见|会员价|美元|USD|\$", title, re.I
+                r"登录后|会员专享价|登录价|登录可见|会员价|美元|USD|\$", title, re.IGNORECASE
             ):
                 continue
             if row["price"] is None:
@@ -342,7 +342,7 @@ def listings(template, text):
     if re.search(
         r"<title[^>]*>\s*(?:登录|请登录|验证码|安全验证|just a moment|access denied|sign in)|cf-chl-|g-recaptcha|请先登录|请完成安全验证",
         text,
-        re.I,
+        re.IGNORECASE,
     ):
         raise PublicListingsUnavailable("access_restricted")
     if text.startswith("<"):

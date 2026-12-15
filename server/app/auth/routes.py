@@ -1,14 +1,13 @@
 import hmac
 import secrets
 import uuid
-from contextlib import contextmanager
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Query, Request
 from sqlalchemy import delete, func, insert, select, update
 
-from app.core.db import engine
+from app.core.db import transaction
 from app.core.schema import (
     audit_log,
     invite_codes,
@@ -39,13 +38,6 @@ def audit(db, action, uid, addr, detail=None):
     )
 
 
-@contextmanager
-def transaction(write=True):
-    with engine.begin() as db:
-        db.exec_driver_sql("BEGIN IMMEDIATE" if write else "BEGIN")
-        yield db
-
-
 def count(db, table, *conditions):
     return db.scalar(select(func.count()).select_from(table).where(*conditions))
 
@@ -56,9 +48,10 @@ def guard(request, key, scope, limit=120, seconds=60):
             error("rate_limited", 429, seconds)
 
 
-def current(db, request, admin=False):
+def current(db, request, admin=False, *, check_rate=True):
     claims = decode(request.headers.get("authorization", ""))
-    guard(request, claims["sub"], "query")
+    if check_rate:
+        guard(request, claims["sub"], "query")
     user = db.execute(select(users).where(users.c.id == claims["sub"])).first()
     if (
         not user
@@ -267,29 +260,45 @@ def rotate(db, uid, hashed):
     ).one()
 
 
+def reset_candidate(db, email):
+    c = reset_codes.c
+    row = db.execute(
+        select(reset_codes).where(c.email == email).order_by(c.id.desc()).limit(1)
+    ).first()
+    uid = db.scalar(
+        select(users.c.id).where(users.c.email == email, users.c.status == "active")
+    )
+    if not uid or not row or row.used or row.attempts >= 5:
+        error("invalid_reset_code")
+    if row.expires_at <= now():
+        error("reset_code_expired")
+    return uid, row
+
+
 @router.post("/auth/reset-confirm", response_description="成功")
 def reset_confirm(body: m.Confirm, request: Request) -> m.Ok:
     email = body.email.lower()
     guard(request, digest("email", email), "confirm")
+    submitted = digest("reset", email + ":" + body.code)
+    with transaction(False) as db:
+        uid, candidate = reset_candidate(db, email)
+    matches = hmac.compare_digest(candidate.code_hash, submitted)
+    hashed = hasher.hash(body.new_password) if matches else None
     with transaction() as db:
-        c = reset_codes.c
-        row = db.execute(
-            select(reset_codes).where(c.email == email).order_by(c.id.desc()).limit(1)
-        ).first()
-        uid = db.scalar(
-            select(users.c.id).where(users.c.email == email, users.c.status == "active")
-        )
-        if not uid or not row or row.used or row.attempts >= 5:
+        fresh_uid, row = reset_candidate(db, email)
+        if (
+            fresh_uid != uid
+            or row.id != candidate.id
+            or row.code_hash != candidate.code_hash
+        ):
             error("invalid_reset_code")
-        if row.expires_at <= now():
-            error("reset_code_expired")
-        if hmac.compare_digest(row.code_hash, digest("reset", email + ":" + body.code)):
-            rotate(db, uid, hasher.hash(body.new_password))
+        if matches:
+            rotate(db, uid, hashed)
             audit(db, "reset", uid, ip(request))
             return m.Ok()
         db.execute(
             update(reset_codes)
-            .where(c.id == row.id)
+            .where(reset_codes.c.id == row.id)
             .values(attempts=row.attempts + 1, used=int(row.attempts >= 4))
         )
     error("invalid_reset_code")
@@ -303,21 +312,41 @@ def me(request: Request) -> m.User:
 
 @router.post("/me/change-password", response_description="成功")
 def change(body: m.Change, request: Request) -> m.Token:
+    previous = verify_user(request, body.old_password)
+    hashed = hasher.hash(body.new_password)
     with transaction() as db:
-        user = current(db, request)
-        if not verify(user.password_hash, body.old_password):
-            error("invalid_credentials", 401)
-        updated = rotate(db, user.id, hasher.hash(body.new_password))
+        user = verified_current(db, request, previous)
+        updated = rotate(db, user.id, hashed)
         audit(db, "change_password", user.id, ip(request))
         return m.Token(token=token(updated))
 
 
+def verify_user(request, password):
+    with transaction(False) as db:
+        user = current(db, request)
+    if not verify(user.password_hash, password):
+        error("invalid_credentials", 401)
+    return user
+
+
+def verified_current(db, request, previous):
+    user = current(db, request, check_rate=False)
+    if user.id != previous.id or user.password_hash != previous.password_hash:
+        error("unauthorized", 401)
+    return user
+
+
 @router.delete("/me", response_description="成功")
 def remove(body: m.Delete, request: Request) -> m.Ok:
+    previous = verify_user(request, body.password)
     with transaction() as db:
-        user = current(db, request)
-        if not verify(user.password_hash, body.password):
-            error("invalid_credentials", 401)
+        user = verified_current(db, request, previous)
+        if (
+            user.role == "admin"
+            and count(db, users, users.c.role == "admin", users.c.status == "active")
+            <= 1
+        ):
+            error("forbidden", 403)
         repository.purge(db, user.id)
         db.execute(delete(reset_codes).where(reset_codes.c.email == user.email))
         db.execute(

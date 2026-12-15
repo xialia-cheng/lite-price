@@ -46,6 +46,8 @@ def save(db, table, user_id, body, t, replace=False):
 
     values = body.model_dump()
     for k, v in values.items():
+        if isinstance(v, str) and len(v) > 1024:
+            error("invalid_request")
         if (
             (k.endswith("_cents") or k in ("expires_at", "warranty_until", "spu_id"))
             and v is not None

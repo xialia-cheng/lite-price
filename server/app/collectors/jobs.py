@@ -1,5 +1,7 @@
 """Single worker consumes both scheduled and administrator requests."""
 
+import json
+import logging
 from collections import Counter
 from datetime import datetime
 
@@ -16,7 +18,7 @@ from app.catalog.registry import (
     sync,
 )
 from app.core.config import settings
-from app.core.db import engine
+from app.core.db import engine, transaction
 from app.core.schema import (
     collector_runs,
     official_prices,
@@ -33,6 +35,7 @@ from app.pricing.kernel import TTL_SECONDS
 from .adapters import collect
 from .membership import PublicListingsUnavailable
 
+logger = logging.getLogger(__name__)
 
 KKAM_SOURCES = {"kkam", "kkam_tysqu"}
 
@@ -90,8 +93,7 @@ def enqueue(db, key):
 def notify(key, reason):
     if not settings.admin_email:
         return
-    with engine.begin() as db:
-        db.exec_driver_sql("BEGIN IMMEDIATE")
+    with transaction() as db:
         if now() - int(meta(db, "alert:" + key, 0)) < 86400:
             return
         set_meta(db, "alert:" + key, now())
@@ -102,9 +104,8 @@ def run(key, transport=None, manual=False):
     if not settings.collector_enabled:
         return
     start = now()
-    with engine.begin() as db:
-        db.exec_driver_sql("BEGIN IMMEDIATE")
-        sync(db)
+    with transaction() as db:
+        sync(db, source_key=key)
         src = db.execute(select(sources).where(sources.c.key == key)).first()
         if not src or not src.enabled or int(meta(db, "lease:" + key, 0)) > start:
             return
@@ -133,8 +134,7 @@ def run(key, transport=None, manual=False):
             raise ValueError("Empty response")
         t = now()
         fetched = (collection_quality or {}).get("fetched", len(records))
-        with engine.begin() as db:
-            db.exec_driver_sql("BEGIN IMMEDIATE")
+        with transaction() as db:
             records = list(market_quotes(db, records, t))
             fingerprint = digest(
                 [PRODUCTS, records]
@@ -161,8 +161,17 @@ def run(key, transport=None, manual=False):
             if not meta(db, "first:" + str(src.id)):
                 set_meta(db, "first:" + str(src.id), t)
             table = relay_quotes if src.schedule_tier == "B" else quotes
+            observed = (
+                relay_quotes.c.collected_at
+                if table is relay_quotes
+                else quotes.c.verified_at
+            )
             times = db.scalars(
-                select(table.c.ttl_expires_at).where(table.c.source_id == src.id)
+                select(table.c.ttl_expires_at).where(
+                    table.c.source_id == src.id,
+                    observed > t - 30 * 86400,
+                    observed <= t,
+                )
             ).all()
             fresh = sum(x > t for x in times)
             if fresh * 2 < len(times):
@@ -220,7 +229,10 @@ def run(key, transport=None, manual=False):
                 )
             )
             set_meta(db, "lease:" + key, 0)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - boundary must not leak exception details
+        logger.warning(
+            json.dumps(dict(event="collection_failed", error=type(exc).__name__))
+        )
         failures = src.consecutive_failures + 1
         blocked = (
             key in GUEST_HOSTS
@@ -232,7 +244,7 @@ def run(key, transport=None, manual=False):
         if isinstance(exc, PublicListingsUnavailable):
             summary = "ValueError"
             detail = exc.summary
-        with engine.begin() as db:
+        with transaction() as db:
             db.execute(
                 update(sources)
                 .where(sources.c.id == src.id)

@@ -8,6 +8,8 @@ import httpx
 
 from app.core.config import settings as cfg
 
+logger = logging.getLogger(__name__)
+
 
 class MailSender:
     def send(self, email, code):
@@ -20,7 +22,7 @@ class MailSender:
     def deliver(self, email, subject, body):
         try:
             if cfg.mail_provider == "console":
-                logging.warning(
+                logger.warning(
                     json.dumps({"development_mail": body}, ensure_ascii=False)
                 )
             elif cfg.mail_provider == "resend":
@@ -48,5 +50,7 @@ class MailSender:
                 ) as smtp:
                     smtp.login(cfg.smtp_user, cfg.smtp_password.get_secret_value())
                     smtp.send_message(msg)
-        except Exception:
-            logging.error('{"event":"mail_failed"}')
+        except Exception as exc:  # noqa: BLE001 - boundary must not leak exception details
+            logger.error(
+                json.dumps(dict(event="mail_failed", error=type(exc).__name__))
+            )

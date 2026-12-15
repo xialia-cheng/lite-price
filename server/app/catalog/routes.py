@@ -3,17 +3,19 @@ from typing import Literal
 
 from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.auth.models import Ok
-from app.auth.routes import audit, current, ip, transaction
+from app.auth.routes import audit, current, ip
 from app.collectors.jobs import enqueue
+from app.core.db import transaction
 from app.core.schema import (
     categories,
     collector_runs,
     favorites,
     ledger,
     merchant_notes,
+    quotes,
     raw_offers,
     sources,
     spu,
@@ -74,37 +76,61 @@ def changes(db, user):
     result = []
     t = now()
     today = datetime.fromtimestamp(t, ZONE).date().isoformat()
-    for row in repository.records(db, favorites, user.id):
-        if row.target_type != "spu":
-            continue
-        c = spu_daily_stats.c
-        product = db.execute(
-            select(spu).where(
-                spu.c.id == row.target_id,
-                spu.c.status == "active",
-                spu.c.risk_level == "normal",
-            )
-        ).first()
-        active = rankable(query.offers(db, product, t), t) if product else []
-        previous = (
-            db.scalar(
-                select(c.lowest_cents)
-                .where(
-                    c.spu_id == row.target_id,
-                    c.date < today,
-                    c.lowest_cents.is_not(None),
-                )
-                .order_by(c.date.desc())
-                .limit(1)
-            )
-            if product
-            else None
+    f = favorites.c
+    eligible_ids = (
+        select(spu.c.id)
+        .join(favorites, f.target_id == spu.c.id)
+        .where(
+            f.user_id == user.id,
+            f.target_type == "spu",
+            spu.c.status == "active",
+            spu.c.risk_level == "normal",
         )
+    )
+    saved = db.execute(
+        select(f.id, spu.c.id.label("spu_id"))
+        .select_from(
+            favorites.outerjoin(
+                spu,
+                (spu.c.id == f.target_id)
+                & (spu.c.status == "active")
+                & (spu.c.risk_level == "normal"),
+            )
+        )
+        .where(f.user_id == user.id, f.target_type == "spu")
+        .order_by(f.id)
+    ).all()
+    if not saved:
+        return result
+    groups = query.grouped(
+        db, query.offers_stmt(t).where(quotes.c.spu_id.in_(eligible_ids))
+    )
+    c = spu_daily_stats.c
+    previous_ranked = (
+        select(
+            c.spu_id,
+            c.lowest_cents,
+            func.row_number()
+            .over(partition_by=c.spu_id, order_by=c.date.desc())
+            .label("n"),
+        )
+        .where(c.spu_id.in_(eligible_ids), c.date < today, c.lowest_cents.is_not(None))
+        .subquery()
+    )
+    previous = dict(
+        db.execute(
+            select(previous_ranked.c.spu_id, previous_ranked.c.lowest_cents).where(
+                previous_ranked.c.n == 1
+            )
+        ).all()
+    )
+    for row in saved:
+        active = rankable(groups.get(row.spu_id, ()), t)
         result.append(
             m.ChangeItem(
                 id=row.id,
                 current_cents=min((q.total_cents for q in active), default=None),
-                previous_cents=previous,
+                previous_cents=previous.get(row.spu_id),
             )
         )
     return result
@@ -188,12 +214,12 @@ def perks(
 def deals(
     request: Request,
     response: Response,
-    category: str = None,
-    q: str = None,
-    sort: str = None,
-    budget_max_cents: int = None,
-    section: Literal["standard", "high_risk"] = None,
-    cursor: str = None,
+    category: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
+    q: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
+    sort: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
+    budget_max_cents: int = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
+    section: Literal["standard", "high_risk"] = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
+    cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageDeal:
@@ -225,7 +251,7 @@ def history(
     request: Request,
     response: Response,
     id: int,
-    days: int = None,
+    days: int = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.History:
     with transaction(False) as db:
@@ -241,7 +267,7 @@ def search(
     request: Request,
     response: Response,
     q: str,
-    cursor: str = None,
+    cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageResult:
@@ -257,9 +283,9 @@ def search(
 def sites(
     request: Request,
     response: Response,
-    sort: str = None,
-    view: Literal["curated", "lowest"] = None,
-    cursor: str = None,
+    sort: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
+    view: Literal["curated", "lowest"] = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
+    cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageSite:
@@ -281,15 +307,16 @@ def site(
     with transaction(False) as db:
         user = current(db, request, False)
         t = now()
-        rows = [r for r in query.relay_rows(db, t) if r.source_id == id]
+        rows = query.relay_rows(db, t, source_id=id)
         if not rows:
             error("not_found", 404)
+        prices = query.official_by_model(db, t)
         value = m.SiteDetail(
             site=query.site(
                 next((r for r in rows if r.rankable and r.ttl_expires_at > t), rows[0]),
                 t,
             ),
-            rates=[query.rate(db, r, t) for r in rows],
+            rates=[query.rate(r, prices.get(r.model_key)) for r in rows],
         )
         return cached(user, value, response, if_none_match)
 
@@ -319,7 +346,7 @@ def model(
 def changes_list(
     request: Request,
     response: Response,
-    cursor: str = None,
+    cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageChangeItem:
@@ -333,8 +360,8 @@ def changes_list(
 def expiring(
     request: Request,
     response: Response,
-    days: int = None,
-    cursor: str = None,
+    days: int = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
+    cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageLedger:
@@ -364,7 +391,7 @@ def expiring(
 def run_log(
     request: Request,
     response: Response,
-    cursor: str = None,
+    cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageRun:
@@ -378,7 +405,7 @@ def run_log(
 def unmatched(
     request: Request,
     response: Response,
-    cursor: str = None,
+    cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageRaw:
@@ -403,7 +430,7 @@ def unmatched(
 def list_favorites(
     request: Request,
     response: Response,
-    cursor: str = None,
+    cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageFavorite:
@@ -433,7 +460,7 @@ def delete_favorites(request: Request, id: int) -> Ok:
 def list_ledger(
     request: Request,
     response: Response,
-    cursor: str = None,
+    cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageLedger:
@@ -471,7 +498,7 @@ def put_ledger(request: Request, body: m.Ledger) -> m.Ledger:
 def list_merchant_notes(
     request: Request,
     response: Response,
-    cursor: str = None,
+    cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageNote:

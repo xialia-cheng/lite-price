@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import datetime, timedelta
 from decimal import Decimal
 from statistics import median
@@ -5,6 +6,7 @@ from statistics import median
 from sqlalchemy import func, select
 
 from app.core.schema import (
+    app_meta,
     merchant_notes,
     official_prices,
     quotes,
@@ -40,7 +42,7 @@ def history_rows(db, sid):
     ).all()
 
 
-def history(db, p, t, days):
+def history(db, p, t, days, rows=None):
     if not 1 <= days <= 36500:
         error("invalid_request")
     start = (
@@ -52,7 +54,7 @@ def history(db, p, t, days):
             min_cents=r.lowest_cents,
             avg_cents=r.avg_cents if r.avg_cents is not None else r.lowest_cents,
         )
-        for r in history_rows(db, p.id)
+        for r in (history_rows(db, p.id) if rows is None else rows)
         if r.date >= start and p.risk_level == "normal"
     ]
     duration = p.spec.get("duration_days")
@@ -61,27 +63,37 @@ def history(db, p, t, days):
     )
 
 
-def offers(db, p, t):
-    return db.execute(
+def offers_stmt(t):
+    return (
         market_rows(quotes)
         .add_columns(sources.c.name.label("source_name"), sources.c.health)
         .where(
-            quotes.c.spu_id == p.id,
             quotes.c.verified_at > t - 30 * 86400,
             quotes.c.verified_at <= t,
         )
         .order_by(quotes.c.id)
-    ).all()
+    )
 
 
-def deal(db, p, t, rows):
+def offers(db, p, t):
+    return db.execute(offers_stmt(t).where(quotes.c.spu_id == p.id)).all()
+
+
+def grouped(db, stmt):
+    groups = defaultdict(list)
+    for row in db.execute(stmt):
+        groups[row.spu_id].append(row)
+    return groups
+
+
+def deal(db, p, t, rows, past_rows=None):
     valid = rankable(rows, t, p.risk_level)
     past = [
         (
             int(datetime.fromisoformat(r.date).replace(tzinfo=ZONE).timestamp()),
             r.lowest_cents,
         )
-        for r in history_rows(db, p.id)
+        for r in (history_rows(db, p.id) if past_rows is None else past_rows)
         if p.risk_level == "normal"
     ]
     stats = kernel.statistics(valid, t, past)
@@ -112,15 +124,34 @@ def deals(db, t, category, q, sort, budget, section):
         keys.update(r["key"] for r in CATEGORIES if r["parent_key"] in keys)
     out = []
     high = section == "high_risk"
-    for p in db.execute(select(spu).where(spu.c.status == "active").order_by(spu.c.id)):
-        if (
-            (p.risk_level == "high") != high
-            or (category and p.category_key not in keys)
-            or (q and q.casefold() not in p.name.casefold())
-        ):
-            continue
-        rows = offers(db, p, t)
-        d = deal(db, p, t, rows)
+    selected = select(spu).where(
+        spu.c.status == "active",
+        spu.c.risk_level == "high" if high else spu.c.risk_level != "high",
+    )
+    if category:
+        selected = selected.where(spu.c.category_key.in_(keys))
+    products = [
+        p
+        for p in db.execute(selected.order_by(spu.c.id))
+        if not q or q.casefold() in p.name.casefold()
+    ]
+    if not products:
+        return []
+    ids = selected.with_only_columns(spu.c.id)
+    quotes_by_id = grouped(db, offers_stmt(t).where(quotes.c.spu_id.in_(ids)))
+    c = spu_daily_stats.c
+    history_by_id = (
+        grouped(
+            db,
+            select(spu_daily_stats)
+            .where(c.spu_id.in_(ids), c.lowest_cents.is_not(None))
+            .order_by(c.date),
+        )
+        if not high
+        else {}
+    )
+    for p in products:
+        d = deal(db, p, t, quotes_by_id.get(p.id, ()), history_by_id.get(p.id, ()))
         if not high and d.lowest_cents is None:
             continue
         if budget is not None and (d.lowest_cents is None or d.lowest_cents > budget):
@@ -173,11 +204,12 @@ def detail(db, p, t, uid):
         eligible = bool(rankable([row], t, p.risk_level))
         output.append(((not eligible, quote.total_cents, quote.degraded), quote))
     output.sort(key=lambda item: item[0])  # Stable ties retain quote id order.
+    past = history_rows(db, p.id)
     return m.Detail(
-        deal=deal(db, p, t, rows),
+        deal=deal(db, p, t, rows, past),
         spec=p.spec,
         quotes=[quote for _, quote in output],
-        history=history(db, p, t, 90),
+        history=history(db, p, t, 90, past),
     )
 
 
@@ -217,7 +249,7 @@ def search(db, q, t):
     return [m.Result(type=kind, key=k, name=n) for kind, k, n in sorted(set(found))]
 
 
-def relay_rows(db, t, model=None):
+def relay_rows(db, t, model=None, *, source_id=None):
     stmt = (
         market_rows(relay_quotes)
         .where(relay_quotes.c.collected_at > t - 604800)
@@ -225,6 +257,8 @@ def relay_rows(db, t, model=None):
     )
     if model:
         stmt = stmt.where(relay_quotes.c.model_key == model)
+    if source_id is not None:
+        stmt = stmt.where(relay_quotes.c.source_id == source_id)
     return db.execute(stmt).all()
 
 
@@ -250,7 +284,13 @@ def sites(db, t, view, model=None):
                 .group_by(sources.c.id)
             ).all()
         )
-        from app.catalog.registry import meta
+        first = dict(
+            db.execute(
+                select(app_meta.c.key, app_meta.c.value).where(
+                    app_meta.c.key.like("first:%")
+                )
+            ).all()
+        )
 
         rows = [
             r
@@ -258,7 +298,7 @@ def sites(db, t, view, model=None):
             if r.recharge_verified
             and (r.availability or 0) >= Decimal("0.99")
             and mid / 5 <= r.effective_ratio <= mid
-            and t - int(meta(db, "first:" + str(r.source_id), ages[r.source_id]))
+            and t - int(first.get(f"first:{r.source_id}") or ages[r.source_id])
             >= 2592000
         ]
     unique = {}
@@ -276,8 +316,19 @@ def official(db, key, t):
     )
 
 
-def rate(db, r, t, calc=None):
-    price = official(db, r.model_key, t)
+def official_by_model(db, t, model=None):
+    c = official_prices.c
+    stmt = anchors(t).add_columns(c.product_key).where(c.channel == "api")
+    if model:
+        stmt = stmt.where(c.product_key == model)
+    ordered = stmt.order_by(c.checked_at.desc(), c.id.desc())
+    result = {}
+    for price, key in db.execute(ordered):
+        result.setdefault(key, price)
+    return result
+
+
+def rate(r, price, calc=None):
     result = calc or r
     amount = result.input_cny_per_m
     return m.Rate(
@@ -297,6 +348,7 @@ def calculate(db, body, t):
     if not 0 < body.recharge_price <= 100000 or not 0 <= body.group_ratio <= 100000:
         error("invalid_request")
     rates = []
+    prices = official_by_model(db, t, body.model_key)
     for r in relay_rows(db, t, body.model_key):
         if not kernel.trusted(r) or r.ttl_expires_at <= t:
             continue
@@ -307,7 +359,7 @@ def calculate(db, body, t):
             r.completion_ratio,
             r.cache_ratio,
         )
-        rates.append(rate(db, r, t, result))
+        rates.append(rate(r, prices.get(r.model_key), result))
     return m.Calculation(
         effective_ratio=kernel.relay(
             body.recharge_price, body.group_ratio, 1, 1

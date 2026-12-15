@@ -3,9 +3,11 @@
 import random
 import time
 from collections import Counter
+from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
 from threading import Lock
+from typing import ClassVar
 from urllib.parse import urlsplit
 
 import httpx
@@ -65,6 +67,7 @@ KKAM_TERMS = KKAM_KEYWORDS + (
     "生图",
     "基础课",
 )
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
 
 def _kkam_form(keyword):
@@ -72,14 +75,72 @@ def _kkam_form(keyword):
 
 
 class Adapter:
-    lock = Lock()
-    last = {}
+    _domains_guard = Lock()
+    _domain_locks: ClassVar[dict[str | None, Lock]] = {}
+    last: ClassVar[dict[str | None, tuple[float, int]]] = {}
 
     def __init__(self, client, clock=time.monotonic, sleep=time.sleep, *, guest=False):
         self.client, self.clock, self.sleep = client, clock, sleep
         self.guest = guest
         self.interval = 5 if guest else 2
         self.remaining = 50
+        self._budget_lock = Lock()
+
+    def _wait_for_domain(self, domain):
+        with self._domains_guard:
+            lock = self._domain_locks.get(domain)
+            if lock is None:
+                lock = self._domain_locks[domain] = Lock()
+        while True:
+            with lock:
+                now = self.clock()
+                previous = self.last.get(domain)
+                wait = (
+                    previous[0] + max(previous[1], self.interval) - now
+                    if previous is not None
+                    else 0
+                )
+                if wait <= 1e-9:
+                    self.last[domain] = now, self.interval
+                    return
+            # Another waiter may start first while we sleep. Recheck rather than
+            # reserving slots that could collapse into a burst after a late wake.
+            self.sleep(wait)
+
+    def _read_response(self, request):
+        with closing(
+            self.client.send(request, stream=True, follow_redirects=False, auth=None)
+        ) as response:
+            response.raise_for_status()
+            # Keep the limit on decoded bytes as well as wire bytes. Request an
+            # identity response and reject unexpected encodings before decoding.
+            if response.headers.get(
+                "content-encoding", "identity"
+            ).strip().lower() not in (
+                "",
+                "identity",
+            ):
+                raise ValueError("Unsupported collector response encoding")
+            length = response.headers.get("content-length", "")
+            if (
+                length.isascii()
+                and length.isdecimal()
+                and int(length) > MAX_RESPONSE_BYTES
+            ):
+                raise ValueError("Collector response too large")
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
+                    raise ValueError("Collector response too large")
+                body.extend(chunk)
+            return httpx.Response(
+                response.status_code,
+                headers=response.headers,
+                content=bytes(body),
+                request=response.request,
+                extensions=response.extensions,
+                default_encoding=response.default_encoding,
+            )
 
     def read(
         self,
@@ -101,45 +162,30 @@ class Adapter:
         ):
             raise ValueError("Expected a public KKAM guest search")
         domain = urlsplit(url).hostname
+        headers = {
+            "User-Agent": "LitePrice/1.0 (public price reader)",
+            "Accept": "application/json, text/html, text/csv, text/plain"
+            if text
+            else "application/json",
+            "Accept-Encoding": "identity",
+        }
         for delay in (5, 20, 60, None):
-            if not self.remaining:
-                raise ValueError("Request budget exhausted")
-            self.remaining -= 1
-            with self.lock:
-                wait = (
-                    self.last.get(domain, -self.interval) + self.interval - self.clock()
-                )
-                if wait > 0:
-                    self.sleep(wait)
-                self.last[domain] = self.clock()
+            with self._budget_lock:
+                if not self.remaining:
+                    raise ValueError("Request budget exhausted")
+                self.remaining -= 1
             try:
-                headers = {
-                    "User-Agent": "LitePrice/1.0 (public price reader)",
-                    "Accept": "application/json, text/html, text/csv, text/plain"
-                    if text
-                    else "application/json",
-                }
-                if form is None:
-                    response = self.client.get(
-                        url,
-                        params=params,
-                        timeout=30,
-                        follow_redirects=False,
-                        headers=headers,
-                    )
-                else:
-                    # Build independently of client defaults and any previous Set-Cookie.
-                    request = httpx.Request(
-                        "POST",
-                        url,
-                        data=form,
-                        headers=headers,
-                        extensions={"timeout": httpx.Timeout(30).as_dict()},
-                    )
-                    response = self.client.send(
-                        request, auth=None, follow_redirects=False
-                    )
-                response.raise_for_status()
+                # Build independently of defaults and earlier Set-Cookie responses.
+                request = httpx.Request(
+                    "POST" if form is not None else "GET",
+                    url,
+                    params=params,
+                    data=form,
+                    headers=headers,
+                    extensions={"timeout": httpx.Timeout(30).as_dict()},
+                )
+                self._wait_for_domain(domain)
+                response = self._read_response(request)
                 if storefront:
                     return response
                 if text:
@@ -248,10 +294,11 @@ def aiprice(payload, official=False):
 def official_models(payload, models_dev):
     if models_dev:
         pairs = (
-            (model_id, model.get("cost", {}).get("input"))
+            (model_id, model["cost"].get("input"))
             for provider in payload.values()
             for model_id, model in provider.get("models", {}).items()
             if provider["id"] in ("openai", "anthropic", "google", "deepseek", "xai")
+            if isinstance(model, dict) and isinstance(model.get("cost"), dict)
         )
     else:
         pairs = (

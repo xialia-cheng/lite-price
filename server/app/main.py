@@ -1,6 +1,7 @@
 import json
 import logging
 from contextlib import asynccontextmanager
+from time import monotonic
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,13 +16,15 @@ from app.catalog.models import Error
 from app.catalog.registry import sync
 from app.catalog.routes import router as business
 from app.core.config import settings
-from app.core.db import engine
+from app.core.db import engine, transaction
 from app.core.schema import app_meta, sources
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app):
-    with engine.begin() as db:
+    with transaction() as db:
         sync(db)
     yield
 
@@ -82,16 +85,19 @@ async def invalid(request, exc):
 
 @app.middleware("http")
 async def safe_log(request: Request, call_next):
+    started = monotonic()
     try:
         response = await call_next(request)
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 - boundary must not leak exception details
+        logger.error(json.dumps(dict(event="request_failed", error=type(exc).__name__)))
         response = failure("internal", 500)
-    logging.info(
+    logger.info(
         json.dumps(
             dict(
                 route=getattr(request.scope.get("route"), "path", "unknown"),
                 method=request.method,
                 status=response.status_code,
+                duration_ms=round((monotonic() - started) * 1000, 2),
             )
         )
     )
@@ -116,6 +122,7 @@ def health() -> Health:
             version = db.scalar(
                 select(app_meta.c.value).where(app_meta.c.key == "manual_version")
             )
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
+        logger.error(json.dumps(dict(event="health_failed", error=type(exc).__name__)))
         return failure("internal", 503)
     return Health(version="1.0.0", db=True, sources=counts, manual_version=version)

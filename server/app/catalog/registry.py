@@ -108,7 +108,8 @@ def set_meta(db, key, value):
     upsert(db, app_meta, ["key"], dict(key=key, value=str(value)))
 
 
-def sync(db):
+def sync_catalog(db):
+    existing_categories = {r.key: r for r in db.execute(select(categories))}
     pending = {row["key"]: row for row in CATEGORIES}
     done = set()
     while pending:
@@ -120,14 +121,20 @@ def sync(db):
         if not level:
             raise ValueError("Invalid category hierarchy")
         for k in level:
-            upsert(db, categories, ["key"], pending.pop(k))
+            values = pending.pop(k)
+            old = existing_categories.get(k)
+            if old is None or any(
+                getattr(old, field) != value for field, value in values.items()
+            ):
+                upsert(db, categories, ["key"], values)
             done.add(k)
+    existing_products = {r.id: r for r in db.execute(select(spu))}
     t = now()
     for product in PRODUCTS:
         fields = {
             k: product[k] for k in ("id", "category_key", "spec", "name", "risk_level")
         }
-        row = db.execute(select(spu).where(spu.c.id == product["id"])).first()
+        row = existing_products.get(product["id"])
         if (
             row
             and all(getattr(row, k) == v for k, v in fields.items())
@@ -148,9 +155,16 @@ def sync(db):
         )
     db.execute(
         update(spu)
-        .where(spu.c.id.not_in([p["id"] for p in PRODUCTS]))
+        .where(spu.c.id.not_in([p["id"] for p in PRODUCTS]), spu.c.status != "archived")
         .values(status="archived")
     )
+    if meta(db, "manual_version") != str(LIBRARY["version"]):
+        set_meta(db, "manual_version", LIBRARY["version"])
+
+
+def sync(db, source_key=None):
+    if source_key is None:
+        sync_catalog(db)
     notes = {
         "aiprice": "AI价网 · https://aiprice.club/ · CC BY 4.0（筛选与价格换算）",
         "litellm": "BerriAI/LiteLLM · 只读价格数据文件",
@@ -170,6 +184,12 @@ def sync(db):
         **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},
     }
     for key, urls in endpoints().items():
+        if (
+            source_key is not None
+            and key != source_key
+            and not (source_key == "kkam" and key == "kkam_tysqu")
+        ):
+            continue
         for url in urls:
             u = urlsplit(url)
             if (
@@ -230,5 +250,7 @@ def sync(db):
             values["trust_tier"] = max(old.trust_tier, values["trust_tier"])
         if old and old.price_type == "reference":
             values["price_type"] = "reference"
-        upsert(db, sources, ["key"], values)
-    set_meta(db, "manual_version", LIBRARY["version"])
+        if old is None or any(
+            getattr(old, field) != value for field, value in values.items()
+        ):
+            upsert(db, sources, ["key"], values)
