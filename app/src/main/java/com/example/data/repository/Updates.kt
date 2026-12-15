@@ -102,14 +102,14 @@ internal fun parseRelease(text: String, mirror: String): AppUpdateInfo {
     )
 }
 
-private inline fun <T> request(address: String, read: (HttpURLConnection) -> T): T {
+private inline fun <T> request(address: String, connectMs: Int = 8000, readMs: Int = 20000, read: (HttpURLConnection) -> T): T {
     var url = URL(address)
     repeat(6) {
         require(url.protocol == "https" && url.userInfo == null)
         val connection = url.openConnection() as HttpURLConnection
         try {
-            connection.connectTimeout = 8000
-            connection.readTimeout = 20000
+            connection.connectTimeout = connectMs
+            connection.readTimeout = readMs
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("User-Agent", "LitePrice-Android")
             when (val code = connection.responseCode) {
@@ -125,7 +125,7 @@ private inline fun <T> request(address: String, read: (HttpURLConnection) -> T):
 }
 
 private fun fetchMetadata(address: String): String =
-    request(address) { connection ->
+    request(address, connectMs = 3000, readMs = 4000) { connection ->
         connection.inputStream.bufferedReader().use { reader ->
             val result = StringBuilder()
             val buffer = CharArray(8192)
@@ -140,21 +140,37 @@ private fun fetchMetadata(address: String): String =
     }
 
 internal fun checkRelease(mirror: String, fetch: (String) -> String = ::fetchMetadata): AppUpdateInfo {
-    val channels = if (mirror.isEmpty()) listOf("") + updateMirrors else listOf(mirror)
-    for (channel in channels) {
-        val url = if (channel.isEmpty()) API else channel + RELEASES + "latest/download/version.json"
-        try {
-            return parseRelease(fetch(url), channel)
-        } catch (e: Exception) {
-            if (channel == channels.last()) throw e
+    val channels = (listOf(mirror) + updateMirrors + "").distinct()
+    val workers = java.util.concurrent.Executors.newFixedThreadPool(channels.size)
+    val results = java.util.concurrent.ExecutorCompletionService<AppUpdateInfo>(workers)
+    try {
+        channels.forEach { channel ->
+            results.submit(java.util.concurrent.Callable {
+                val url = if (channel.isEmpty()) API else channel + RELEASES + "latest/download/version.json"
+                parseRelease(fetch(url), channel)
+            })
         }
+        var failure: Throwable? = null
+        repeat(channels.size) {
+            try {
+                return results.take().get()
+            } catch (e: java.util.concurrent.ExecutionException) {
+                if (e.cause is kotlinx.coroutines.CancellationException) throw e.cause!!
+                failure = e.cause
+            }
+        }
+        throw IOException("无法从所有更新源读取版本", failure)
+    } finally {
+        workers.shutdownNow()
     }
-    error("No update channel")
 }
 
 @Suppress("DEPRECATION")
 internal suspend fun downloadApk(context: Context, info: AppUpdateInfo, progress: (Float) -> Unit): File {
     val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+    dir.listFiles()?.filter { it.name.startsWith("download-") && it.name.endsWith(".apk") &&
+        System.currentTimeMillis() - it.lastModified() > 24 * 60 * 60 * 1000L }
+        ?.forEach { it.delete() }
     val partial = File.createTempFile("download-", ".apk", dir)
     try {
         request(info.downloadUrl) { connection ->
@@ -185,13 +201,17 @@ internal suspend fun downloadApk(context: Context, info: AppUpdateInfo, progress
             }
         }
         val pm = context.packageManager
-        val installed = pm.getPackageInfo(BuildConfig.APPLICATION_ID, PackageManager.GET_SIGNATURES)
-        val apk = requireNotNull(pm.getPackageArchiveInfo(partial.path, PackageManager.GET_SIGNATURES))
+        val modern = android.os.Build.VERSION.SDK_INT >= 28
+        val flags = if (modern) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val installed = pm.getPackageInfo(BuildConfig.APPLICATION_ID, flags)
+        val apk = requireNotNull(pm.getPackageArchiveInfo(partial.path, flags))
+        fun signers(info: android.content.pm.PackageInfo) =
+            (if (modern) info.signingInfo?.apkContentsSigners else info.signatures)?.toSet().orEmpty()
         require(apk.packageName == BuildConfig.APPLICATION_ID && apk.versionName == info.latestVersion)
         require(apk.versionCode > installed.versionCode &&
             (info.versionCode == null || apk.versionCode.toLong() == info.versionCode))
-        val signers = requireNotNull(installed.signatures).toSet()
-        require(signers.isNotEmpty() && signers == apk.signatures?.toSet())
+        val installedSigners = signers(installed)
+        require(installedSigners.isNotEmpty() && installedSigners == signers(apk))
         val target = File(dir, "lite-price.apk")
         if (target.exists()) target.delete()
         check(partial.renameTo(target))

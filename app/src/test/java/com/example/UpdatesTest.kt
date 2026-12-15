@@ -29,7 +29,7 @@ class UpdatesTest {
 
     @Test fun directUsesApiAndSelectsApk() {
         val info = checkRelease("") { endpoint ->
-            assertEquals("https://api.github.com/repos/xialia-cheng/lite-price/releases/latest", endpoint)
+            if (endpoint != "https://api.github.com/repos/xialia-cheng/lite-price/releases/latest") throw IOException()
             """{"tag_name":"v$version","body":"notes","assets":[
                 {"browser_download_url":"${url}.sha256"},{"browser_download_url":"$url"}]}"""
         }
@@ -39,13 +39,11 @@ class UpdatesTest {
     }
 
     @Test fun directFailureSwitchesBothRequestsToWorkingMirror() {
-        val calls = mutableListOf<String>()
+        val expected = updateMirrors.last() + releases + "latest/download/version.json"
         val info = checkRelease("") {
-            calls += it
-            if (calls.size < 3) throw IOException()
+            if (it != expected) throw IOException()
             manifest
         }
-        assertEquals(updateMirrors.map { it + releases + "latest/download/version.json" }, calls.drop(1))
         assertEquals(updateMirrors.last() + url, info.downloadUrl)
         assertEquals(42L, info.versionCode)
         assertEquals("修复", info.releaseNotes)
@@ -55,12 +53,37 @@ class UpdatesTest {
         val mirror = requireNotNull(mirrorPrefix(" https://example.org/proxy "))
         assertEquals("https://example.org/proxy/", mirror)
         val info = checkRelease(mirror) {
-            assertEquals(mirror + releases + "latest/download/version.json", it)
+            if (it != mirror + releases + "latest/download/version.json") throw IOException()
             manifest
         }
         assertEquals(mirror + url, info.downloadUrl)
         assertNull(mirrorPrefix("http://example.org"))
         assertNull(mirrorPrefix("https://user:pass@example.org"))
+    }
+
+    @Test fun fastValidMirrorWinsWithoutWaitingForSlowSelectedChannel() {
+        val selected = "https://slow.example/"
+        val slowStarted = java.util.concurrent.CountDownLatch(1)
+        val finish = java.util.concurrent.CountDownLatch(1)
+        try {
+            val result = checkRelease(selected) { endpoint ->
+                when {
+                    endpoint.startsWith(selected) -> {
+                        slowStarted.countDown()
+                        finish.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        manifest
+                    }
+                    endpoint.startsWith(updateMirrors.first()) -> {
+                        check(slowStarted.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                        manifest
+                    }
+                    else -> "not json"
+                }
+            }
+            assertEquals(updateMirrors.first() + url, result.downloadUrl)
+        } finally {
+            finish.countDown()
+        }
     }
 
     @Test fun currentReleaseIsNotOfferedAndInvalidAssetIsRejected() {

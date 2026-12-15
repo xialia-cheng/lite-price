@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -204,9 +207,12 @@ fun HomeHubScreen(
                     }
                 }
             }
-            items(features, key = { it.tabId.name }) { entry ->
+            items(features.chunked(2), key = { it.first().tabId.name }, span = { GridItemSpan(maxLineSpan) }) { pair ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { entry ->
                 HomeTile(
                     entry.tabId.label, entry.icon, entry.accent, "home_feature_${entry.tabId.name}",
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     subtitle = entry.subtitle,
                     feature = entry.tabId,
                     membershipCount = membershipCount,
@@ -217,6 +223,8 @@ fun HomeHubScreen(
                     },
                     onClick = { onFeatureClick(entry.tabId) },
                 )
+                    }
+                }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("品类直达", style = MaterialTheme.typography.titleSmall, color = tokens.primaryText)
@@ -238,6 +246,7 @@ private fun HomeTile(
     icon: ImageVector,
     accent: Accent,
     tag: String,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
     feature: QuickTabId? = null,
     membershipCount: Int = 0,
@@ -260,9 +269,9 @@ private fun HomeTile(
         Color(0xFFE3E7EE)
     }
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(if (hero) 138.dp else if (compact) 90.dp else 118.dp)
+            .heightIn(min = if (hero) 138.dp else if (compact) 90.dp else 118.dp)
             .graphicsLayer {
                 scaleX = scale.value
                 scaleY = scale.value
@@ -291,9 +300,6 @@ private fun HomeTile(
                     icon = icon, contentDescription = null, containerColor = palette.container,
                     tintColor = palette.onContainer, size = if (compact) 28.dp else 34.dp,
                 )
-                if (pinned) {
-                    Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(palette.tint, CircleShape))
-                }
             }
             if (hero) Text(title, style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
         }

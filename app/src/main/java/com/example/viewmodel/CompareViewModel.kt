@@ -1,5 +1,9 @@
 package com.example.viewmodel
 
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -80,13 +84,14 @@ data class CompareUiState(
         }
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class CompareViewModel(
     private val priceRepository: PriceRepository,
 ) : ViewModel() {
 
     val isDemo: Boolean get() = priceRepository.isDemo
     private val queryFlow = MutableStateFlow("")
+    private val settledQuery = queryFlow.debounce(200).stateIn(viewModelScope, SharingStarted.Eagerly, "")
     private val filterFlow = MutableStateFlow(OfferFilterState())
     private val featuredOnlyFlow = MutableStateFlow(true)
     private val retryTrigger = MutableStateFlow(0)
@@ -126,7 +131,7 @@ class CompareViewModel(
         var awaitingOffers = true
         var awaitingRelays = true
         launch {
-            combine(queryFlow, filterFlow) { query, filter -> query to filter }
+            combine(settledQuery, filterFlow) { query, filter -> query to filter }
                 .flatMapLatest { (query, filter) -> priceRepository.observeOffers(query, filter).results() }
                 .collect { result ->
                     awaitingOffers = false

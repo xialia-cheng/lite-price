@@ -95,8 +95,8 @@ class ExpressiveUiTest {
             }
             return left.height
         }
-        val hero = checkRow("MEMBERSHIP", "LOW_PRICE", 136, 144)
-        val compact = checkRow("WATCHLIST", "RELAY", 86, 94)
+        val hero = checkRow("MEMBERSHIP", "LOW_PRICE", 136, 168)
+        val compact = checkRow("WATCHLIST", "RELAY", 86, 120)
         assertTrue(hero > compact)
         compose.onNodeWithTag("home_feature_ORDERS").assertIsDisplayed()
         compose.onNodeWithTag("home_feature_LATENCY").assertIsDisplayed()

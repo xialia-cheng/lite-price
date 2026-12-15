@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -71,6 +72,33 @@ class RemoteMarketTest {
         assertEquals(EligibilityStatus.UNVERIFIED, perk.display(now).eligibilityStatus)
         val stale = perks.replace("\"checked_at\":0", "\"checked_at\":0,\"stale\":true")
         assertTrue(apiJson.decodeFromString<LibraryDto>(stale).perks.single().display(now).stale)
+    }
+
+    @Test fun newCategoriesDeliveryLabelsAndNonComparableFlagsMatchService() {
+        for ((delivery, expected) in mapOf("direct" to "直充", "cdk" to "卡密",
+            "gpu_hour" to "算力卡时", "steam_cn" to "Steam 国区", "steam_us" to "Steam 美区",
+            "unknown" to "待核验")) {
+            val row = quote().replace("\"delivery\":\"直充\"", "\"delivery\":\"$delivery\"")
+            val dto = apiJson.decodeFromString<DetailDto>(detail(row))
+            assertEquals(expected, dto.display(now, false).quotes.single().deliveryType)
+        }
+        for ((key, name) in mapOf("compute" to "云算力", "games" to "游戏")) {
+            assertEquals(name, apiJson.decodeFromString<DealDto>(deal.replace("subscription", key)).categoryName)
+        }
+        for (flag in listOf("below_anchor", "below_median", "self_pay", "first_month", "reference")) {
+            val dto = apiJson.decodeFromString<DetailDto>(detail(quote(100, flags = """["$flag"]""")))
+            assertFalse(dto.display(now, false).quotes.single().comparable)
+        }
+    }
+
+    @Test fun detailSortPrioritizesRecommendableInStockAndBreaksPriceTies() {
+        val row = apiJson.decodeFromString<DetailDto>(detail()).display(now, false).quotes.single()
+        val normal = row.copy(totalPrice = 9.0)
+        val cheap = row.copy(totalPrice = 1.0, comparable = false)
+        val out = row.copy(totalPrice = 1.0, stockStatus = com.example.data.model.StockStatus.OUT_OF_STOCK)
+        val degraded = normal.copy(degraded = true)
+        assertEquals(listOf(normal, degraded, cheap, out),
+            listOf(out, degraded, cheap, normal).sortedWith(com.example.ui.screens.detail.DetailQuoteOrder))
     }
 
     @Test fun credentialAndNullLinkRowsAreTextOnlyEvenWhenAggregateIsCheaper() {
@@ -147,6 +175,43 @@ class RemoteMarketTest {
         assertEquals(7L, read())
         assertTrue(runCatching { read() }.isFailure)
         assertEquals(7L, read())
+    }
+
+    @Test fun optimisticFavoriteIsObservableAndRollsBackOnFailure() = runBlocking {
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val finish = java.util.concurrent.CountDownLatch(1)
+        val market = RemoteMarket(LiteApi(root, ApiTransport { req ->
+            when (req.url.removePrefix(root)) {
+                "/v1/spu/7" -> ApiResponse(200, detail())
+                "/v1/favorites" -> if (req.method == "GET") ApiResponse(200, """{"items":[]}""")
+                else {
+                    entered.countDown()
+                    check(finish.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    ApiResponse(500)
+                }
+                else -> error("Unexpected path")
+            }
+        })) { now }
+        assertFalse(market.detail("7").summary.isFavorite)
+        val mutation = async(kotlinx.coroutines.Dispatchers.IO) { runCatching { market.toggle("7") } }
+        try {
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue(market.detail("7").summary.isFavorite)
+        } finally {
+            finish.countDown()
+        }
+        assertTrue(mutation.await().isFailure)
+        assertFalse(market.detail("7").summary.isFavorite)
+    }
+
+    @Test fun invalidCredentialsRetainsAuthenticatedSession() {
+        var notifications = 0
+        val api = LiteApi("https://test.example", ApiTransport {
+            ApiResponse(401, """{"code":"invalid_credentials"}""")
+        }, "token") { notifications++ }
+        val error = runCatching { api.request("/v1/me", method = "POST") { it } }.exceptionOrNull()
+        assertEquals("邮箱或密码错误", error?.message)
+        assertEquals(0, notifications)
     }
 
     @Test fun sessionRestore401AndServerSwitchNeverReattachOldTokenOrCache() = runBlocking {
@@ -335,5 +400,6 @@ class RemoteMarketTest {
         assertEquals(9.45, market.history("7")!!.points90d.single().minPrice, 0.0001)
         assertEquals(1, counts["/v1/spu/7"])
         assertEquals(1, counts["/v1/deals"])
+        assertNull(counts["/v1/spu/7/history"])
     }
 }

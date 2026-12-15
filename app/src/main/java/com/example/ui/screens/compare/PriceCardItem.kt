@@ -135,7 +135,7 @@ fun PriceCardItem(
                         IconButton(
                             onClick = onToggleFavorite,
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(44.dp)
                                 .testTag("offer_star_${offer.spuId}"),
                         ) {
                             Icon(
@@ -235,7 +235,7 @@ fun PriceCardItem(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (offer.hasCurrentPrice) "${offer.verifiedMinutesAgo}分钟前核验" else "仅观察",
+                text = if (offer.hasCurrentPrice) "${verifiedAge(offer.verifiedMinutesAgo.toLong())}核验" else "仅观察",
                 style = MaterialTheme.typography.labelSmall,
                 color = AppThemeTokens.colors.greenText,
                 maxLines = 1,
@@ -279,4 +279,10 @@ private fun CardTagBadge(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+private fun verifiedAge(minutes: Long): String = when {
+    minutes >= 1440 -> "${minutes / 1440}天前"
+    minutes >= 60 -> "${minutes / 60}小时前"
+    else -> "${minutes.coerceAtLeast(0)}分钟前"
 }

@@ -231,7 +231,7 @@ fun CompareScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 items(
-                                    items = if (viewModel.isDemo) CategoryPills else CategoryPills + "风险观察",
+                                    items = if (viewModel.isDemo) CategoryPills else CategoryPills + listOf("云算力", "游戏", "风险观察"),
                                     key = { it },
                                 ) { category ->
                                     ExpressiveFilterChip(

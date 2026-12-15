@@ -197,7 +197,9 @@ private fun Plot(points: List<PriceHistoryPoint>, low: Double, high: Double, ave
             val measurer = rememberTextMeasurer()
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val dates = listOf(0, points.lastIndex / 2, points.lastIndex).distinct().map { points[it].dateLabel }
-                val widths = dates.map { measurer.measure(it, style = axisStyle).size.width }
+                val widths = remember(dates, measurer, axisStyle) {
+                    dates.map { measurer.measure(it, style = axisStyle).size.width }
+                }
                 val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
                 val visible = when {
                     widths.sum() + gap * dates.lastIndex <= constraints.maxWidth -> dates

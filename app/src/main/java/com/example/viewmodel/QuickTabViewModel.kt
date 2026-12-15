@@ -1,5 +1,6 @@
 package com.example.viewmodel
 
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -16,7 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -41,6 +42,21 @@ class QuickTabViewModel(
     private val _uiState = MutableStateFlow(QuickTabsUiState())
     val uiState: StateFlow<QuickTabsUiState> = _uiState.asStateFlow()
 
+    private val retryTrigger = MutableStateFlow(0L)
+    private fun observeWithRetry(block: suspend () -> Unit) = viewModelScope.launch {
+        retryTrigger.collectLatest {
+            try { block() } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message ?: "读取失败，请重试") }
+            }
+        }
+    }
+
+    fun retry() {
+        _uiState.update { it.copy(errorMessage = null) }
+        retryTrigger.update { it + 1 }
+    }
+
     private var historyJob: Job? = null
     private var offersJob: Job? = null
 
@@ -49,9 +65,8 @@ class QuickTabViewModel(
         historyJob?.cancel()
         _uiState.update { it.copy(atlasId = spuId, history = null) }
         if (spuId == null) return
-        historyJob = viewModelScope.launch {
+        historyJob = observeWithRetry {
             priceRepository.observePriceHistory(spuId)
-                .catch { emit(null) }
                 .collect { history -> _uiState.update { it.copy(history = history) } }
         }
     }
@@ -61,9 +76,8 @@ class QuickTabViewModel(
     }
 
     private fun observeAllQuickStreams() {
-        viewModelScope.launch {
+        observeWithRetry {
             priceRepository.observeFavoritesWithPriceDelta()
-                .catch { e -> _uiState.update { it.copy(errorMessage = e.message) } }
                 .collect { favs -> _uiState.update { it.copy(favorites = favs) } }
         }
 
@@ -73,10 +87,12 @@ class QuickTabViewModel(
     // A failed upstream flow completes after catch. Reattach on the next home pull
     // so the unfiltered membership count can recover without restarting the app.
     fun ensureOffersObserved() {
-        if (offersJob?.isActive == true) return
-        offersJob = viewModelScope.launch {
+        if (offersJob?.isActive == true) {
+            if (uiState.value.errorMessage != null) retry()
+            return
+        }
+        offersJob = observeWithRetry {
             priceRepository.observeOffers(query = "", filter = OfferFilterState())
-                .catch { e -> _uiState.update { it.copy(errorMessage = e.message) } }
                 .collect { offers ->
                     val available = offers.filter { it.inStockChannelCount > 0 }
                     if (available.none { it.spuId == uiState.value.atlasId }) {
@@ -100,27 +116,24 @@ class QuickTabViewModel(
 
     fun loadBenchmarks() {
         benchmarkJob?.cancel()
-        benchmarkJob = viewModelScope.launch {
+        benchmarkJob = observeWithRetry {
             priceRepository.observeOfficialPriceBenchmarks()
-                .catch { e -> _uiState.update { it.copy(errorMessage = e.message) } }
                 .collect { items -> _uiState.update { it.copy(officialBenchmarks = items) } }
         }
     }
 
     fun loadOrders() {
         ordersJob?.cancel()
-        ordersJob = viewModelScope.launch {
+        ordersJob = observeWithRetry {
             priceRepository.observePurchasedOrders()
-                .catch { e -> _uiState.update { it.copy(errorMessage = e.message) } }
                 .collect { orders -> _uiState.update { it.copy(purchasedOrders = orders) } }
         }
     }
 
     fun loadSources() {
         sourcesJob?.cancel()
-        sourcesJob = viewModelScope.launch {
+        sourcesJob = observeWithRetry {
             priceRepository.observeSourceLatencies()
-                .catch { e -> _uiState.update { it.copy(errorMessage = e.message) } }
                 .collect { latencies -> _uiState.update { it.copy(sourceLatencies = latencies) } }
         }
     }
@@ -130,6 +143,7 @@ class QuickTabViewModel(
             try {
                 priceRepository.toggleFavorite(spuId).getOrThrow()
             } catch (e: Throwable) {
+                if (e is CancellationException) throw e
                 _uiState.update { it.copy(errorMessage = e.message ?: "收藏状态更新失败") }
             }
         }
@@ -141,6 +155,7 @@ class QuickTabViewModel(
             _uiState.update { it.copy(isPingingSources = true) }
             try {
                 priceRepository.pingAllSources().onFailure { e ->
+                    if (e is CancellationException) throw e
                     _uiState.update { it.copy(errorMessage = e.message ?: "刷新数据源失败") }
                 }
             } finally {

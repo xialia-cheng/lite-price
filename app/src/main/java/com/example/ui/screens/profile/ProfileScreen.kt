@@ -138,7 +138,8 @@ fun ProfileScreen(
                     modifier = Modifier
                         .widthIn(max = 680.dp)
                         .fillMaxSize()
-                        .statusBarsPadding(),
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,

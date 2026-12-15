@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 data class OfferDetailUiState(
@@ -19,6 +21,7 @@ data class OfferDetailUiState(
     val isLoading: Boolean = true,
     val isTogglingFavorite: Boolean = false,
     val errorMessage: String? = null,
+    val snackbarMessage: String? = null,
 )
 
 class OfferDetailViewModel(
@@ -29,20 +32,47 @@ class OfferDetailViewModel(
     private val _uiState = MutableStateFlow(OfferDetailUiState())
     val uiState: StateFlow<OfferDetailUiState> = _uiState.asStateFlow()
 
-    init {
-        loadDetail()
-        viewModelScope.launch {
-            priceRepository.observePriceHistory(spuId)
-                .catch { emit(null) }
-                .collect { history -> _uiState.update { it.copy(history = history) } }
+    private var detailJob: Job? = null
+    private var historyJob: Job? = null
+    private var refreshJob: Job? = null
+
+    init { restartDetail(false) }
+
+    fun loadDetail() = restartDetail(true)
+
+    private fun restartDetail(refresh: Boolean) {
+        detailJob?.cancel()
+        historyJob?.cancel()
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            if (refresh) {
+                _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+                val failure = priceRepository.refreshOfferDetail(spuId).exceptionOrNull()
+                if (failure is CancellationException) throw failure
+                if (failure != null) {
+                    _uiState.update { it.copy(isLoading = false, errorMessage = failure.message ?: "无法刷新详情") }
+                    return@launch
+                }
+            }
+            observeDetail()
         }
     }
 
-    fun loadDetail() {
-        viewModelScope.launch {
+    private fun observeDetail() {
+        historyJob = viewModelScope.launch {
+            priceRepository.observePriceHistory(spuId)
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    _uiState.update { it.copy(snackbarMessage = e.message ?: "价格图谱暂不可用") }
+                    emit(null)
+                }
+                .collect { history -> _uiState.update { it.copy(history = history) } }
+        }
+        detailJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             priceRepository.observeOfferDetail(spuId)
                 .catch { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -78,12 +108,18 @@ class OfferDetailViewModel(
             _uiState.update { it.copy(isTogglingFavorite = true) }
             try {
                 priceRepository.toggleFavorite(spuId).getOrThrow()
-            } catch (t: Throwable) {
-                _uiState.update { it.copy(errorMessage = t.message ?: "收藏状态更新失败") }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Exception) {
+                _uiState.update { it.copy(snackbarMessage = t.message ?: "收藏状态更新失败") }
             } finally {
                 _uiState.update { it.copy(isTogglingFavorite = false) }
             }
         }
+    }
+
+    fun clearSnackbar(message: String) {
+        _uiState.update { if (it.snackbarMessage == message) it.copy(snackbarMessage = null) else it }
     }
 
     companion object {

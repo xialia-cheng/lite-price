@@ -83,6 +83,7 @@ private class Recent<T : Any> {
     }
 
     suspend fun invalidate() = mutex.withLock { value = null }
+    suspend fun replace(new: T) = mutex.withLock { value = new; at = System.nanoTime() }
 }
 
 /** All caches and mutation signals die with one authenticated server session. */
@@ -94,15 +95,21 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     private val sources = Recent<List<SourceDto>>()
     private val studentPerks = Recent<List<PerkDto>>()
     private val details = LinkedHashMap<Long, Recent<DetailDto>>(32, 0.75f, true)
-    private val slots = Semaphore(4)
+    private val slots = Semaphore(6)
     private val toggleLock = Mutex()
     val revision = MutableStateFlow(0L)
     val sourceRevision = MutableStateFlow(0L)
     @Volatile var perkCount = 0
         private set
 
-    private suspend fun favoriteRows() = favorites.get {
-        api.pages<FavoriteDto>("/v1/favorites").filter { it.type == "spu" }
+    private data class PendingFavorite(val id: String, val added: Boolean)
+    @Volatile private var pendingFavorite: PendingFavorite? = null
+
+    private suspend fun favoriteRows(): List<FavoriteDto> {
+        val rows = favorites.get { api.pages<FavoriteDto>("/v1/favorites").filter { it.type == "spu" } }
+        val pending = pendingFavorite ?: return rows
+        val rest = rows.filterNot { it.target == pending.id }
+        return if (pending.added) rest + FavoriteDto(-1L, "spu", pending.id) else rest
     }
 
     private suspend fun detailRow(id: Long): DetailDto {
@@ -123,8 +130,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     private suspend fun <T : Any> resolve(ids: List<Long>, map: (DetailDto) -> T?): List<T> = coroutineScope {
         // The deals feed has no source_url. Fetch only matching SPUs, in bounded groups, rather
         // than trusting a server aggregate that may include credential or null-URL offers.
-        ids.distinct().chunked(4).flatMap { group ->
-            group.map { id ->
+        ids.distinct().map { id ->
                 async {
                     try {
                         map(detailRow(id))
@@ -132,8 +138,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
                         if (e.status == 404) null else throw e
                     }
                 }
-            }.awaitAll().filterNotNull()
-        }
+        }.awaitAll().filterNotNull()
     }
 
     suspend fun offers(text: String, filter: OfferFilterState): List<OfferSummary> {
@@ -179,31 +184,40 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     suspend fun history(id: String): PriceHistorySeries? {
         val sid = id.spuId()
         // History points have no per-quote source identifiers with which to filter a mixed SPU.
-        if (detailRow(sid).containsObservation) return null
-        val history = api.get<HistoryDto>("/v1/spu/$sid/history")
+        val row = detailRow(sid)
+        if (row.containsObservation) return null
+        val history = row.history
         check(history.spuId == sid) { "历史价格与商品不匹配" }
         return history.display()
     }
 
     suspend fun toggle(id: String): Boolean = toggleLock.withLock {
         val sid = id.spuId().toString()
-        val old = favoriteRows().firstOrNull { it.target == sid }
-        if (old == null) {
-            api.send<FavoriteDto>(
-                "/v1/favorites",
-                buildJsonObject {
-                    put("target_type", "spu")
-                    put("target_id", sid)
-                    put("target_price_cents", JsonNull)
-                },
-            )
-        } else {
-            api.send<OkDto>("/v1/favorites?id=${old.id}", method = "DELETE").requireSuccess()
-        }
-        favorites.invalidate()
-        changes.invalidate()
+        val rows = favoriteRows()
+        val old = rows.firstOrNull { it.target == sid }
+        pendingFavorite = PendingFavorite(sid, old == null)
         revision.update { it + 1 }
-        old == null
+        try {
+            val confirmed = if (old == null) {
+                rows + api.send<FavoriteDto>(
+                    "/v1/favorites",
+                    buildJsonObject {
+                        put("target_type", "spu")
+                        put("target_id", sid)
+                        put("target_price_cents", JsonNull)
+                    },
+                )
+            } else {
+                api.send<OkDto>("/v1/favorites?id=${old.id}", method = "DELETE").requireSuccess()
+                rows.filterNot { it.id == old.id }
+            }
+            favorites.replace(confirmed)
+            changes.invalidate()
+            old == null
+        } finally {
+            pendingFavorite = null
+            revision.update { it + 1 }
+        }
     }
 
     suspend fun watchlist(): List<FavoriteOfferItem> {
@@ -223,6 +237,10 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
                     else summary.lowestInStockPrice - previous,
             )
         }
+    }
+
+    suspend fun invalidateDetail(id: String) {
+        synchronized(details) { details[id.spuId()] }?.invalidate()
     }
 
     enum class RefreshTarget { WATCHLIST, MARKET, STUDENT_PERKS }
@@ -250,20 +268,20 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
             .map { it.display() }
     }
 
-    fun benchmarks(): List<OfficialPriceBenchmark> {
+    suspend fun benchmarks(): List<OfficialPriceBenchmark> = coroutineScope {
         // There is no region-pricing feed in V1. Only query discovered model keys,
         // not hard-coded services, and never substitute USD for a missing CNY reference.
         val models = api.get<PageDto<SearchDto>>("/v1/search?q=&limit=50").items
             .filter { it.type == "model" && it.key.isNotBlank() && '/' !in it.key && it.key !in listOf(".", "..") }
             .distinctBy { it.key }.take(6)
-        return models.mapNotNull { model ->
-            val rank = api.get<RankingDto>("/v1/relay/models/${encode(model.key)}")
-            val price = rank.input?.yuan() ?: return@mapNotNull null
+        models.map { model -> async {
+            val rank = slots.withPermit { api.get<RankingDto>("/v1/relay/models/${encode(model.key)}") }
+            val price = rank.input?.yuan() ?: return@async null
             OfficialPriceBenchmark(
                 model.key, model.name, "模型 API", money(price), "官方输入参考价",
                 "每百万输入 token，人民币", "API 定价",
             )
-        }
+        } }.awaitAll().filterNotNull()
     }
 
     suspend fun orders() = api.pages<LedgerDto>("/v1/ledger").map { it.display(now()) }
@@ -333,6 +351,9 @@ internal class MarketRepository(
 
     override suspend fun refreshFavoritesSnapshot() =
         write({ demo.refreshFavoritesSnapshot() }) { refresh() }
+
+    override suspend fun refreshOfferDetail(spuId: String) =
+        write({ demo.refreshOfferDetail(spuId) }) { invalidateDetail(spuId) }
 
     override suspend fun refreshMarket() =
         write({ demo.refreshFavoritesSnapshot() }) { refresh(RemoteMarket.RefreshTarget.MARKET) }

@@ -45,6 +45,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +96,11 @@ fun OfferDetailScreen(
     val uriHandler = LocalUriHandler.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    LaunchedEffect(uiState.snackbarMessage) {
+        val message = uiState.snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.clearSnackbar(message)
+    }
 
     fun openExternalSafe(url: String, label: String) {
         if (!url.startsWith("https://")) return
@@ -220,10 +226,7 @@ private fun OfferDetailContent(
 ) {
     val tokens = AppThemeTokens.colors
     val sortedQuotes = remember(detail.quotes) {
-        detail.quotes.sortedWith(
-            compareBy<QuoteItem> { it.stockStatus != StockStatus.IN_STOCK }
-                .thenBy { it.totalPrice },
-        )
+        detail.quotes.sortedWith(DetailQuoteOrder)
     }
     val lowestInStockQuote = sortedQuotes.firstOrNull { it.canRecommend }
         ?.takeIf { detail.summary.hasCurrentPrice && detail.summary.riskLevel != RiskLevel.HIGH }
@@ -231,7 +234,7 @@ private fun OfferDetailContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 132.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Hero 60.sp Price Focus + Full-width Electric Blue CTA
@@ -450,7 +453,7 @@ private fun QuoteTimelineRow(
                     start = Offset(x, 40.dp.toPx()),
                     end = Offset(x, size.height - 4.dp.toPx()),
                     strokeWidth = 2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+                    pathEffect = QuoteTimelineDash,
                 )
             }
         },
@@ -590,3 +593,10 @@ private fun QuoteTimelineRow(
         }
     }
 }
+
+private val QuoteTimelineDash by lazy { PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) }
+
+internal val DetailQuoteOrder = compareBy<QuoteItem> { !it.canRecommend }
+    .thenBy { it.stockStatus != StockStatus.IN_STOCK }
+    .thenBy { it.totalPrice }
+    .thenBy { it.degraded }

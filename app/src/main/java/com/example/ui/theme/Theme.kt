@@ -1,5 +1,6 @@
 package com.example.ui.theme
 
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,8 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerLowest = DarkCardSurface,
     surfaceContainerLow = ElevatedCardDark,
     surfaceContainer = DarkSegmentBg,
+    surfaceContainerHigh = Color(0xFF343842),
+    outlineVariant = Color(0xFF444B58),
     error = SemanticRedTextDark,
     onError = DeepCharcoalBgDark,
     errorContainer = SemanticRedBgDark,
@@ -92,7 +95,7 @@ fun AppTheme(
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
-    val typography = buildAppTypography(fontMode)
+    val typography = remember(fontMode) { buildAppTypography(fontMode) }
 
     CompositionLocalProvider(
         LocalAppColors provides extendedColors,
