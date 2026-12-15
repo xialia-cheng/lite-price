@@ -26,22 +26,48 @@ class Settings(BaseSettings):
     sub2api_pricing_url: str = ""
     frankfurter_url: str = "https://api.frankfurter.dev/v1/latest"
     openrouter_url: str = "https://openrouter.ai/api/v1/models"
-    quova_url: str = ""
-    sinan_url: str = ""
-    mofcloud_url: str = ""
+    sinan_url: str = "https://compute.sinanlab.com/data_v2.json"
+    mofcloud_url: str = (
+        "https://raw.githubusercontent.com/mofcloud/cloud-pricing"
+        "/main/data/gpu-instances.csv"
+    )
+    united_compute_url: str = (
+        "https://raw.githubusercontent.com/United-Compute/gpu-price-tracker"
+        "/main/data/offers.json"
+    )
+    genai_prices_url: str = (
+        "https://raw.githubusercontent.com/pydantic/genai-prices"
+        "/main/prices/new_data/v2/data_slim.json"
+    )
+    aiapiprice_url: str = "https://aiapiprice.com/llms.txt"
+    aiapiprice_subscriptions_url: str = "https://aiapiprice.com/subscriptions.md"
+    real_api_pricing_url: str = (
+        "https://raw.githubusercontent.com/Fei-Craft/real-api-pricing"
+        "/main/derived/points.csv"
+    )
     steam_url: str = ""
     cheapshark_url: str = ""
-    otter_url: str = ""
+    otter_url: str = "https://shuita.xyz/llms.txt"
     otter_github_url: str = ""
     tokenprice_url: str = ""
-    kbb_url: str = ""
-    kbb_mingyang_url: str = ""
-    kbb_6cdk_url: str = ""
     kbb_xmang_url: str = "https://xmang.cc/inside/getGoods"
     kkam_url: str = ""
-    kkam_tysqu_url: str = ""
-    cccsup_url: str = ""
-    dayu_url: str = ""
+    cccsup_url: str = "https://vip.cccsup.com/front/goods/goods_list"
+    dayu_url: str = "https://vip.dayu22.cn/front/goods/goods_list"
+    wyhao68_url: str = "https://vip.wyhao68.cn/front/goods/goods_list"
+    yike_url: str = "https://shop.yikequanyi.com/front/goods/goods_list"
+    cccsup_sign_key: SecretStr = SecretStr("")
+    dayu_sign_key: SecretStr = SecretStr("")
+    wyhao68_sign_key: SecretStr = SecretStr("")
+    yike_sign_key: SecretStr = SecretStr("")
+    qy91_url: str = ""
+    qy91_sign_key: SecretStr = SecretStr("")
+    xmfaka_url: str = ""
+    xmfaka_sign_key: SecretStr = SecretStr("")
+    yichuang_url: str = ""
+    yichuang_sign_key: SecretStr = SecretStr("")
+    qcqcq_url: str = ""
+    qcqcq_sign_key: SecretStr = SecretStr("")
     collector_params: dict[str, dict[str, str]] = Field(default_factory=dict)
     backup_target: str = ""
     backup_passphrase: SecretStr = SecretStr("")

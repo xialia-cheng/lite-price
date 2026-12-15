@@ -9,8 +9,10 @@ import httpx
 from sqlalchemy import insert, select, update
 
 from app.catalog.registry import (
+    DIY_HOSTS,
     GUEST_HOSTS,
     PRODUCTS,
+    REFERENCE,
     VALIDATORS,
     endpoints,
     meta,
@@ -37,7 +39,7 @@ from .membership import PublicListingsUnavailable
 
 logger = logging.getLogger(__name__)
 
-KKAM_SOURCES = {"kkam", "kkam_tysqu"}
+KKAM_SOURCES = {"kkam"}
 
 
 def round_key(key):
@@ -46,9 +48,18 @@ def round_key(key):
     return "last_round:" + domain
 
 
+# Open/reference feeds in this batch run at most one round per site per day.
+DAILY_SOURCES = (
+    set(GUEST_HOSTS)
+    | VALIDATORS
+    | REFERENCE
+    | {"mofcloud", "united_compute", "genai_prices"}
+)
+
+
 def daily_limit(db, key, t):
     """Reserve once per Shanghai calendar day, across cron, manual and restart."""
-    if key not in GUEST_HOSTS and key not in VALIDATORS:
+    if key not in DAILY_SOURCES:
         return False
     previous = int(meta(db, round_key(key), 0))
     return previous and (
@@ -115,12 +126,12 @@ def run(key, transport=None, manual=False):
             return
         if daily_limit(db, key, start):
             return
-        if key in GUEST_HOSTS or key in VALIDATORS:
+        if key in DAILY_SOURCES:
             set_meta(db, round_key(key), start)
         set_meta(db, "lease:" + key, start + 900)
         set_meta(db, "pending:" + key, 0)
     reason = None
-    collection_quality = {} if key in KKAM_SOURCES else None
+    collection_quality = {} if key in KKAM_SOURCES or key in DIY_HOSTS else None
     try:
         with httpx.Client(transport=transport) as client:
             records = collect(
@@ -177,7 +188,10 @@ def run(key, transport=None, manual=False):
             if fresh * 2 < len(times):
                 reason = "新鲜报价不足一半"
             deviations = []
-            if key in ("litellm", "models_dev", "openrouter") or key in VALIDATORS:
+            if (
+                key in ("litellm", "models_dev", "openrouter", "genai_prices", "sinan")
+                or key in VALIDATORS
+            ):
                 c = official_prices.c
                 rates = {}
                 for model, price in db.execute(
@@ -239,11 +253,28 @@ def run(key, transport=None, manual=False):
             and isinstance(exc, httpx.HTTPStatusError)
             and exc.response.status_code in (403, 429)
         )
-        summary = f"HTTP {exc.response.status_code}" if blocked else type(exc).__name__
+        diy_blocked = key in DIY_HOSTS and (
+            isinstance(exc, PublicListingsUnavailable)
+            and exc.code
+            in {
+                "diy_key_unavailable",
+                "diy_clock_invalid",
+                "diy_request_rejected",
+                "diy_invalid_response",
+            }
+            or isinstance(exc, httpx.HTTPStatusError)
+            and exc.response.status_code == 401
+        )
+        summary = (
+            f"HTTP {exc.response.status_code}"
+            if isinstance(exc, httpx.HTTPStatusError)
+            else type(exc).__name__
+        )
         detail = summary
         if isinstance(exc, PublicListingsUnavailable):
-            summary = "ValueError"
+            summary = exc.code if diy_blocked else "ValueError"
             detail = exc.summary
+        blocked = blocked or diy_blocked
         with transaction() as db:
             db.execute(
                 update(sources)

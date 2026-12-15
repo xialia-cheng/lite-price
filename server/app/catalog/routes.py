@@ -28,7 +28,7 @@ from app.userdata import repository
 
 from . import models as m
 from . import query
-from .registry import library
+from .registry import endpoints, library
 
 router = APIRouter(prefix="/v1")
 cache_responses = {
@@ -193,7 +193,11 @@ def source_list(
         user = current(db, request, False)
         value = [
             m.Source.model_validate(r, from_attributes=True)
-            for r in db.execute(select(sources).order_by(sources.c.id))
+            for r in db.execute(
+                select(sources)
+                .where(sources.c.key.in_(endpoints()))
+                .order_by(sources.c.id)
+            )
         ]
         return cached(user, value, response, if_none_match)
 

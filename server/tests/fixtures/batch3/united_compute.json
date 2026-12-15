@@ -1,0 +1,5 @@
+{"exported_at":"2026-12-15T00:25:35Z","schema_version":2,"license":"CC BY 4.0","offers":[
+ {"offer_id":"ex|a100-sxm-80gb|on_demand","gpu_name":"A100 SXM 80GB","vram_gb":80,"provider_name":"ExampleGPU","provider_url":"https://example.com/pricing","pricing":"on_demand","currency":"USD","gpu_count":1,"price_per_hour":1.25,"in_stock":true,"stock_level":"medium"},
+ {"offer_id":"ex|a100-pcie-80gb|spot","gpu_name":"A100 PCIe 80GB","vram_gb":80,"provider_name":"ExampleGPU","provider_url":"https://example.com/pricing","pricing":"spot","currency":"USD","gpu_count":1,"price_per_hour":0.50,"in_stock":true,"stock_level":"low"},
+ {"offer_id":"ex|a100-40gb|on_demand","gpu_name":"A100 PCIe 40GB","vram_gb":40,"provider_name":"ExampleGPU","provider_url":"https://example.com/pricing","pricing":"on_demand","currency":"USD","gpu_count":1,"price_per_hour":0.70,"in_stock":false,"stock_level":null}
+]}

@@ -6,7 +6,7 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert
 
-from app.catalog.registry import endpoints, library, sync
+from app.catalog.registry import TIER_B_SOURCES, endpoints, library, sync
 from app.collectors.jobs import dispatch, notify, run
 from app.core.config import settings
 from app.core.db import transaction
@@ -82,9 +82,7 @@ def register_jobs(scheduler):
                     run,
                     "cron",
                     args=[key],
-                    hour="*"
-                    if key in ("new_api", "sub2api")
-                    else (2 + (i * 10) // 60) % 24,
+                    hour="*" if key in TIER_B_SOURCES else (2 + (i * 10) // 60) % 24,
                     minute=(i * 10) % 60,
                     max_instances=1,
                     coalesce=True,

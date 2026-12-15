@@ -67,8 +67,13 @@ def test_synthetic_guest_rows_ignore_wholesale_and_stock_counters():
     assert all("StockPrice" not in r for r in offers)
 
 
-@pytest.mark.parametrize("key", ["kkam", "kkam_tysqu"])
-def test_all_standard_editions_have_bindings_and_monthly_matches(key):
+def test_all_standard_editions_have_bindings_and_monthly_matches():
+    key = "kkam"
+    assert all(
+        binding["source"] != "kkam_tysqu"
+        for product in PRODUCTS
+        for binding in product["bindings"]
+    )
     monthly = [
         p
         for p in PRODUCTS

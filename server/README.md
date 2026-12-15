@@ -57,17 +57,20 @@ uv run uvicorn app.main:app --no-access-log
 | OpenRouter | OPENROUTER_URL；prompt 每 token 美元价换算至百万 token，与 LiteLLM 和 models.dev 对齐。模型差异在管理采集记录 deviations 中。 |
 | Sinan Compute、MofCloud | SINAN_URL、MOFCLOUD_URL；JSON/CSV，当前白名单仅 A100 80GB 单卡小时，币种及单位须明确。 |
 | Steam、CheapShark | STEAM_URL、CHEAPSHARK_URL；使用 Steam AppID 白名单，首个 SPU 为 Hades 标准版。Steam 国区 final 已是分；CheapShark 限 Steam 商店，美国区换算作变体，不混排。 |
-| Quova | QUOVA_URL 默认留空停用；原适配器仅识别公开 SSR 页面明确标识官方旗舰店或官方直营、可确认单月规格的爱奇艺、腾讯视频、百度网盘、B 站价格，仅作官方锚点。 |
 | 水獭、TokenPrice | OTTER_URL、OTTER_GITHUB_URL、TOKENPRICE_URL；每日各一轮，仅作 T4 校验。支持含明确每百万输入美元单价的 llms.txt 文本行、Markdown 表格及同步后的 CSV/JSON。文本中的链接不会触发新请求。 |
-| 会员游客价 | KBB_URL、KBB_MINGYANG_URL、KBB_6CDK_URL 默认留空停用，仅 KBB_XMANG_URL 在 KBB 组默认启用；KKAM_URL、KKAM_TYSQU_URL、CCCSUP_URL、DAYU_URL 分别只接受 vip.kkam.cn、tysqu.com、vip.cccsup.com、vip.dayu22.cn。按站点每日一轮（上海自然日，含管理员触发），同站请求间隔至少 5 秒，含重试最多 50 次。403/429 不重试，当次熔断，最早 24 小时后探活。 |
+| 会员游客价 | KBB_XMANG_URL、KKAM_URL 分别只接受 xmang.cc、vip.kkam.cn。按站点每日一轮（上海自然日，含管理员触发），同站请求间隔至少 5 秒，含重试最多 50 次。403/429 不重试，当次熔断，最早 24 小时后探活。 |
 
-KKAM 使用 `KKAM_URL=https://vip.kkam.cn/inside/getGoods`，也可填写该站 HTTPS 根地址。仅向上述目录发送 `application/x-www-form-urlencoded` 查询，固定 `NowPage=1&EveryPage=20&keyWord=关键词`，不读取 `COLLECTOR_PARAMS` 的额外字段。16 个关键词各取首页，空列表继续，按 Gid（缺失时 GoodsNo）去重，含重试最多 25 次。只使用公开售价 SalePrice，不采信 StockPrice。tysqu.com 与主站共用目录，默认停用；要切换备用站，先清空 KKAM_URL，再设置 `KKAM_TYSQU_URL=https://tysqu.com/inside/getGoods`。两者均设置时只启用主站，两站共享每日一轮预算。管理端采集记录的 `freshness` 包含 `fetched`（去重后的有效商品条目数）、`matched`（入库匹配数）及 `unmatched_top`（最多 10 个预先允许的未匹配标题词，不记录原始标题）。
+KKAM 使用 `KKAM_URL=https://vip.kkam.cn/inside/getGoods`，也可填写该站 HTTPS 根地址。仅向上述目录发送 `application/x-www-form-urlencoded` 查询，固定 `NowPage=1&EveryPage=20&keyWord=关键词`，不读取 `COLLECTOR_PARAMS` 的额外字段。16 个关键词各取首页，空列表继续，按 Gid（缺失时 GoodsNo）去重，含重试最多 25 次。只使用公开售价 SalePrice，不采信 StockPrice。管理端采集记录的 `freshness` 包含 `fetched`（去重后的有效商品条目数）、`matched`（入库匹配数）及 `unmatched_top`（最多 10 个预先允许的未匹配标题词，不记录原始标题）。
 
 星芒芒使用 `KBB_XMANG_URL=https://xmang.cc/inside/getGoods`，复用 KKAM 的免登表单格式、首屏搜索和合并去重。关键词限定为百度网盘、夸克、阿里云盘、迅雷、WPS、哔哩哔哩、爱奇艺、腾讯视频和优酷，不发 GPT 等 AI 搜索词。升级补差、短期卡和共享号不参与普通月卡排名。
+
+DIY 的 CCCSUP、Dayu、WYHAO68、Yike 默认 URL 为各自 HTTPS 域名的 `/front/goods/goods_list`。各站独立配置 `*_SIGN_KEY`，缺失时不发请求并熔断；旧配置里的空 URL 会覆盖默认值，需要启用时改为新地址或删除空值。用空 URL 关闭不需要的站点。仅固定非空关键词、首页 GET；429/5xx 有界退避，403 不重试。见 [协议核对记录](diy-protocol.md)。
 
 其他会员 URL 应指向匿名 GET 即可返回商品卡片或商品列表 JSON 的页面。HTTP 200 的 SPA 外壳不是商品接口；无公开商品内容时记录采集失败，不猜测 AJAX 请求、不尝试登录或绕过验证。
 
 离线测试使用 tests/fixtures/batch3 中的样本与 httpx.MockTransport，不验证线上可访问性。若实际公开格式与样本不同，应补充脱敏夹具并复测，不猜测币种、库存、会员有效期或登录后价格。
+
+[全部来源的配置、第二梯队验收和 SPU 清单](source-integration.md)
 
 ## 合并前交叉审查
 
@@ -78,7 +81,8 @@ KKAM 使用 `KKAM_URL=https://vip.kkam.cn/inside/getGoods`，也可填写该站 
 
 ### Azure 采集排查
 
-现有 Azure 等部署的 .env 若仍显式配置 QUOVA_URL、KBB_URL、KBB_MINGYANG_URL 或 KBB_6CDK_URL，旧值会覆盖新版默认值。明确置空或删除这四项后再重建 API 和 worker；不删除来源行或历史报价。
+Quova、KBB、KBB Mingyang、KBB 6CDK、KKAM Tysqu 已退役。对应旧环境变量不再使用，不再调度，也不出现在来源面板中；保留来源 ID 和历史记录。
+
 
 升级时检查已有 .env 的 FRANKFURTER_URL，将旧地址改为 `https://api.frankfurter.dev/v1/latest`，再重建 API 和 worker。程序不跟随重定向。Steam、CheapShark 和水獭的参考路径见 .env.example。Sinan Compute、MofCloud 与 TokenPrice 的夹具只描述数据结构，未提供可核验的完整数据路径，确认前请保持空值。
 

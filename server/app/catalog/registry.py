@@ -30,18 +30,34 @@ def library(t):
     }
 
 
-# One source per shop so leases, daily limits and failures stay independent.
-GUEST_HOSTS = {
-    "kbb": "vip.yeard.cn",
-    "kbb_mingyang": "mingyang.kbb1.cn",
-    "kbb_6cdk": "6cdk.cn",
-    "kbb_xmang": "xmang.cc",
-    "kkam": "vip.kkam.cn",
-    "kkam_tysqu": "tysqu.com",
+DIY_OPTIONAL_HOSTS = {
+    "qy91": "qy.91qy.cn",
+    "xmfaka": "vip.xmfaka.vip",
+    "yichuang": "shop.yichuangquanyi.com",
+    "qcqcq": "qc.qcqcq.com",
+}
+
+DIY_HOSTS = {
+    **DIY_OPTIONAL_HOSTS,
     "cccsup": "vip.cccsup.com",
     "dayu": "vip.dayu22.cn",
+    "wyhao68": "vip.wyhao68.cn",
+    "yike": "shop.yikequanyi.com",
 }
-VALIDATORS = {"otter", "otter_github", "tokenprice"}
+
+DIY_PATH = "/front/goods/goods_list"
+
+# One source per shop so leases, daily limits and failures stay independent.
+GUEST_HOSTS = {
+    "kbb_xmang": "xmang.cc",
+    "kkam": "vip.kkam.cn",
+    **DIY_HOSTS,
+}
+VALIDATORS = {"otter_github", "tokenprice"}
+# Aggregated reference floors: visible for inspection, never rankable.
+REFERENCE = {"otter", "aiapiprice", "real_api_pricing"}
+# Relay prices expire in three hours. Keep the worker and source table in sync.
+TIER_B_SOURCES = frozenset({"new_api", "sub2api", "sinan"})
 OPEN = {
     "frankfurter",
     "openrouter",
@@ -49,6 +65,8 @@ OPEN = {
     "models_dev",
     "sinan",
     "mofcloud",
+    "united_compute",
+    "genai_prices",
     "steam",
     "cheapshark",
 }
@@ -64,15 +82,22 @@ def endpoints():
                 "openrouter",
                 "sinan",
                 "mofcloud",
+                "united_compute",
+                "genai_prices",
+                "real_api_pricing",
                 "steam",
                 "cheapshark",
-                "quova",
                 "otter",
                 "otter_github",
                 "tokenprice",
                 *GUEST_HOSTS,
             )
         },
+        "aiapiprice": [
+            x
+            for x in (settings.aiapiprice_url, settings.aiapiprice_subscriptions_url)
+            if x
+        ],
         "aiprice": [
             x for x in (settings.aiprice_lowest_url, settings.aiprice_official_url) if x
         ],
@@ -85,9 +110,6 @@ def endpoints():
         if settings.sub2api_pricing_url
         else [],
     }
-    # Both KKAM domains use the same catalog. Never schedule a duplicate snapshot.
-    if urls["kkam"]:
-        urls["kkam_tysqu"] = []
     return urls
 
 
@@ -173,22 +195,34 @@ def sync(db, source_key=None):
         "sub2api": "Sub2API · 公开定价",
         "frankfurter": "Frankfurter · USD/CNY 公开参考汇率",
         "openrouter": "OpenRouter · 模型公开输入价",
-        "sinan": "Sinan Compute · 单卡小时价",
+        "sinan": "Sinan Compute · 中转模型参考价（fx/floor/rows）",
         "mofcloud": "MofCloud · 单卡小时价",
+        "united_compute": "United Compute · https://unitedcompute.ai/gpu-price-tracker · CC BY 4.0 · 单卡小时价",
+        "genai_prices": "pydantic/genai-prices · MIT · 官方模型输入价",
+        "aiapiprice": "别买贵 aiapiprice.com · llms.txt 订阅参考底价",
+        "real_api_pricing": (
+            "Fei-Craft/real-api-pricing · MIT，含 CC BY 4.0 上游"
+            "（mahonzhan@gmail.com）· 订阅真实单价参考"
+        ),
         "steam": "Steam · 商店地区价",
         "cheapshark": "CheapShark · Steam 美元商店价",
-        "quova": "Quova · 公开旗舰店会员基准价",
-        "otter": "水獭 · llms.txt 仅校验",
+        "otter": "水獭 shuita.xyz · llms.txt 订阅参考底价（署名引用）",
         "otter_github": "水獭 GitHub 同步 · 仅校验",
         "tokenprice": "TokenPrice · 仅校验",
         **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},
     }
-    for key, urls in endpoints().items():
-        if (
-            source_key is not None
-            and key != source_key
-            and not (source_key == "kkam" and key == "kkam_tysqu")
-        ):
+    registered = endpoints()
+    # Retain source IDs for historical quote/run foreign keys.
+    retired = update(sources).where(
+        sources.c.key.not_in(registered),
+        (sources.c.enabled != 0) | (sources.c.health != "disabled"),
+    )
+    if source_key is not None:
+        retired = retired.where(sources.c.key == source_key)
+    db.execute(retired.values(enabled=0, health="disabled"))
+
+    for key, urls in registered.items():
+        if source_key is not None and key != source_key:
             continue
         for url in urls:
             u = urlsplit(url)
@@ -201,6 +235,8 @@ def sync(db, source_key=None):
                 or u.fragment
             ):
                 raise ValueError("Expected public HTTPS URL without credentials")
+            if key in DIY_HOSTS and url != "https://" + DIY_HOSTS[key] + DIY_PATH:
+                raise ValueError("Unexpected DIY guest search URL")
             if key in GUEST_HOSTS and u.hostname != GUEST_HOSTS[key]:
                 raise ValueError("Unexpected shop host")
             if (
@@ -230,16 +266,20 @@ def sync(db, source_key=None):
             key=key,
             name=notes[key].split(" ·")[0],
             type=key if relay else "kawang" if key in GUEST_HOSTS else "open_data",
-            trust_tier="T1" if key in OPEN else "T4" if key in VALIDATORS else "T2",
+            trust_tier="T1"
+            if key in OPEN
+            else "T4"
+            if key in VALIDATORS | REFERENCE
+            else "T2",
             price_type="guest_display"
             if key in GUEST_HOSTS
             else "reference"
-            if key in VALIDATORS
+            if key in VALIDATORS | REFERENCE
             else "official",
             base_url="https://" + host,
             license_note=notes[key],
             attribution=f"{notes[key]} ({host})",
-            schedule_tier="B" if relay else "A",
+            schedule_tier="B" if key in TIER_B_SOURCES else "A",
             enabled=enabled,
             health=(old.health if old and old.enabled else "degraded")
             if enabled

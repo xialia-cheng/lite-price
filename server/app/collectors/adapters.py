@@ -6,13 +6,14 @@ from collections import Counter
 from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
+from hashlib import md5
 from threading import Lock
 from typing import ClassVar
 from urllib.parse import urlsplit
 
 import httpx
 
-from app.catalog.registry import GUEST_HOSTS, VALIDATORS
+from app.catalog.registry import DIY_HOSTS, DIY_PATH, GUEST_HOSTS, VALIDATORS
 from app.core.config import settings
 from app.pricing.kernel import relay, rounded
 
@@ -25,8 +26,7 @@ from .membership import (
 )
 
 KKAM_URLS = {
-    key: f"https://{GUEST_HOSTS[key]}/inside/getGoods"
-    for key in ("kkam", "kkam_tysqu", "kbb_xmang")
+    key: f"https://{GUEST_HOSTS[key]}/inside/getGoods" for key in ("kkam", "kbb_xmang")
 }
 KKAM_KEYWORDS = (
     "GPT",
@@ -83,11 +83,42 @@ KKAM_TERMS = KKAM_KEYWORDS + (
     "生图",
     "基础课",
 )
-MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+DIY_URLS = {f"https://{host}{DIY_PATH}": key for key, host in DIY_HOSTS.items()}
+# Sinan's public snapshot is ~20MB; only its fx/models sections are parsed.
+MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 
 
 def _kkam_form(keyword):
     return {"NowPage": "1", "EveryPage": "20", "keyWord": keyword}
+
+
+def _diy_signature(key, epoch):
+    # JavaScript Math.round uses half-up rounding for positive Unix timestamps.
+    stamp = str(int(epoch + 0.5))
+    if len(stamp) != 10:
+        raise PublicListingsUnavailable("diy_clock_invalid")
+
+    def digest(value):
+        return md5(value.encode(), usedforsecurity=False).hexdigest()
+
+    return digest(digest(digest("front" + key) + stamp)) + stamp
+
+
+def _diy_time():
+    return time.time()
+
+
+def _diy_query(keyword):
+    return dict(
+        keyword=keyword,
+        sort_type=1,
+        sort="",
+        page=1,
+        limit=12,
+        pcategory_id="",
+        category_id="",
+        gcategory_id="",
+    )
 
 
 class Adapter:
@@ -98,7 +129,8 @@ class Adapter:
     def __init__(self, client, clock=time.monotonic, sleep=time.sleep, *, guest=False):
         self.client, self.clock, self.sleep = client, clock, sleep
         self.guest = guest
-        self.interval = 5 if guest else 2
+        # Guardrail: at least five seconds between requests to one site.
+        self.interval = 5
         self.remaining = 50
         self._budget_lock = Lock()
 
@@ -164,6 +196,7 @@ class Adapter:
         *,
         params=None,
         form=None,
+        diy_keyword=None,
         text=False,
         decimal_json=False,
         storefront=False,
@@ -177,6 +210,20 @@ class Adapter:
             or form != _kkam_form(form["keyWord"])
         ):
             raise ValueError("Expected a public KKAM guest search")
+        sign_key = None
+        if url in DIY_URLS or diy_keyword is not None:
+            if (
+                not self.guest
+                or url not in DIY_URLS
+                or diy_keyword not in XMANG_KEYWORDS
+                or params is not None
+                or form is not None
+            ):
+                raise ValueError("Expected a public DIY keyword search")
+            sign_key = getattr(settings, DIY_URLS[url] + "_sign_key").get_secret_value()
+            if not sign_key.strip():
+                raise PublicListingsUnavailable("diy_key_unavailable")
+            params = _diy_query(diy_keyword)
         domain = urlsplit(url).hostname
         headers = {
             "User-Agent": "LitePrice/1.0 (public price reader)",
@@ -192,6 +239,9 @@ class Adapter:
                 self.remaining -= 1
             try:
                 # Build independently of defaults and earlier Set-Cookie responses.
+                self._wait_for_domain(domain)
+                if sign_key is not None:
+                    headers["Sign"] = _diy_signature(sign_key, _diy_time())
                 request = httpx.Request(
                     "POST" if form is not None else "GET",
                     url,
@@ -200,7 +250,6 @@ class Adapter:
                     headers=headers,
                     extensions={"timeout": httpx.Timeout(30).as_dict()},
                 )
-                self._wait_for_domain(domain)
                 response = self._read_response(request)
                 if storefront:
                     return response
@@ -212,8 +261,26 @@ class Adapter:
                     else response.json()
                 )
             except httpx.HTTPStatusError as exc:
-                if exc.response.status_code < 500 or delay is None:
+                status = exc.response.status_code
+                # Unsigned guest shops circuit-break immediately on 403/429.
+                if delay is None or not (
+                    500 <= status < 600
+                    or (status == 429 and (not self.guest or sign_key is not None))
+                ):
                     raise
+                retry_after = exc.response.headers.get("retry-after", "")
+                if retry_after:
+                    # Never retry a throttled feed earlier than requested.
+                    limit = 60 if self.guest else 120
+                    if (
+                        retry_after.isascii()
+                        and retry_after.isdecimal()
+                        and len(retry_after) <= 3
+                        and int(retry_after) <= limit
+                    ):
+                        delay = max(delay, int(retry_after))
+                    elif status == 429:
+                        raise
             except httpx.TransportError:
                 if delay is None:
                     raise
@@ -425,6 +492,39 @@ def _kkam(adapter, key, url, quality):
     return records
 
 
+def _diy(adapter, key, urls, quality):
+    if len(urls) != 1 or DIY_URLS.get(urls[0]) != key:
+        raise ValueError("Unexpected DIY guest search URL")
+    endpoint = urls[0]
+    entries = {}
+    for keyword in XMANG_KEYWORDS:
+        response = adapter.read(endpoint, diy_keyword=keyword, storefront=True)
+        try:
+            envelope = response.json()
+        except ValueError as exc:
+            raise PublicListingsUnavailable("diy_invalid_response") from exc
+        if not isinstance(envelope, dict) or envelope.get("code") != 200:
+            raise PublicListingsUnavailable("diy_request_rejected")
+        data = envelope.get("data")
+        if not isinstance(data, dict) or not isinstance(data.get("list"), list):
+            raise PublicListingsUnavailable("diy_invalid_response")
+        for entry in listings(key, response.text):
+            gid = entry.get("id")
+            if (
+                type(gid) in (int, str)
+                and str(gid).isascii()
+                and str(gid).isdecimal()
+                and 0 < len(str(gid)) <= 19
+            ):
+                entries.setdefault(str(gid), entry)
+    if quality is not None:
+        quality["fetched"] = len(entries)
+    records = list(membership_rows(key, entries.values(), endpoint))
+    if not records:
+        raise PublicListingsUnavailable("no_matching_products")
+    return records
+
+
 def collect(key, urls, client, official_url="", *, quality=None):
     adapter = Adapter(client, guest=key in GUEST_HOSTS)
     params = settings.collector_params.get(key, {})
@@ -452,9 +552,11 @@ def collect(key, urls, client, official_url="", *, quality=None):
                 catalogs.cheapshark(adapter.read(urls[0], params=query), urls[0], appid)
             )
         return records
+    if key in DIY_HOSTS:
+        return _diy(adapter, key, urls, quality)
     if key in KKAM_URLS:
         return _kkam(adapter, key, urls[0], quality)
-    if key in GUEST_HOSTS or key == "quova":
+    if key in GUEST_HOSTS:
         response = adapter.read(urls[0], params=params, text=True, storefront=True)
         try:
             rows = list(memberships(key, response.text, urls[0]))
@@ -468,9 +570,30 @@ def collect(key, urls, client, official_url="", *, quality=None):
         return list(
             catalogs.validation(adapter.read(urls[0], params=params, text=True))
         )
-    if key in ("sinan", "mofcloud"):
+    if key == "sinan":
+        return list(catalogs.sinan(adapter.read(urls[0], params=params, text=True)))
+    if key in ("mofcloud", "united_compute"):
         return list(
             catalogs.compute(adapter.read(urls[0], params=params, text=True), urls[0])
+        )
+    if key in ("otter", "aiapiprice"):
+        records = []
+        for url in urls:
+            records.extend(
+                catalogs.subscription(adapter.read(url, params=params, text=True), url)
+            )
+        return records
+    if key == "real_api_pricing":
+        return list(
+            catalogs.real_api_pricing(
+                adapter.read(urls[0], params=params, text=True), urls[0]
+            )
+        )
+    if key == "genai_prices":
+        return list(
+            catalogs.genai_prices(
+                adapter.read(urls[0], params=params, decimal_json=True)
+            )
         )
     payloads = [
         adapter.read(

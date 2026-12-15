@@ -208,17 +208,12 @@ def test_adapter_hard_limit_for_forms(clock):
     assert len(seen) == 50
 
 
-def test_standby_and_endpoint_restrictions(clock, monkeypatch):
+def test_endpoint_restrictions(clock, monkeypatch):
     monkeypatch.setattr(settings, "kkam_url", URL)
-    monkeypatch.setattr(settings, "kkam_tysqu_url", MIRROR)
     assert endpoints()["kkam"] == [URL]
-    assert endpoints()["kkam_tysqu"] == []
-    monkeypatch.setattr(settings, "kkam_url", "")
-    assert endpoints()["kkam_tysqu"] == [MIRROR]
 
     def send(request):
-        assert request.method == "POST" and str(request.url) == MIRROR
-        return httpx.Response(200, content=GOODS.read_bytes())
+        pytest.fail("invalid request must not reach the transport")
 
     with httpx.Client(transport=httpx.MockTransport(send)) as client:
         for unsafe in ("http://vip.kkam.cn", URL + "?key=1", URL + "/order", MIRROR):
@@ -234,4 +229,4 @@ def test_standby_and_endpoint_restrictions(clock, monkeypatch):
         ):
             with pytest.raises(ValueError, match="public KKAM"):
                 reader.read(URL, form=first | invalid)
-        assert len(adapters.collect("kkam_tysqu", [MIRROR], client)) == 2
+        assert "kkam_tysqu" not in endpoints()
