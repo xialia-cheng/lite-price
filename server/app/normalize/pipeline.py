@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, insert, select, update
 
-from app.catalog.registry import PRODUCTS, REFERENCE, upsert
+from app.catalog.registry import PRODUCTS, upsert
 from app.core.schema import (
     official_prices,
     price_history,
@@ -33,17 +33,6 @@ def match(source, row):
     title = norm(row["title"])
     matches = []
     for product in PRODUCTS:
-        # Only catalog parsers that select PRODUCTS themselves can use an
-        # unbound canonical key. A guest's key never overrides a source binding.
-        if (
-            row.get("product_key") == product["key"]
-            and product["risk_level"] == "normal"
-            and (
-                (source in REFERENCE and product["category_key"] == "subscription")
-                or (source == "united_compute" and product["category_key"] == "compute")
-            )
-        ):
-            return product
         for rule in product["bindings"]:
             if source != rule["source"]:
                 continue

@@ -8,6 +8,9 @@ spus:
     duration_days: 30
     delivery: any
   bindings:
+  - {source: aiapiprice, product_key: chatgpt-plus}
+  - {source: otter, product_key: chatgpt-plus}
+  - {source: real_api_pricing, product_key: chatgpt-plus}
   - source: aiprice
     product_key: chatgpt-plus
   - source: aiprice
@@ -36,6 +39,9 @@ spus:
     duration_days: 30
     delivery: any
   bindings:
+  - {source: aiapiprice, product_key: claude-pro}
+  - {source: otter, product_key: claude-pro}
+  - {source: real_api_pricing, product_key: claude-pro}
   - source: aiprice
     product_key: claude-pro
   - {source: kkam, product_key: claude-pro}
@@ -62,6 +68,7 @@ spus:
     duration_days: 30
     delivery: any
   bindings:
+  - {source: real_api_pricing, product_key: cursor-pro}
   - source: aiprice
     product_key: cursor-pro
   - {source: kkam, product_key: cursor-pro}
@@ -88,6 +95,7 @@ spus:
     duration_days: 30
     delivery: any
   bindings:
+  - {source: real_api_pricing, product_key: gemini-pro}
   - source: aiprice
     product_key: gemini-pro
   - source: aiprice
@@ -142,11 +150,12 @@ spus:
     duration_days: 30
     delivery: any
   bindings:
+  - {source: qy91, product_key: baidu-svip}
+  - {source: xmfaka, product_key: baidu-svip}
+  - {source: yichuang, product_key: baidu-svip}
+  - {source: qcqcq, product_key: baidu-svip}
   - source: aiprice
     product_key: baidu-svip
-  - {source: kbb, product_key: baidu-svip}
-  - {source: kbb_mingyang, product_key: baidu-svip}
-  - {source: kbb_6cdk, product_key: baidu-svip}
   - {source: kbb_xmang, product_key: baidu-svip}
   - {source: kkam, product_key: baidu-svip}
   - {source: cccsup, product_key: baidu-svip}
@@ -336,11 +345,12 @@ spus:
     duration_days: 30
     delivery: any
   bindings:
+  - {source: qy91, product_key: bilibili}
+  - {source: xmfaka, product_key: bilibili}
+  - {source: yichuang, product_key: bilibili}
+  - {source: qcqcq, product_key: bilibili}
   - source: aiprice
     product_key: bilibili
-  - {source: kbb, product_key: bilibili}
-  - {source: kbb_mingyang, product_key: bilibili}
-  - {source: kbb_6cdk, product_key: bilibili}
   - {source: kbb_xmang, product_key: bilibili}
   - {source: kkam, product_key: bilibili}
   - {source: cccsup, product_key: bilibili}
@@ -370,11 +380,12 @@ spus:
     duration_days: 30
     delivery: any
   bindings:
+  - {source: qy91, product_key: iqiyi}
+  - {source: xmfaka, product_key: iqiyi}
+  - {source: yichuang, product_key: iqiyi}
+  - {source: qcqcq, product_key: iqiyi}
   - source: aiprice
     product_key: iqiyi
-  - {source: kbb, product_key: iqiyi}
-  - {source: kbb_mingyang, product_key: iqiyi}
-  - {source: kbb_6cdk, product_key: iqiyi}
   - {source: kbb_xmang, product_key: iqiyi}
   - {source: kkam, product_key: iqiyi}
   - {source: cccsup, product_key: iqiyi}
@@ -404,11 +415,12 @@ spus:
     duration_days: 30
     delivery: any
   bindings:
+  - {source: qy91, product_key: tencent-video}
+  - {source: xmfaka, product_key: tencent-video}
+  - {source: yichuang, product_key: tencent-video}
+  - {source: qcqcq, product_key: tencent-video}
   - source: aiprice
     product_key: tencent-video
-  - {source: kbb, product_key: tencent-video}
-  - {source: kbb_mingyang, product_key: tencent-video}
-  - {source: kbb_6cdk, product_key: tencent-video}
   - {source: kbb_xmang, product_key: tencent-video}
   - {source: kkam, product_key: tencent-video}
   - {source: cccsup, product_key: tencent-video}
@@ -503,7 +515,7 @@ spus:
   risk_level: normal
   spec: {gpu: A100 80GB, unit: gpu_hour}
   bindings:
-  - {source: sinan, product_key: a100-80gb-hour}
+  - {source: united_compute, product_key: a100-80gb-hour}
   - {source: mofcloud, product_key: a100-80gb-hour}
 - id: 20
   key: steam-1145360

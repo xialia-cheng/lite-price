@@ -60,6 +60,14 @@ class Settings(BaseSettings):
     dayu_sign_key: SecretStr = SecretStr("")
     wyhao68_sign_key: SecretStr = SecretStr("")
     yike_sign_key: SecretStr = SecretStr("")
+    qy91_url: str = ""
+    qy91_sign_key: SecretStr = SecretStr("")
+    xmfaka_url: str = ""
+    xmfaka_sign_key: SecretStr = SecretStr("")
+    yichuang_url: str = ""
+    yichuang_sign_key: SecretStr = SecretStr("")
+    qcqcq_url: str = ""
+    qcqcq_sign_key: SecretStr = SecretStr("")
     collector_params: dict[str, dict[str, str]] = Field(default_factory=dict)
     backup_target: str = ""
     backup_passphrase: SecretStr = SecretStr("")

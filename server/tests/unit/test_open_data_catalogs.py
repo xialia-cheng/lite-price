@@ -150,6 +150,7 @@ def test_canonical_product_keys_do_not_bypass_other_sources():
     assert match("cccsup", row) is None
     assert match("united_compute", row) is None
     assert match("unknown", row) is None
+    assert match("steam", row) is None
     assert match("otter", {"title": "A100", "product_key": "a100-80gb-hour"}) is None
 
 
@@ -180,3 +181,30 @@ def test_open_feed_bounded_retries(monkeypatch, status, retry_after, expected_sl
             reader.read("https://example.org/feed")
     assert sleeps == expected_sleeps
     assert reader.remaining == 50 - (len(sleeps) + 1)
+
+
+def test_new_catalog_keys_use_explicit_spu_bindings():
+    from app.catalog.registry import PRODUCTS
+    from app.normalize.pipeline import match
+
+    retired = {"kbb", "kbb_mingyang", "kbb_6cdk", "kkam_tysqu", "quova", "sinan"}
+    assert len(PRODUCTS) == 20
+    for product in PRODUCTS:
+        rules = product["bindings"]
+        assert len({repr(sorted(rule.items())) for rule in rules}) == len(rules)
+        assert not {rule["source"] for rule in rules} & retired
+    expected = {
+        "united_compute": ("a100-80gb-hour",),
+        "otter": ("chatgpt-plus", "claude-pro"),
+        "aiapiprice": ("chatgpt-plus", "claude-pro"),
+        "real_api_pricing": ("chatgpt-plus", "claude-pro", "cursor-pro", "gemini-pro"),
+    }
+    for source, keys in expected.items():
+        for sku in keys:
+            row = {"title": "fixture", "product_key": sku}
+            result = match(source, row)
+            assert result is not None and result["key"] == sku
+    assert (
+        match("real_api_pricing", {"title": "fixture", "product_key": "perplexity-pro"})
+        is None
+    )

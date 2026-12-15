@@ -70,6 +70,8 @@ DIY 的 CCCSUP、Dayu、WYHAO68、Yike 默认 URL 为各自 HTTPS 域名的 `/fr
 
 离线测试使用 tests/fixtures/batch3 中的样本与 httpx.MockTransport，不验证线上可访问性。若实际公开格式与样本不同，应补充脱敏夹具并复测，不猜测币种、库存、会员有效期或登录后价格。
 
+[全部来源的配置、第二梯队验收和 SPU 清单](source-integration.md)
+
 ## 合并前交叉审查
 
 - 对照方案第 3、4 节检查初始迁移、下发字段、隐私与预留路由。

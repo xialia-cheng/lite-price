@@ -30,7 +30,15 @@ def library(t):
     }
 
 
+DIY_OPTIONAL_HOSTS = {
+    "qy91": "qy.91qy.cn",
+    "xmfaka": "vip.xmfaka.vip",
+    "yichuang": "shop.yichuangquanyi.com",
+    "qcqcq": "qc.qcqcq.com",
+}
+
 DIY_HOSTS = {
+    **DIY_OPTIONAL_HOSTS,
     "cccsup": "vip.cccsup.com",
     "dayu": "vip.dayu22.cn",
     "wyhao68": "vip.wyhao68.cn",
@@ -189,7 +197,7 @@ def sync(db, source_key=None):
         "openrouter": "OpenRouter · 模型公开输入价",
         "sinan": "Sinan Compute · 中转模型参考价（fx/floor/rows）",
         "mofcloud": "MofCloud · 单卡小时价",
-        "united_compute": "United Compute · CC BY 4.0 · 单卡小时价",
+        "united_compute": "United Compute · https://unitedcompute.ai/gpu-price-tracker · CC BY 4.0 · 单卡小时价",
         "genai_prices": "pydantic/genai-prices · MIT · 官方模型输入价",
         "aiapiprice": "别买贵 aiapiprice.com · llms.txt 订阅参考底价",
         "real_api_pricing": (

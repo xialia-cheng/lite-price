@@ -16,6 +16,7 @@ from app import worker
 from app.catalog import query
 from app.catalog.registry import (
     DIY_HOSTS,
+    DIY_OPTIONAL_HOSTS,
     DIY_PATH,
     GUEST_HOSTS,
     REFERENCE,
@@ -69,6 +70,8 @@ def feeds(client, monkeypatch):
         default = Settings.model_fields[field].default
         domain = GUEST_HOSTS.get(key, key.replace("_", "-") + ".example.org")
         url = default or f"https://{domain}/fixture"
+        if key in DIY_HOSTS:
+            url = "https://" + DIY_HOSTS[key] + DIY_PATH
         if key == "kkam" or key.startswith("kbb"):
             url = f"https://{domain}/inside/getGoods"
         monkeypatch.setattr(settings, field, url)
@@ -115,7 +118,9 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
         assert Settings.model_fields[key + "_url"].default == ""
     for key, host in DIY_HOSTS.items():
         url = "https://" + host + DIY_PATH
-        assert Settings.model_fields[key + "_url"].default == url
+        assert Settings.model_fields[key + "_url"].default == (
+            "" if key in DIY_OPTIONAL_HOSTS else url
+        )
         assert endpoints()[key] == [url]
     for key, domain in GUEST_HOSTS.items():
         if key.startswith("kbb"):
@@ -278,6 +283,24 @@ def test_compute_and_game_whitelists(feeds, monkeypatch):
         "https://store.steampowered.com/app/1145360/",
         "https://www.cheapshark.com/redirect?dealID=Ab%2Bc%2Fd%3D",
     ]
+
+
+def test_optional_diy_shops_are_not_scheduled_without_explicit_url(feeds, monkeypatch):
+    for key in DIY_OPTIONAL_HOSTS:
+        monkeypatch.setattr(settings, key + "_url", "")
+    with engine.begin() as db:
+        sync(db)
+        for key in DIY_OPTIONAL_HOSTS:
+            assert endpoints()[key] == []
+            row = db.execute(select(sources).where(sources.c.key == key)).one()
+            assert not row.enabled and row.health == "disabled"
+    scheduler = BlockingScheduler(timezone="Asia/Shanghai")
+    worker.register_jobs(scheduler)
+    assert all(
+        job.args[0] not in DIY_OPTIONAL_HOSTS
+        for job in scheduler.get_jobs()
+        if job.func == jobs.run
+    )
 
 
 @pytest.mark.parametrize("key", list(DIY_HOSTS))
