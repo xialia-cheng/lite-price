@@ -27,11 +27,28 @@ class Settings(BaseSettings):
     frankfurter_url: str = "https://api.frankfurter.dev/v1/latest"
     openrouter_url: str = "https://openrouter.ai/api/v1/models"
     quova_url: str = ""
-    sinan_url: str = ""
-    mofcloud_url: str = ""
+    sinan_url: str = "https://compute.sinanlab.com/data_v2.json"
+    mofcloud_url: str = (
+        "https://raw.githubusercontent.com/mofcloud/cloud-pricing"
+        "/main/data/gpu-instances.csv"
+    )
+    united_compute_url: str = (
+        "https://raw.githubusercontent.com/United-Compute/gpu-price-tracker"
+        "/main/data/offers.json"
+    )
+    genai_prices_url: str = (
+        "https://raw.githubusercontent.com/pydantic/genai-prices"
+        "/main/prices/new_data/v2/data_slim.json"
+    )
+    aiapiprice_url: str = "https://aiapiprice.com/llms.txt"
+    aiapiprice_subscriptions_url: str = "https://aiapiprice.com/subscriptions.md"
+    real_api_pricing_url: str = (
+        "https://raw.githubusercontent.com/Fei-Craft/real-api-pricing"
+        "/main/derived/points.csv"
+    )
     steam_url: str = ""
     cheapshark_url: str = ""
-    otter_url: str = ""
+    otter_url: str = "https://shuita.xyz/llms.txt"
     otter_github_url: str = ""
     tokenprice_url: str = ""
     kbb_url: str = ""

@@ -40,14 +40,36 @@ def public_link(url, link):
 
 
 def stock(value):
+    if isinstance(value, bool):
+        return "in_stock" if value else "out_of_stock"
     n = str(value).strip().casefold()
-    if n in {"true", "in_stock", "available", "有货", "充足", "现货"}:
+    if n in {
+        "true",
+        "in_stock",
+        "available",
+        "low",
+        "medium",
+        "high",
+        "有货",
+        "充足",
+        "现货",
+    }:
         return "in_stock"
     if n in {"false", "out_of_stock", "sold_out", "售罄", "缺货", "无货"}:
         return "out_of_stock"
     if n.isdecimal():
         return "in_stock" if int(n) else "out_of_stock"
     return "unknown"
+
+
+def external_link(url, link):
+    """Retain an https provenance link from an open-data feed (no credentials)."""
+    if link:
+        href = urljoin(url, str(link).strip())
+        p = urlsplit(href)
+        if p.scheme == "https" and p.hostname and p.username is None and not p.fragment:
+            return href
+    return None
 
 
 def frankfurter(payload):
@@ -87,7 +109,7 @@ def rows(text):
     if text.startswith(("[", "{")):
         data = json.loads(text, parse_float=Decimal)
         if isinstance(data, dict):
-            for key in ("data", "items", "models", "list"):
+            for key in ("data", "items", "models", "list", "offers"):
                 if key in data:
                     data = data[key]
                     break
@@ -173,37 +195,88 @@ def market(product, currency, minor, status, link, **extra):
     )
 
 
+def _gpu_key(name, memory):
+    gpu = str(name or "").replace(" ", "").upper().removeprefix("NVIDIA")
+    gpu = gpu.replace("SXM", "").replace("PCIE", "")
+    if memory not in (None, "") and not gpu.endswith("GB"):
+        gpu += f"{Decimal(str(memory)):g}GB"
+    return gpu
+
+
 def compute(text, url):
+    """Single-GPU hourly offers from MofCloud CSV / United Compute JSON.
+
+    MofCloud rows carry gpu_model + gpu_memory_gib and on_demand_usd_hour
+    (with on_demand_native_hour/on_demand_currency as the native leg);
+    United Compute offers carry gpu_name + vram_gb, price_per_hour,
+    currency, pricing (spot/on_demand) and in_stock/stock_level.
+    Rows without a known VRAM size never match a sized SPU.
+    """
     products = {
-        p["spec"]["gpu"].replace(" ", "").upper(): p
+        _gpu_key(p["spec"]["gpu"], None): p
         for p in PRODUCTS
         if p["category_key"] == "compute"
     }
     for row in rows(text):
-        name = row.get("gpu") or row.get("gpu_model") or row.get("model", "")
-        gpu = name.replace(" ", "").upper().removeprefix("NVIDIA")
-        product = products.get(gpu)
+        if not isinstance(row, dict):
+            continue
+        name = (
+            row.get("gpu")
+            or row.get("gpu_model")
+            or row.get("gpu_name")
+            or row.get("model", "")
+        )
+        memory = row.get("gpu_memory_gib", row.get("vram_gb"))
+        product = products.get(_gpu_key(name, memory))
         if not product or str(row.get("gpu_count", 1)) != "1":
             continue
-        if row.get("unit") not in ("gpu_hour", "hour", "h", "元/小时", "卡时"):
+        if row.get("unit") not in (None, "gpu_hour", "hour", "h", "元/小时", "卡时"):
             continue
-        if "price_cny" in row and row.get("currency", "CNY") != "CNY":
+        currency = value = None
+        if row.get("on_demand_usd_hour") not in (None, ""):
+            currency, value = "USD", row["on_demand_usd_hour"]
+        elif row.get("on_demand_native_hour") not in (None, ""):
+            currency = row.get("on_demand_currency")
+            value = row["on_demand_native_hour"]
+        elif row.get("price_per_hour") is not None:
+            currency, value = row.get("currency"), row["price_per_hour"]
+        elif "price_cny" in row:
+            currency, value = row.get("currency", "CNY"), row["price_cny"]
+        elif row.get("price") is not None or row.get("hourly_price") is not None:
+            currency = row.get("currency") or (
+                "CNY" if row.get("unit") == "元/小时" else None
+            )
+            value = row.get("price", row.get("hourly_price"))
+        if currency not in ("CNY", "USD") or value in (None, ""):
             continue
-        currency = row.get("currency") or (
-            "CNY" if "price_cny" in row or row.get("unit") == "元/小时" else None
+        amount = number(value)
+        if amount <= 0:
+            continue
+        spot = str(row.get("pricing", "")).casefold() == "spot"
+        raw_stock = row.get(
+            "stock", row.get("available", row.get("in_stock", row.get("stock_level")))
         )
-        if currency not in ("CNY", "USD"):
-            continue
-        value = row.get("price_cny", row.get("price", row.get("hourly_price")))
-        if value is None:
-            continue
+        provider = row.get("provider_name") or row.get("provider")
+        merchant = row.get("offer_id") or ":".join(
+            str(row[k]) for k in ("provider", "instance_type", "pricing") if row.get(k)
+        )
+        extra = {}
+        if merchant:
+            extra["merchant_key"] = merchant[:128]
+        if provider:
+            extra["merchant_name"] = str(provider)[:128]
+        if spot:
+            extra["spec_match"] = "variant"
+            extra["tax_note"] = "Spot 单卡小时价，与按需价分开比较"
         yield market(
             product,
             currency,
-            number(value) * 100 if currency == "USD" else rounded(number(value) * 100),
-            stock(row.get("stock", row.get("available"))),
-            public_link(url, row.get("url")),
-            delivery="gpu_hour",
+            amount * 100 if currency == "USD" else rounded(amount * 100),
+            # Catalog rows without a stock field are orderable instances.
+            stock(raw_stock) if raw_stock is not None else "in_stock",
+            external_link(url, row.get("url") or row.get("provider_url")),
+            delivery="gpu_hour_spot" if spot else "gpu_hour",
+            **extra,
         )
 
 
@@ -254,4 +327,256 @@ def cheapshark(payload, url, appid):
             delivery="steam_us",
             spec_match="variant",
             tax_note="美国区美元参考价，按最近有效汇率折算",
+        )
+
+
+def _json_section(text, key):
+    """Decode one top-level section without parsing a multi-MB snapshot."""
+    marker = f'"{key}"'
+    at = text.find(marker)
+    if at < 0:
+        raise ValueError(f"Missing {key} section")
+    colon = text.index(":", at + len(marker))
+    value, _ = json.JSONDecoder(parse_float=Decimal).raw_decode(
+        text[colon + 1 :].lstrip()
+    )
+    return value
+
+
+def sinan(text):
+    """Sinan relay reference: official floor plus cheapest relay rows.
+
+    models[].floor.in/out are USD per million tokens; rows[].in/out are
+    CNY per million and rows[].ratio is the effective ratio against the
+    floor (input_cny = floor_in * ratio). fx.rate is the snapshot rate
+    used only to sanity-check row recharge fields, never as our FX.
+    Only the ten cheapest non-held rows per model are kept.
+    """
+    if isinstance(text, dict):
+        fx, models = text.get("fx") or {}, text.get("models") or []
+    else:
+        fx, models = _json_section(text, "fx"), _json_section(text, "models")
+    rate = number(fx["rate"]) if fx.get("rate") else None
+    if rate is not None and not Decimal(1) < rate < Decimal(20):
+        raise ValueError("Implausible Sinan fx.rate")
+    for model in models:
+        model_id = model.get("id")
+        floor = model.get("floor") or {}
+        floor_in, floor_out = floor.get("in"), floor.get("out")
+        if not model_id or floor_in is None:
+            continue
+        yield model_price(str(model_id), number(floor_in))
+        if not floor_out or number(floor_in) <= 0:
+            continue
+        rows_ = [
+            r
+            for r in model.get("rows") or []
+            if not r.get("held") and r.get("ratio") is not None and r.get("in")
+        ]
+        for row in sorted(rows_, key=lambda r: number(r["ratio"]))[:10]:
+            ratio = number(row["ratio"])
+            recharge = number(row.get("price_field") or rate or "7.3")
+            if ratio <= 0 or recharge <= 0:
+                continue
+            uptime = row.get("uptime")
+            yield (
+                "relay",
+                {
+                    "recharge_price": recharge,
+                    "recharge_verified": recharge != Decimal("7.3"),
+                    "group_name": str(row.get("vendor") or "sinan")[:128],
+                    "group_ratio": ratio / recharge,
+                    "model_key": str(model_id),
+                    "model_ratio": number(floor_in) / 2,
+                    "completion_ratio": number(floor_out) / number(floor_in),
+                    "cache_ratio": None,
+                    "input_cny_per_m": number(row["in"]),
+                    "output_cny_per_m": number(row["out"])
+                    if row.get("out") is not None
+                    else None,
+                    "cache_cny_per_m": None,
+                    "effective_ratio": ratio,
+                    "availability": number(uptime) / 100
+                    if uptime is not None
+                    else None,
+                    "sponsored": False,
+                    "self_operated": False,
+                    "rankable": ratio >= Decimal("0.1"),
+                },
+            )
+
+
+GENAI_PROVIDERS = {"anthropic", "openai", "google", "deepseek", "x-ai"}
+
+
+def _genai_input(prices, today):
+    """Base input price from a dict, tiered dict, or dated price list."""
+    if isinstance(prices, list):
+        chosen = None
+        for entry in prices:
+            constraint = entry.get("constraint") or {}
+            if "start_time" in constraint or "end_time" in constraint:
+                continue  # time-of-day pricing has no single daily value
+            start = constraint.get("start_date")
+            if start and date.fromisoformat(start) > today:
+                continue
+            if chosen is None or (start or "") >= (chosen[0] or ""):
+                chosen = (start, entry.get("prices") or {})
+        prices = chosen[1] if chosen else {}
+    if not isinstance(prices, dict):
+        return None
+    value = prices.get("input_mtok")
+    if isinstance(value, dict):  # tiered: standard tier is the base price
+        value = value.get("base")
+    return value
+
+
+def genai_prices(payload, today=None):
+    """Official LLM input prices (USD/Mtok) from pydantic/genai-prices."""
+    today = today or datetime.now(UTC).date()
+    for provider in payload:
+        if provider.get("id") not in GENAI_PROVIDERS:
+            continue
+        for model in provider.get("models") or []:
+            value = _genai_input(model.get("prices"), today)
+            if not model.get("id") or value is None:
+                continue
+            rate = number(value)
+            if rate < 0:
+                continue
+            yield model_price(str(model["id"]), rate)
+
+
+SUBSCRIPTION_ALIASES = {
+    "chatgpt-plus": ("ChatGPT Plus",),
+    "claude-pro": ("Claude Pro",),
+    "cursor-pro": ("Cursor Pro",),
+    "gemini-pro": ("Google AI Pro", "Gemini Pro", "Gemini Advanced"),
+    "perplexity-pro": ("Perplexity Pro",),
+}
+_PRICE_RE = re.compile(r"([¥￥$])\s*([\d,]+(?:\.\d+)?)")
+_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+|/[^)\s]+)\)")
+
+
+def _subscription_product(text):
+    folded = text.casefold()
+    for product in PRODUCTS:
+        if (
+            product["category_key"] != "subscription"
+            or product["risk_level"] != "normal"
+        ):
+            continue
+        aliases = SUBSCRIPTION_ALIASES.get(product["key"], (product["name"],))
+        if any(alias.casefold() in folded for alias in aliases):
+            # A higher tier mentioning the base name is not this SPU.
+            higher = re.search(r"(?i)\b(max|ultra|team|pro\s*(?:5x|10x|20x))\b", text)
+            exact = any(
+                alias.casefold() == folded.strip(" []|:-").casefold()
+                for alias in aliases
+            )
+            if higher and "pro" in folded and not exact:
+                continue
+            return product
+    return None
+
+
+def subscription(text, url):
+    """Reference floor prices from llms.txt / Markdown subscription lists.
+
+    Handles list rows (``- ChatGPT Plus: ¥55/月``), table rows and the
+    aiapiprice block layout (product link, official 约¥ price, then the
+    channel ``| ¥55.00 |`` price). One lowest reference per SPU.
+    """
+    best = {}
+    pending = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        product = _subscription_product(line)
+        link_match = _LINK_RE.search(line)
+        prices = [
+            (m[1], number(m[2].replace(",", ""))) for m in _PRICE_RE.finditer(line)
+        ]
+        channel = re.search(r"(?:^|\|)\s*([¥￥$])\s*([\d,]+(?:\.\d+)?)\s*\|", line)
+        if product is not None:
+            pending = (product, link_match[2] if link_match else None)
+            # Inline price on the product line, excluding 约 official prices.
+            inline = [
+                (cur, val)
+                for cur, val in prices
+                if not re.search(r"约\s*$", line[: line.find(cur)])
+            ]
+            if channel and product is not None and "约" not in line:
+                inline = [(channel[1], number(channel[2].replace(",", "")))]
+            candidates = inline
+        elif pending is not None and channel:
+            product, link = pending
+            candidates = [(channel[1], number(channel[2].replace(",", "")))]
+            link_match = None
+            pending = (product, link)
+        else:
+            continue
+        for currency_sign, value in candidates:
+            if value <= 0:
+                continue
+            currency = "CNY" if currency_sign in "¥￥" else "USD"
+            minor = rounded(value * 100)
+            key = product["key"]
+            link = (link_match[2] if link_match else None) or (
+                pending[1] if pending else None
+            )
+            record = market(
+                product,
+                currency,
+                minor,
+                "in_stock"
+                if re.search(r"现货|有货|in stock", line, re.IGNORECASE)
+                else "unknown",
+                external_link(url, link) or url,
+                delivery="subscription_reference",
+                merchant_key=key,
+                tax_note="聚合参考底价，非商家直售报价",
+            )
+            rank = (currency != "CNY", minor)
+            if key not in best or rank < best[key][0]:
+                best[key] = (rank, record)
+    yield from (record for _, record in best.values())
+
+
+def real_api_pricing(text, url):
+    """Subscription monthly fee + real unit price from derived/points.csv.
+
+    One reference record per mapped plan; the tax note carries the median
+    real_usd_per_mtok (monthly fee divided by usable allowance).
+    """
+    plans = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        if row.get("billing") != "subscription":
+            continue
+        product = _subscription_product(row.get("plan") or "")
+        if product is None or (row.get("plan") or "").strip() not in (
+            SUBSCRIPTION_ALIASES.get(product["key"], ())
+        ):
+            continue
+        try:
+            fee = number(row["price_usd"])
+            unit = number(row["real_usd_per_mtok"])
+        except (KeyError, ValueError, ArithmeticError):
+            continue
+        if fee <= 0 or unit <= 0:
+            continue
+        plans.setdefault(product["key"], (product, fee, []))[2].append(unit)
+    for product, fee, units in plans.values():
+        units.sort()
+        median = units[len(units) // 2]
+        yield market(
+            product,
+            "USD",
+            rounded(fee * 100),
+            "unknown",
+            url,
+            delivery="subscription_reference",
+            merchant_key=product["key"],
+            tax_note=f"月费折算真实单价约 ${median}/百万token（额度估算参考）",
         )

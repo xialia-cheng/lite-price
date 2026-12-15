@@ -1,0 +1,5 @@
+id,plan,billing,model,price_usd,monthly_yi,real_usd_per_mtok,confidence
+chatgpt_plus::a,ChatGPT Plus,subscription,model-a,20.0,6.16,0.032,medium
+chatgpt_plus::b,ChatGPT Plus,subscription,model-b,20.0,70.58,0.003,high
+claude_pro::a,Claude Pro,subscription,model-a,20.0,5.0,0.04,medium
+chatgpt_pro::a,ChatGPT Pro,subscription,model-a,200.0,60.0,0.003,medium

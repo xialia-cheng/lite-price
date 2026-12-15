@@ -11,6 +11,7 @@ from sqlalchemy import insert, select, update
 from app.catalog.registry import (
     GUEST_HOSTS,
     PRODUCTS,
+    REFERENCE,
     VALIDATORS,
     endpoints,
     meta,
@@ -46,9 +47,18 @@ def round_key(key):
     return "last_round:" + domain
 
 
+# Open/reference feeds in this batch run at most one round per site per day.
+DAILY_SOURCES = (
+    set(GUEST_HOSTS)
+    | VALIDATORS
+    | REFERENCE
+    | {"mofcloud", "united_compute", "sinan", "genai_prices"}
+)
+
+
 def daily_limit(db, key, t):
     """Reserve once per Shanghai calendar day, across cron, manual and restart."""
-    if key not in GUEST_HOSTS and key not in VALIDATORS:
+    if key not in DAILY_SOURCES:
         return False
     previous = int(meta(db, round_key(key), 0))
     return previous and (
@@ -115,7 +125,7 @@ def run(key, transport=None, manual=False):
             return
         if daily_limit(db, key, start):
             return
-        if key in GUEST_HOSTS or key in VALIDATORS:
+        if key in DAILY_SOURCES:
             set_meta(db, round_key(key), start)
         set_meta(db, "lease:" + key, start + 900)
         set_meta(db, "pending:" + key, 0)
@@ -177,7 +187,10 @@ def run(key, transport=None, manual=False):
             if fresh * 2 < len(times):
                 reason = "新鲜报价不足一半"
             deviations = []
-            if key in ("litellm", "models_dev", "openrouter") or key in VALIDATORS:
+            if (
+                key in ("litellm", "models_dev", "openrouter", "genai_prices", "sinan")
+                or key in VALIDATORS
+            ):
                 c = official_prices.c
                 rates = {}
                 for model, price in db.execute(

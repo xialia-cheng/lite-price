@@ -83,7 +83,8 @@ KKAM_TERMS = KKAM_KEYWORDS + (
     "生图",
     "基础课",
 )
-MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+# Sinan's public snapshot is ~20MB; only its fx/models sections are parsed.
+MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 
 
 def _kkam_form(keyword):
@@ -98,7 +99,8 @@ class Adapter:
     def __init__(self, client, clock=time.monotonic, sleep=time.sleep, *, guest=False):
         self.client, self.clock, self.sleep = client, clock, sleep
         self.guest = guest
-        self.interval = 5 if guest else 2
+        # Guardrail: at least five seconds between requests to one site.
+        self.interval = 5
         self.remaining = 50
         self._budget_lock = Lock()
 
@@ -212,8 +214,15 @@ class Adapter:
                     else response.json()
                 )
             except httpx.HTTPStatusError as exc:
-                if exc.response.status_code < 500 or delay is None:
+                status = exc.response.status_code
+                # Guest shops circuit-break on 403/429; open feeds back off.
+                if delay is None or not (
+                    status >= 500 or (status == 429 and not self.guest)
+                ):
                     raise
+                retry_after = exc.response.headers.get("retry-after", "")
+                if retry_after.isdecimal():
+                    delay = max(delay, min(int(retry_after), 120))
             except httpx.TransportError:
                 if delay is None:
                     raise
@@ -468,9 +477,30 @@ def collect(key, urls, client, official_url="", *, quality=None):
         return list(
             catalogs.validation(adapter.read(urls[0], params=params, text=True))
         )
-    if key in ("sinan", "mofcloud"):
+    if key == "sinan":
+        return list(catalogs.sinan(adapter.read(urls[0], params=params, text=True)))
+    if key in ("mofcloud", "united_compute"):
         return list(
             catalogs.compute(adapter.read(urls[0], params=params, text=True), urls[0])
+        )
+    if key in ("otter", "aiapiprice"):
+        records = []
+        for url in urls:
+            records.extend(
+                catalogs.subscription(adapter.read(url, params=params, text=True), url)
+            )
+        return records
+    if key == "real_api_pricing":
+        return list(
+            catalogs.real_api_pricing(
+                adapter.read(urls[0], params=params, text=True), urls[0]
+            )
+        )
+    if key == "genai_prices":
+        return list(
+            catalogs.genai_prices(
+                adapter.read(urls[0], params=params, decimal_json=True)
+            )
         )
     payloads = [
         adapter.read(

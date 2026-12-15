@@ -33,6 +33,9 @@ def match(source, row):
     title = norm(row["title"])
     matches = []
     for product in PRODUCTS:
+        # Open-data parsers already emit the canonical SPU key.
+        if row.get("product_key") == product["key"]:
+            return product
         for rule in product["bindings"]:
             if source != rule["source"]:
                 continue

@@ -1,0 +1,7 @@
+[
+ {"id":"anthropic","models":[
+   {"id":"claude-sonnet-5","prices":{"input_mtok":{"base":3,"tiers":[{"start":200000,"price":6}]},"output_mtok":15}},
+   {"id":"claude-haiku-5","prices":[{"prices":{"input_mtok":1}},{"constraint":{"start_date":"2020-01-01"},"prices":{"input_mtok":0.8}},{"constraint":{"start_date":"2999-01-01"},"prices":{"input_mtok":0.5}}]}
+ ]},
+ {"id":"openrouter","models":[{"id":"should-skip","prices":{"input_mtok":9}}]}
+]
