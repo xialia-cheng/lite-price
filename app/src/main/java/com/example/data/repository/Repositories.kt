@@ -43,6 +43,7 @@ interface PriceRepository {
     suspend fun toggleFavorite(spuId: String): Result<Boolean>
     fun observeFavoritesWithPriceDelta(): Flow<List<FavoriteOfferItem>>
     suspend fun refreshFavoritesSnapshot(): Result<Unit>
+    suspend fun refreshMarket(): Result<Unit> = refreshFavoritesSnapshot()
     fun observeRelaySites(onlyFeatured: Boolean): Flow<List<RelaySite>>
     fun observeOfficialPriceBenchmarks(): Flow<List<OfficialPriceBenchmark>>
     fun observePurchasedOrders(): Flow<List<PurchasedOrderItem>>
@@ -52,6 +53,7 @@ interface PriceRepository {
 
 interface StudentPerkRepository {
     val totalCatalogCount: Int
+    suspend fun refreshStudentPerks(): Result<Unit> = Result.success(Unit)
     fun observeStudentPerks(
         statusFilter: EligibilityStatus?,
         categoryFilter: String,

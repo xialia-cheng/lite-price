@@ -42,6 +42,7 @@ class QuickTabViewModel(
     val uiState: StateFlow<QuickTabsUiState> = _uiState.asStateFlow()
 
     private var historyJob: Job? = null
+    private var offersJob: Job? = null
 
     fun selectAtlas(spuId: String?) {
         if (spuId == uiState.value.atlasId) return
@@ -66,7 +67,14 @@ class QuickTabViewModel(
                 .collect { favs -> _uiState.update { it.copy(favorites = favs) } }
         }
 
-        viewModelScope.launch {
+        ensureOffersObserved()
+    }
+
+    // A failed upstream flow completes after catch. Reattach on the next home pull
+    // so the unfiltered membership count can recover without restarting the app.
+    fun ensureOffersObserved() {
+        if (offersJob?.isActive == true) return
+        offersJob = viewModelScope.launch {
             priceRepository.observeOffers(query = "", filter = OfferFilterState())
                 .catch { e -> _uiState.update { it.copy(errorMessage = e.message) } }
                 .collect { offers ->

@@ -9,12 +9,16 @@ import com.example.data.model.OfferSummary
 import com.example.data.model.RelaySite
 import com.example.data.repository.PriceRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -38,6 +42,7 @@ data class CompareUiState(
     val offers: List<OfferSummary> = emptyList(),
     val relaySites: List<RelaySite> = emptyList(),
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val relayError: String? = null,
     // Bidirectional Relay Ratio Calculator
@@ -95,36 +100,58 @@ class CompareViewModel(
 
     private fun observeMarketStreams() {
         viewModelScope.launch {
-            combine(queryFlow, filterFlow, retryTrigger) { query, filter, _ -> query to filter }
-                .flatMapLatest { (query, filter) ->
-                    priceRepository.observeOffers(query, filter).catch { err ->
+            // Cancel the previous subscriptions before invalidating the shared market.
+            // A late reply from the previous pass must not dismiss the new indicator.
+            retryTrigger.collectLatest { pass ->
+                if (pass != 0) {
+                    priceRepository.refreshMarket().onFailure { err ->
+                        val message = err.message ?: "刷新行情失败，请重试"
                         _uiState.update {
-                            it.copy(isLoading = false, errorMessage = err.message ?: "加载比价列表失败，请重试")
+                            it.copy(isLoading = false, isRefreshing = false, errorMessage = message, relayError = message)
                         }
+                        return@collectLatest
                     }
                 }
-                .collect { offers ->
+                collectMarket()
+            }
+        }
+    }
+
+    private fun <T> Flow<T>.results(): Flow<Result<T>> =
+        map { Result.success(it) }.catch { emit(Result.failure(it)) }
+
+    // Both feeds may stay subscribed indefinitely. Wait for a value or error
+    // from each, not completion, and leave the previous content visible meanwhile.
+    private suspend fun collectMarket() = coroutineScope {
+        var awaitingOffers = true
+        var awaitingRelays = true
+        launch {
+            combine(queryFlow, filterFlow) { query, filter -> query to filter }
+                .flatMapLatest { (query, filter) -> priceRepository.observeOffers(query, filter).results() }
+                .collect { result ->
+                    awaitingOffers = false
                     _uiState.update {
                         it.copy(
-                            offers = offers,
+                            offers = result.getOrNull() ?: it.offers,
                             isLoading = false,
-                            errorMessage = null,
+                            isRefreshing = it.isRefreshing && awaitingRelays,
+                            errorMessage = result.exceptionOrNull()?.let { err -> err.message ?: "加载比价列表失败，请重试" },
                         )
                     }
                 }
         }
-
-        viewModelScope.launch {
-            combine(featuredOnlyFlow, retryTrigger) { featured, _ -> featured }
-                .flatMapLatest { featured ->
-                    priceRepository.observeRelaySites(onlyFeatured = featured).catch { err ->
-                        _uiState.update {
-                            it.copy(relayError = err.message ?: "加载中转站倍率榜失败，请重试")
-                        }
+        launch {
+            featuredOnlyFlow
+                .flatMapLatest { featured -> priceRepository.observeRelaySites(onlyFeatured = featured).results() }
+                .collect { result ->
+                    awaitingRelays = false
+                    _uiState.update {
+                        it.copy(
+                            relaySites = result.getOrNull() ?: it.relaySites,
+                            isRefreshing = it.isRefreshing && awaitingOffers,
+                            relayError = result.exceptionOrNull()?.let { err -> err.message ?: "加载中转站倍率榜失败，请重试" },
+                        )
                     }
-                }
-                .collect { relays ->
-                    _uiState.update { it.copy(relaySites = relays, relayError = null) }
                 }
         }
     }
@@ -234,7 +261,14 @@ class CompareViewModel(
         _uiState.update { it.copy(monthlyUsdInput = sanitizeDecimalInput(value)) }
     }
 
+    fun refresh() {
+        if (_uiState.value.isRefreshing) return
+        _uiState.update { it.copy(isRefreshing = true) }
+        retryTrigger.update { it + 1 }
+    }
+
     fun retry() {
+        if (_uiState.value.isRefreshing) return
         _uiState.update { it.copy(isLoading = true, errorMessage = null, relayError = null) }
         retryTrigger.update { it + 1 }
     }

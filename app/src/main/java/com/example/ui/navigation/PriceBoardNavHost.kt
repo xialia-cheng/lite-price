@@ -419,7 +419,13 @@ private fun SignedInBoard(appContainer: AppContainer, board: BoardModels) {
             // Fixed Tab 1 (Default Start): 主页（纯导航，不显示报价列表）
             composable(AppRoutes.TAB_HOME) {
                 val quickState by quickVm.uiState.collectAsStateWithLifecycle()
+                val compareState by compareVm.uiState.collectAsStateWithLifecycle()
                 HomeHubScreen(
+                    isRefreshing = compareState.isRefreshing,
+                    onRefresh = {
+                        compareVm.refresh()
+                        quickVm.ensureOffersObserved()
+                    },
                     membershipCount = quickState.membershipOffers.size,
                     enabledQuickTabs = enabledQuickTabs,
                     onToggleTab = { tab ->

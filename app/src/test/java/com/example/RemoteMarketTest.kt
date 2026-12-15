@@ -6,6 +6,7 @@ import com.example.data.model.RiskLevel
 import com.example.data.model.isNear30dLow
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -270,6 +271,45 @@ class RemoteMarketTest {
         assertEquals("1.2", probe.serverVersion)
         for (bad in listOf("http://example.org", "https://bad@example.org", "$root?key=1", "$root#x")) {
             assertTrue(runCatching { serverAddress(bad) }.isFailure)
+        }
+    }
+
+    @Test fun pullsDropRecentSnapshotsButKeepHttpValidatorsAndSeparatePerks() = runBlocking {
+        val counts = ConcurrentHashMap<String, Int>()
+        val api = LiteApi(root, ApiTransport { req ->
+            val path = req.url.removePrefix(root)
+            val count = counts.merge(path, 1, Int::plus)
+            when (path) {
+                "/v1/student-perks" -> if (count == 1) {
+                    ApiResponse(200, perks, mapOf("ETag" to "catalog"))
+                } else {
+                    assertEquals("catalog", req.headers["If-None-Match"])
+                    ApiResponse(304)
+                }
+                "/v1/favorites", "/v1/deals?section=high_risk" -> ApiResponse(200, """{"items":[]}""")
+                "/v1/deals" -> ApiResponse(200, """{"items":[$deal]}""")
+                "/v1/spu/7" -> ApiResponse(200, detail(quote(if (count == 1) 987 else 1499)))
+                else -> error("Unexpected path: $path")
+            }
+        })
+        val remote = RemoteMarket(api) { now }
+        val repo = MarketRepository(MutableStateFlow(ServerScope(root, remote)))
+        assertEquals(1, repo.observeStudentPerks(null, "全部").first().size)
+        repo.refreshStudentPerks().getOrThrow()
+        assertEquals(1, repo.observeStudentPerks(null, "开发工具").first().size)
+        assertEquals(mapOf("/v1/student-perks" to 2), counts)
+        assertEquals(0L, remote.revision.value)
+
+        suspend fun price() = repo.observeOffers("", OfferFilterState()).first().single().lowestInStockPrice
+        suspend fun risks() = repo.observeOffers("", OfferFilterState(category = "风险观察")).first()
+        assertEquals(9.87, price(), 0.0)
+        risks()
+        repo.refreshMarket().getOrThrow()
+        assertEquals(14.99, price(), 0.0)
+        risks()
+        assertEquals(1L, remote.revision.value)
+        for (path in listOf("/v1/favorites", "/v1/deals", "/v1/deals?section=high_risk", "/v1/spu/7")) {
+            assertEquals(2, counts[path])
         }
     }
 
