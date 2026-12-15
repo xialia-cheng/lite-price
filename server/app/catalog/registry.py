@@ -45,7 +45,11 @@ GUEST_HOSTS = {
     "kkam": "vip.kkam.cn",
     **DIY_HOSTS,
 }
-VALIDATORS = {"otter", "otter_github", "tokenprice"}
+VALIDATORS = {"otter_github", "tokenprice"}
+# Aggregated reference floors: visible for inspection, never rankable.
+REFERENCE = {"otter", "aiapiprice", "real_api_pricing"}
+# Relay prices expire in three hours. Keep the worker and source table in sync.
+TIER_B_SOURCES = frozenset({"new_api", "sub2api", "sinan"})
 OPEN = {
     "frankfurter",
     "openrouter",
@@ -53,6 +57,8 @@ OPEN = {
     "models_dev",
     "sinan",
     "mofcloud",
+    "united_compute",
+    "genai_prices",
     "steam",
     "cheapshark",
 }
@@ -68,6 +74,9 @@ def endpoints():
                 "openrouter",
                 "sinan",
                 "mofcloud",
+                "united_compute",
+                "genai_prices",
+                "real_api_pricing",
                 "steam",
                 "cheapshark",
                 "otter",
@@ -76,6 +85,11 @@ def endpoints():
                 *GUEST_HOSTS,
             )
         },
+        "aiapiprice": [
+            x
+            for x in (settings.aiapiprice_url, settings.aiapiprice_subscriptions_url)
+            if x
+        ],
         "aiprice": [
             x for x in (settings.aiprice_lowest_url, settings.aiprice_official_url) if x
         ],
@@ -173,11 +187,18 @@ def sync(db, source_key=None):
         "sub2api": "Sub2API · 公开定价",
         "frankfurter": "Frankfurter · USD/CNY 公开参考汇率",
         "openrouter": "OpenRouter · 模型公开输入价",
-        "sinan": "Sinan Compute · 单卡小时价",
+        "sinan": "Sinan Compute · 中转模型参考价（fx/floor/rows）",
         "mofcloud": "MofCloud · 单卡小时价",
+        "united_compute": "United Compute · CC BY 4.0 · 单卡小时价",
+        "genai_prices": "pydantic/genai-prices · MIT · 官方模型输入价",
+        "aiapiprice": "别买贵 aiapiprice.com · llms.txt 订阅参考底价",
+        "real_api_pricing": (
+            "Fei-Craft/real-api-pricing · MIT，含 CC BY 4.0 上游"
+            "（mahonzhan@gmail.com）· 订阅真实单价参考"
+        ),
         "steam": "Steam · 商店地区价",
         "cheapshark": "CheapShark · Steam 美元商店价",
-        "otter": "水獭 · llms.txt 仅校验",
+        "otter": "水獭 shuita.xyz · llms.txt 订阅参考底价（署名引用）",
         "otter_github": "水獭 GitHub 同步 · 仅校验",
         "tokenprice": "TokenPrice · 仅校验",
         **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},
@@ -237,16 +258,20 @@ def sync(db, source_key=None):
             key=key,
             name=notes[key].split(" ·")[0],
             type=key if relay else "kawang" if key in GUEST_HOSTS else "open_data",
-            trust_tier="T1" if key in OPEN else "T4" if key in VALIDATORS else "T2",
+            trust_tier="T1"
+            if key in OPEN
+            else "T4"
+            if key in VALIDATORS | REFERENCE
+            else "T2",
             price_type="guest_display"
             if key in GUEST_HOSTS
             else "reference"
-            if key in VALIDATORS
+            if key in VALIDATORS | REFERENCE
             else "official",
             base_url="https://" + host,
             license_note=notes[key],
             attribution=f"{notes[key]} ({host})",
-            schedule_tier="B" if relay else "A",
+            schedule_tier="B" if key in TIER_B_SOURCES else "A",
             enabled=enabled,
             health=(old.health if old and old.enabled else "degraded")
             if enabled

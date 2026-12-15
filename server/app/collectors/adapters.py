@@ -84,7 +84,8 @@ KKAM_TERMS = KKAM_KEYWORDS + (
     "基础课",
 )
 DIY_URLS = {f"https://{host}{DIY_PATH}": key for key, host in DIY_HOSTS.items()}
-MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+# Sinan's public snapshot is ~20MB; only its fx/models sections are parsed.
+MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 
 
 def _kkam_form(keyword):
@@ -128,7 +129,8 @@ class Adapter:
     def __init__(self, client, clock=time.monotonic, sleep=time.sleep, *, guest=False):
         self.client, self.clock, self.sleep = client, clock, sleep
         self.guest = guest
-        self.interval = 5 if guest else 2
+        # Guardrail: at least five seconds between requests to one site.
+        self.interval = 5
         self.remaining = 50
         self._budget_lock = Lock()
 
@@ -259,23 +261,26 @@ class Adapter:
                     else response.json()
                 )
             except httpx.HTTPStatusError as exc:
-                code = exc.response.status_code
+                status = exc.response.status_code
+                # Unsigned guest shops circuit-break immediately on 403/429.
                 if delay is None or not (
-                    500 <= code < 600 or (sign_key is not None and code == 429)
+                    500 <= status < 600
+                    or (status == 429 and (not self.guest or sign_key is not None))
                 ):
                     raise
-                if code == 429:
-                    retry_after = exc.response.headers.get("retry-after", "")
-                    if retry_after:
-                        # Decline to retry if a server window cannot be honored within budget.
-                        if not (
-                            retry_after.isascii()
-                            and retry_after.isdecimal()
-                            and len(retry_after) <= 3
-                            and int(retry_after) <= 60
-                        ):
-                            raise
+                retry_after = exc.response.headers.get("retry-after", "")
+                if retry_after:
+                    # Never retry a throttled feed earlier than requested.
+                    limit = 60 if self.guest else 120
+                    if (
+                        retry_after.isascii()
+                        and retry_after.isdecimal()
+                        and len(retry_after) <= 3
+                        and int(retry_after) <= limit
+                    ):
                         delay = max(delay, int(retry_after))
+                    elif status == 429:
+                        raise
             except httpx.TransportError:
                 if delay is None:
                     raise
@@ -565,9 +570,30 @@ def collect(key, urls, client, official_url="", *, quality=None):
         return list(
             catalogs.validation(adapter.read(urls[0], params=params, text=True))
         )
-    if key in ("sinan", "mofcloud"):
+    if key == "sinan":
+        return list(catalogs.sinan(adapter.read(urls[0], params=params, text=True)))
+    if key in ("mofcloud", "united_compute"):
         return list(
             catalogs.compute(adapter.read(urls[0], params=params, text=True), urls[0])
+        )
+    if key in ("otter", "aiapiprice"):
+        records = []
+        for url in urls:
+            records.extend(
+                catalogs.subscription(adapter.read(url, params=params, text=True), url)
+            )
+        return records
+    if key == "real_api_pricing":
+        return list(
+            catalogs.real_api_pricing(
+                adapter.read(urls[0], params=params, text=True), urls[0]
+            )
+        )
+    if key == "genai_prices":
+        return list(
+            catalogs.genai_prices(
+                adapter.read(urls[0], params=params, decimal_json=True)
+            )
         )
     payloads = [
         adapter.read(

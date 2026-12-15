@@ -1,3 +1,5 @@
-gpu_model,unit,currency,hourly_price,available
-A100 80GB,hour,USD,1.50,true
-RTX 4090,hour,USD,0.50,true
+provider,instance_type,gpu_model,gpu_count,gpu_memory_gib,on_demand_usd_hour,on_demand_currency,on_demand_native_hour,url
+ExampleCloud,gpu.1x,A100,1,80,1.50,USD,1.50,https://example.com/a100-80
+ExampleCloud,gpu.40,A100,1,40,0.90,USD,0.90,https://example.com/a100-40
+ExampleCloud,gpu.2x,A100,2,80,3.00,USD,3.00,https://example.com/a100-2x
+CnCloud,ecs.gn7e,A100,1,80,,CNY,10.69,https://example.com/a100-cn

@@ -18,6 +18,7 @@ from app.catalog.registry import (
     DIY_HOSTS,
     DIY_PATH,
     GUEST_HOSTS,
+    REFERENCE,
     VALIDATORS,
     endpoints,
     meta,
@@ -27,7 +28,14 @@ from app.collectors import adapters, jobs
 from app.collectors.catalogs import validation
 from app.core.config import Settings, settings
 from app.core.db import engine
-from app.core.schema import collector_runs, official_prices, quotes, raw_offers, sources
+from app.core.schema import (
+    collector_runs,
+    official_prices,
+    quotes,
+    raw_offers,
+    relay_quotes,
+    sources,
+)
 from app.pricing.fx import convert
 
 HERE = Path("tests/fixtures/batch3")
@@ -39,6 +47,7 @@ def feeds(client, monkeypatch):
     monkeypatch.setattr(settings, "collector_enabled", True)
     monkeypatch.setattr(settings, "admin_email", "")
     monkeypatch.setattr(settings, "collector_params", {})
+    monkeypatch.setattr(settings, "aiapiprice_subscriptions_url", "")
     monkeypatch.setattr(jobs, "now", lambda: TODAY)
     monkeypatch.setattr("app.catalog.routes.now", lambda: TODAY)
     monkeypatch.setattr(adapters.Adapter, "last", {})
@@ -47,6 +56,10 @@ def feeds(client, monkeypatch):
         "openrouter",
         "sinan",
         "mofcloud",
+        "united_compute",
+        "genai_prices",
+        "aiapiprice",
+        "real_api_pricing",
         "steam",
         "cheapshark",
         *VALIDATORS,
@@ -88,9 +101,12 @@ def run(key, filename=None, *, status="ok"):
 def test_defaults_schedule_and_topology(feeds, monkeypatch):
     assert endpoints()["frankfurter"] == ["https://api.frankfurter.dev/v1/latest"]
     assert endpoints()["openrouter"] == ["https://openrouter.ai/api/v1/models"]
+    assert endpoints()["sinan"] == ["https://compute.sinanlab.com/data_v2.json"]
+    assert endpoints()["otter"] == ["https://shuita.xyz/llms.txt"]
+    assert endpoints()["aiapiprice"] == ["https://aiapiprice.com/llms.txt"]
+    for key in ("mofcloud", "united_compute", "genai_prices", "real_api_pricing"):
+        assert endpoints()[key][0].startswith("https://raw.githubusercontent.com/")
     for key in (
-        "sinan",
-        "mofcloud",
         "steam",
         "cheapshark",
         "kkam",
@@ -105,10 +121,13 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
         if key.startswith("kbb"):
             assert endpoints()[key] == [f"https://{domain}/inside/getGoods"]
     monkeypatch.setattr(settings, "new_api_base", "https://api.example.org")
+    monkeypatch.setattr(settings, "sub2api_pricing_url", "https://sub.example/pricing")
     scheduler = BlockingScheduler(timezone="Asia/Shanghai")
     worker.register_jobs(scheduler)
     tasks = {job.args[0]: job for job in scheduler.get_jobs() if job.func == jobs.run}
     assert len(tasks) > 7
+    hourly_keys = {"new_api", "sub2api", "sinan"}
+    assert hourly_keys <= set(tasks)
     for i, (key, urls) in enumerate(endpoints().items()):
         if not urls:
             assert key not in tasks
@@ -116,19 +135,21 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
         fields = {field.name: str(field) for field in tasks[key].trigger.fields}
         assert fields["minute"] == str(i * 10 % 60)
         assert fields["hour"] == (
-            "*" if key == "new_api" else str((2 + i * 10 // 60) % 24)
+            "*" if key in hourly_keys else str((2 + i * 10 // 60) % 24)
         )
     with engine.connect() as db:
         assert not db.exec_driver_sql("PRAGMA foreign_key_check").all()
         for src in db.execute(select(sources)):
             assert src.attribution and src.license_note
+            if src.key in tasks:
+                assert src.schedule_tier == ("B" if src.key in hourly_keys else "A")
             if src.key in GUEST_HOSTS:
                 assert (src.type, src.trust_tier, src.price_type) == (
                     "kawang",
                     "T2",
                     "guest_display",
                 )
-            if src.key in VALIDATORS:
+            if src.key in VALIDATORS | REFERENCE:
                 assert (src.trust_tier, src.price_type) == ("T4", "reference")
     monkeypatch.setattr(settings, "sinan_url", "https://xmang.cc/other")
     with engine.begin() as db, pytest.raises(ValueError, match="rate-limited"):
@@ -166,7 +187,8 @@ def test_exchange_rate_backfill_decimal_and_expiry(feeds, monkeypatch):
     run("frankfurter", status="failed")
     run("mofcloud", status="partial")
     with engine.connect() as db:
-        assert not db.scalar(select(func.count()).select_from(quotes))
+        # The USD row needs a live rate; the native CNY row still lands.
+        assert db.scalar(select(func.count()).select_from(quotes)) == 1
 
 
 def test_near_expiry_conversion_does_not_backdate_history(feeds, monkeypatch):
@@ -175,7 +197,9 @@ def test_near_expiry_conversion_does_not_backdate_history(feeds, monkeypatch):
     monkeypatch.setattr(jobs, "now", lambda: expiry - 3600)
     run("mofcloud")
     with engine.connect() as db:
-        row = db.execute(select(quotes)).one()
+        row = db.execute(
+            select(quotes).where(quotes.c.merchant_key == "ExampleCloud:gpu.1x")
+        ).one()
         assert row.verified_at == row.collected_at == expiry - 3600
         assert row.ttl_expires_at == expiry
 
@@ -183,7 +207,7 @@ def test_near_expiry_conversion_does_not_backdate_history(feeds, monkeypatch):
 def test_validation_is_not_an_official_anchor(feeds):
     run("frankfurter")
     run("openrouter")
-    for key in ("otter", "otter_github", "tokenprice"):
+    for key in ("otter_github", "tokenprice"):
         _, result = run(key)
         assert result.quality["deviations"][0]["model"] == "gpt-4o"
         jobs.run(key, httpx.MockTransport(lambda request: pytest.fail("second round")))
@@ -196,9 +220,26 @@ def test_validation_is_not_an_official_anchor(feeds):
     with engine.connect() as db:
         assert query.official(db, "gpt-4o", TODAY) == 1781
         assert not db.execute(select(quotes)).first()
-        assert db.scalar(select(func.count()).select_from(official_prices)) == 5
+        assert db.scalar(select(func.count()).select_from(official_prices)) == 4
     rows = validation("| Model | Input ($/1M) |\n| --- | --- |\n| gpt-4o | $0.05 |")
     assert next(iter(rows))[1]["input_per_m"] == Decimal("0.05")
+
+
+def test_sinan_renews_relay_ttl_within_day_and_preserves_deviations(feeds, monkeypatch):
+    run("models_dev", "../models_dev.json")
+    _, first = run("sinan")
+    assert first.quality["deviations"] == [{"model": "gpt-4o", "spread": 0.1}]
+    later = TODAY + 3600
+    monkeypatch.setattr(jobs, "now", lambda: later)
+    monkeypatch.setattr(adapters.Adapter, "last", {})
+    _, second = run("sinan")
+    assert second.quality["freshness"]["unchanged"]
+    assert second.quality["deviations"] == first.quality["deviations"]
+    with engine.connect() as db:
+        relay = db.execute(select(relay_quotes)).one()
+        assert relay.collected_at == later
+        assert relay.ttl_expires_at == later + 3 * 3600
+        assert meta(db, jobs.round_key("sinan")) is None
 
 
 def test_compute_and_game_whitelists(feeds, monkeypatch):
@@ -213,22 +254,25 @@ def test_compute_and_game_whitelists(feeds, monkeypatch):
     req, _ = run("sinan")
     assert req.url.params["region"] == "public"
     run("mofcloud")
+    run("united_compute")
     steam, _ = run("steam")
     assert steam.url.params["appids"] == "1145360" and steam.url.params["cc"] == "cn"
     us, _ = run("cheapshark")
     assert us.url.params["storeID"] == "1"
     with engine.connect() as db:
         prices = {r.merchant_key: r for r in db.execute(select(quotes))}
-        assert {key: (q.spu_id, q.total_cents) for key, q in prices.items()} == {
-            "sinan": (19, 999),
-            "mofcloud": (19, 1069),
-            "steam": (20, 4600),
-            "cheapshark": (20, 4980),
-        }
+        assert prices["ExampleCloud:gpu.1x"].total_cents == 1069
+        assert prices["steam"].total_cents == 4600
+        assert prices["cheapshark"].total_cents == 4980
+        assert not any(key.startswith("sinan") for key in prices)
+        relay = db.execute(select(relay_quotes)).all()
+        assert [(r.model_key, r.group_name) for r in relay] == [
+            ("gpt-4o", "relay.example")
+        ]
         assert prices["cheapshark"].spec_match == "variant"
         assert all(q.trust_tier == "T1" for q in prices.values())
     deals = feeds.get("/v1/deals", headers=feeds.admin).json()["items"]
-    assert [(r["id"], r["channel_count"]) for r in deals] == [(19, 2), (20, 1)]
+    assert [(r["id"], r["channel_count"]) for r in deals] == [(19, 3), (20, 1)]
     game = feeds.get("/v1/spu/20", headers=feeds.admin).json()
     assert [q["source_url"] for q in game["quotes"]] == [
         "https://store.steampowered.com/app/1145360/",
@@ -385,7 +429,8 @@ def test_immediate_shop_circuit(feeds, status):
         assert db.scalar(select(func.count()).select_from(collector_runs)) == 1
 
 
-def test_per_site_spacing_and_budget(monkeypatch):
+@pytest.mark.parametrize("guest", [True, False])
+def test_per_site_spacing_and_budget(monkeypatch, guest):
     monkeypatch.setattr(adapters.Adapter, "last", {})
     seen = []
     t = [0]
@@ -398,7 +443,7 @@ def test_per_site_spacing_and_budget(monkeypatch):
         t[0] += seconds
 
     with httpx.Client(transport=httpx.MockTransport(reply)) as client:
-        reader = adapters.Adapter(client, lambda: t[0], sleep, guest=True)
+        reader = adapters.Adapter(client, lambda: t[0], sleep, guest=guest)
         for _ in range(50):
             reader.read("https://example.org/list")
         with pytest.raises(ValueError, match="budget"):
@@ -531,7 +576,18 @@ def test_example_public_urls(feeds, monkeypatch):
     from dotenv import dotenv_values
 
     env = dotenv_values(".env.example")
-    for key in ["steam", "cheapshark", "otter", "frankfurter"]:
+    for key in [
+        "steam",
+        "cheapshark",
+        "otter",
+        "frankfurter",
+        "sinan",
+        "mofcloud",
+        "united_compute",
+        "genai_prices",
+        "aiapiprice",
+        "real_api_pricing",
+    ]:
         url = env[key.upper() + "_URL"]
         assert url and url.startswith("https://")
         monkeypatch.setattr(settings, key + "_url", url)
@@ -607,3 +663,32 @@ def test_retired_collectors_keep_history_but_leave_dashboard(feeds):
     assert retired.isdisjoint(
         job.args[0] for job in scheduler.get_jobs() if job.func == jobs.run
     )
+
+
+def test_open_data_sources_end_to_end(feeds):
+    run("frankfurter")
+    run("genai_prices")
+    for key in ("otter", "aiapiprice", "real_api_pricing"):
+        run(key)
+        # Reference feeds share the one-round-per-day guardrail.
+        jobs.run(key, httpx.MockTransport(lambda request: pytest.fail("daily quota")))
+    with engine.connect() as db:
+        official = {
+            r.product_key: r.input_per_m
+            for r in db.execute(
+                select(official_prices).where(
+                    official_prices.c.product_key.like("claude-%")
+                )
+            )
+        }
+        assert official["claude-sonnet-5"] == Decimal(3)
+        reference = [q for q in db.execute(select(quotes)) if q.trust_tier == "T4"]
+        assert {q.merchant_key for q in reference} == {
+            "chatgpt-plus",
+            "claude-pro",
+        }
+        assert all(q.price_type == "reference" for q in reference)
+        assert all(q.source_url is None for q in reference)
+    detail = feeds.get("/v1/spu/1", headers=feeds.admin).json()
+    # Reference floors are inspectable but never become the lowest price.
+    assert detail["deal"]["lowest_cents"] is None

@@ -1,3 +1,4 @@
-# Model catalog
-- openai/gpt-4o: input $1.00 / 1M tokens, output $10.00 / 1M
-- [Full source](https://invalid.example/not-followed)
+# 水獭订阅参考底价
+- ChatGPT Plus: ¥58.00/月 现货 [详情](https://shuita.xyz/sku/chatgpt-plus)
+- Claude Pro: ¥132.00/月
+- Claude Max 5x: ¥720.00/月

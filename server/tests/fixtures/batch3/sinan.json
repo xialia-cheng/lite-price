@@ -1,5 +1,7 @@
-{"data":[
-  {"gpu":"NVIDIA A100 80GB", "unit":"gpu_hour", "price_cny":"9.985", "stock":5},
-  {"gpu":"NVIDIA A100 40GB", "unit":"gpu_hour", "price_cny":"5.5", "stock":1},
-  {"gpu":"A100 80GB", "unit":"day", "price_cny":"80", "stock":1}
-]}
+{"generated_at":"2026-12-15T07:22:55+08:00","fx":{"rate":"7.125"},"models":[
+ {"id":"gpt-4o","name":"GPT-4o","vendor":"openai","floor":{"vendor":"openrouter","in":2.5,"out":10.0,"cny":null},"n_relay":2,"rows":[
+   {"vendor":"relay.example","in":1.25,"out":5.0,"ratio":0.5,"held":false,"price_field":7.3,"uptime":99.0},
+   {"vendor":"held.example","in":0.25,"out":1.0,"ratio":0.1,"held":true,"price_field":7.3,"uptime":50.0}
+ ]},
+ {"id":"claude-sonnet-5","name":"Claude Sonnet 5","vendor":"anthropic","floor":{"vendor":"openrouter","in":3.0,"out":15.0,"cny":null},"n_relay":0,"rows":[]}
+],"sites":[]}
