@@ -77,12 +77,13 @@ class RemoteMarketTest {
     @Test fun newCategoriesDeliveryLabelsAndNonComparableFlagsMatchService() {
         for ((delivery, expected) in mapOf("direct" to "直充", "cdk" to "卡密",
             "gpu_hour" to "算力卡时", "steam_cn" to "Steam 国区", "steam_us" to "Steam 美区",
+            "domain_registration" to "域名首年注册", "domain_renewal" to "域名续费",
             "unknown" to "待核验")) {
             val row = quote().replace("\"delivery\":\"直充\"", "\"delivery\":\"$delivery\"")
             val dto = apiJson.decodeFromString<DetailDto>(detail(row))
             assertEquals(expected, dto.display(now, false).quotes.single().deliveryType)
         }
-        for ((key, name) in mapOf("compute" to "云算力", "games" to "游戏")) {
+        for ((key, name) in mapOf("compute" to "云算力", "games" to "游戏", "domains" to "域名")) {
             assertEquals(name, apiJson.decodeFromString<DealDto>(deal.replace("subscription", key)).categoryName)
         }
         for (flag in listOf("below_anchor", "below_median", "self_pay", "first_month", "reference")) {

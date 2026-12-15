@@ -61,7 +61,8 @@ def test_catalog(client, monkeypatch):
     with engine.begin() as db:
         sync(db)
         sync(db)
-        assert db.scalar(select(func.count()).select_from(spu)) == len(PRODUCTS) == 20
+        assert db.scalar(select(func.count()).select_from(spu)) == len(PRODUCTS)
+        assert set(range(1, 21)) <= {p["id"] for p in PRODUCTS}
         assert not db.exec_driver_sql("pragma foreign_key_check").all()
     c = client
     for path in (

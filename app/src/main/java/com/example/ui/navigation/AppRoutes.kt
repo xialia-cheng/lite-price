@@ -12,7 +12,7 @@ object AppRoutes {
     const val TAB_COMPARE = "tab_compare"
     const val TAB_PROFILE = "tab_profile"
 
-    // Optional Quick Tabs (8 candidates, user chooses 0~2)
+    // Optional Quick Tabs (9 candidates, user chooses 0~2)
     const val TAB_WATCHLIST = "tab_watchlist"
     const val TAB_LOW_PRICE = "tab_low_price"
     const val TAB_MEMBERSHIP = "tab_membership"
@@ -21,6 +21,7 @@ object AppRoutes {
     const val TAB_STUDENT_PERKS = "tab_student_perks"
     const val TAB_ORDERS = "tab_orders"
     const val TAB_LATENCY = "tab_latency"
+    const val TAB_LIFE_DEALS = "tab_life_deals"
 
     // Secondary sub-page routes (keep bottom FloatingGlassDock visible)
     const val SUBPAGE_PATTERN = "subpage/{tabId}"
@@ -46,6 +47,7 @@ object AppRoutes {
         TAB_STUDENT_PERKS,
         TAB_ORDERS,
         TAB_LATENCY,
+        TAB_LIFE_DEALS,
         TAB_PROFILE,
     )
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <title>免费赠送 书籍</title>
+    <link rel="alternate" href="https://www.v2ex.com/t/18#reply2"/>
+    <published>2026-12-16T01:07:00+08:00</published>
+    <author><name>DO_NOT_STORE</name></author>
+    <content type="html">DO_NOT_STORE</content>
+  </entry>
+  <entry><title>坏时间</title><published>invalid</published><link href="https://www.v2ex.com/t/19"/></entry>
+  <entry><title>站外</title><link href="https://www.v2ex.com.evil.invalid/t/20"/><published>2026-12-16T01:07:00+08:00</published></entry>
+</feed>

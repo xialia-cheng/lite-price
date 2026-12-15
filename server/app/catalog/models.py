@@ -299,3 +299,15 @@ class Error(BaseModel):
             "example": {"code": "invalid_reset_code", "message": "验证码无效"}
         }
     }
+
+
+class LifeDeal(BaseModel):
+    id: str
+    title: str
+    source: str
+    source_url: str
+    published_at: int
+
+
+class LifeDeals(BaseModel):
+    items: list[LifeDeal]

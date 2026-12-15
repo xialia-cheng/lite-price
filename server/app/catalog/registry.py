@@ -1,4 +1,6 @@
 import json
+import logging
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -6,10 +8,12 @@ import yaml
 from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.core.schema import app_meta, categories, sources, spu
 from app.core.security import now
+from app.life_deals import LIFE_URLS
 
+logger = logging.getLogger(__name__)
 DATA = Path(__file__).resolve().parents[2] / "data"
 CATEGORIES = yaml.safe_load((DATA / "categories.yaml").read_text())
 PRODUCTS = yaml.safe_load((DATA / "spu_mapping.yaml").read_text())["spus"]
@@ -53,9 +57,37 @@ GUEST_HOSTS = {
     "kkam": "vip.kkam.cn",
     **DIY_HOSTS,
 }
+# Unlike the fixed DIY shops these templates have no verified deployment by default.
+CARD_PATHS = {
+    "dujiao_next": "/api/v1/public/products",
+    "acg_faka": "/user/api/index/commodity",
+}
+GUEST_SOURCES = frozenset(GUEST_HOSTS) | frozenset(CARD_PATHS)
+
+
+def validate_card_url(key, url):
+    """Require one operator-approved public HTTPS search URL; no credentials or overrides."""
+    host = urlsplit(url).hostname or ""
+    if (
+        url != getattr(settings, key + "_url")
+        or url != f"https://{host}{CARD_PATHS[key]}"
+        or len(host) > 253
+        or not re.fullmatch(
+            r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host
+        )
+        or host.endswith(
+            (".localhost", ".local", ".internal", ".lan", ".home", ".arpa")
+        )
+        or host in GUEST_HOSTS.values()
+        or getattr(settings, key + "_currency") != "CNY"
+    ):
+        raise ValueError("Expected verified public CNY card search URL")
+    return host
+
+
 VALIDATORS = {"otter_github", "tokenprice"}
-# Aggregated reference floors: visible for inspection, never rankable.
-REFERENCE = {"otter", "aiapiprice", "real_api_pricing"}
+# Aggregated reference floors and community headlines: visible for inspection, never rankable.
+REFERENCE = {"otter", "aiapiprice", "real_api_pricing", *LIFE_URLS}
 # Relay prices expire in three hours. Keep the worker and source table in sync.
 TIER_B_SOURCES = frozenset({"new_api", "sub2api", "sinan"})
 OPEN = {
@@ -69,10 +101,55 @@ OPEN = {
     "genai_prices",
     "steam",
     "cheapshark",
+    "porkbun",
 }
 
 
-def endpoints():
+def validate_url(key, url):
+    """Reject unsafe or obsolete paths before the scheduler sees them."""
+    u = urlsplit(url)
+    if (
+        u.scheme != "https"
+        or not u.hostname
+        or u.username is not None
+        or u.password is not None
+        or u.port == 0
+        or "?" in url
+        or "#" in url
+        or "\\" in url
+        or "%" in u.netloc
+        or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url)
+    ):
+        raise ValueError("Expected public HTTPS URL without credentials")
+    if (
+        key in {"porkbun", "tokenprice"}
+        and url != Settings.model_fields[key + "_url"].default
+    ):
+        raise ValueError("Unexpected public pricing URL")
+    if key in CARD_PATHS:
+        validate_card_url(key, url)
+    if key in LIFE_URLS and url not in LIFE_URLS[key]:
+        raise ValueError("Unexpected public feed URL")
+    if key in DIY_HOSTS and url != "https://" + DIY_HOSTS[key] + DIY_PATH:
+        raise ValueError("Unexpected DIY guest search URL")
+    if key in GUEST_HOSTS and u.hostname != GUEST_HOSTS[key]:
+        raise ValueError("Unexpected shop host")
+    if key in ("kkam", "kbb_xmang") and url.rstrip("/") not in (
+        "https://" + GUEST_HOSTS[key],
+        "https://" + GUEST_HOSTS[key] + "/inside/getGoods",
+    ):
+        raise ValueError("Unexpected KKAM guest search URL")
+    if u.hostname.rstrip(".") in GUEST_HOSTS.values() and key not in GUEST_HOSTS:
+        raise ValueError("Shop endpoints require a rate-limited guest adapter")
+    if key == "aiprice" and u.hostname not in (
+        "aiprice.club",
+        "www.aiprice.club",
+        "raw.githubusercontent.com",
+    ):
+        raise ValueError("Invalid AI price host")
+
+
+def endpoints(*, invalid=None):
     base = settings.new_api_base.rstrip("/")
     urls = {
         **{
@@ -85,12 +162,15 @@ def endpoints():
                 "united_compute",
                 "genai_prices",
                 "real_api_pricing",
+                *LIFE_URLS,
                 "steam",
                 "cheapshark",
+                "porkbun",
                 "otter",
                 "otter_github",
                 "tokenprice",
                 *GUEST_HOSTS,
+                *CARD_PATHS,
             )
         },
         "aiapiprice": [
@@ -110,6 +190,16 @@ def endpoints():
         if settings.sub2api_pricing_url
         else [],
     }
+    # Keep invalid keys visible to the dashboard and their history intact.
+    # An invalid member of a multi-part feed quarantines the whole source.
+    for key, paths in urls.items():
+        try:
+            for url in paths:
+                validate_url(key, url)
+        except ValueError:
+            urls[key] = []
+            if invalid is not None:
+                invalid.add(key)
     return urls
 
 
@@ -204,14 +294,20 @@ def sync(db, source_key=None):
             "Fei-Craft/real-api-pricing · MIT，含 CC BY 4.0 上游"
             "（mahonzhan@gmail.com）· 订阅真实单价参考"
         ),
+        "xianbao": "线报酷 · 生活优惠线索，来源及发布时间见原文",
+        "v2ex_free": "V2EX · 免费赠送节点，社区帖子非商品报价",
         "steam": "Steam · 商店地区价",
         "cheapshark": "CheapShark · Steam 美元商店价",
         "otter": "水獭 shuita.xyz · llms.txt 订阅参考底价（署名引用）",
         "otter_github": "水獭 GitHub 同步 · 仅校验",
-        "tokenprice": "TokenPrice · 仅校验",
+        "tokenprice": "TokenPrice · https://tokenprice.cc/relay/gpt · 人民币/百万词元，仅校验",
+        "porkbun": "Porkbun · 非溢价域名公开注册及续费年价（不含优惠码）",
+        "dujiao_next": "Dujiao-Next · 会员游客展示价",
+        "acg_faka": "acg-faka · 会员游客展示价",
         **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},
     }
-    registered = endpoints()
+    invalid = set()
+    registered = endpoints(invalid=invalid)
     # Retain source IDs for historical quote/run foreign keys.
     retired = update(sources).where(
         sources.c.key.not_in(registered),
@@ -224,32 +320,6 @@ def sync(db, source_key=None):
     for key, urls in registered.items():
         if source_key is not None and key != source_key:
             continue
-        for url in urls:
-            u = urlsplit(url)
-            if (
-                u.scheme != "https"
-                or not u.hostname
-                or u.username
-                or u.password
-                or u.query
-                or u.fragment
-            ):
-                raise ValueError("Expected public HTTPS URL without credentials")
-            if key in DIY_HOSTS and url != "https://" + DIY_HOSTS[key] + DIY_PATH:
-                raise ValueError("Unexpected DIY guest search URL")
-            if key in GUEST_HOSTS and u.hostname != GUEST_HOSTS[key]:
-                raise ValueError("Unexpected shop host")
-            if (
-                u.hostname.rstrip(".") in GUEST_HOSTS.values()
-                and key not in GUEST_HOSTS
-            ):
-                raise ValueError("Shop endpoints require a rate-limited guest adapter")
-            if key == "aiprice" and u.hostname not in (
-                "aiprice.club",
-                "www.aiprice.club",
-                "raw.githubusercontent.com",
-            ):
-                raise ValueError("Invalid AI price host")
         host = (
             urlsplit(urls[0]).netloc
             if urls
@@ -265,14 +335,14 @@ def sync(db, source_key=None):
         values = dict(
             key=key,
             name=notes[key].split(" ·")[0],
-            type=key if relay else "kawang" if key in GUEST_HOSTS else "open_data",
+            type=key if relay else "kawang" if key in GUEST_SOURCES else "open_data",
             trust_tier="T1"
             if key in OPEN
             else "T4"
             if key in VALIDATORS | REFERENCE
             else "T2",
             price_type="guest_display"
-            if key in GUEST_HOSTS
+            if key in GUEST_SOURCES
             else "reference"
             if key in VALIDATORS | REFERENCE
             else "official",
@@ -285,6 +355,19 @@ def sync(db, source_key=None):
             if enabled
             else "disabled",
         )
+        if key in invalid:
+            # Do not persist the offending URL or echo potentially sensitive values.
+            if source_key is None or not old or old.last_error != "invalid_source_url":
+                logger.warning(
+                    json.dumps({"event": "invalid_source_url", "source": key})
+                )
+            values.update(
+                health="degraded", enabled=False, last_error="invalid_source_url"
+            )
+            if meta(db, "pending:" + key) == "1":
+                set_meta(db, "pending:" + key, 0)
+        elif old and old.last_error == "invalid_source_url":
+            values["last_error"] = None
         # Catalog refresh is not authorization to promote a quarantined feed.
         if old and old.trust_tier in ("T3", "T4", "T5"):
             values["trust_tier"] = max(old.trust_tier, values["trust_tier"])

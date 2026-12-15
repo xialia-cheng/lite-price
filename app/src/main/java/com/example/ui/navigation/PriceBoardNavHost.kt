@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Redeem
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
@@ -62,6 +63,7 @@ import com.example.ui.screens.perks.StudentPerksScreen
 import com.example.ui.screens.profile.AppUpdateDialog
 import com.example.ui.screens.profile.ProfileScreen
 import com.example.ui.screens.quick.LatencyQuickScreen
+import com.example.ui.screens.quick.LifeDealsQuickScreen
 import com.example.ui.screens.quick.LowPriceQuickScreen
 import com.example.ui.screens.quick.MembershipQuickScreen
 import com.example.ui.screens.quick.OfficialPriceQuickScreen
@@ -297,6 +299,13 @@ private fun SignedInBoard(appContainer: AppContainer, board: BoardModels) {
                 testTag = "bottom_tab_latency",
             ),
             BottomNavTab(
+                route = QuickTabId.LIFE_DEALS.route,
+                accent = Accent.BLUE,
+                label = QuickTabId.LIFE_DEALS.label,
+                icon = Icons.Rounded.Redeem,
+                testTag = "bottom_tab_life_deals",
+            ),
+            BottomNavTab(
                 route = AppRoutes.TAB_PROFILE,
                 accent = Accent.GREEN,
                 label = "我的",
@@ -496,6 +505,10 @@ private fun SignedInBoard(appContainer: AppContainer, board: BoardModels) {
                 LatencyQuickScreen(viewModel = quickVm)
             }
 
+            composable(AppRoutes.TAB_LIFE_DEALS) {
+                LifeDealsQuickScreen(viewModel = quickVm)
+            }
+
             // Secondary sub-pages for unpinned quick functions (top-left ← back + persistent Dock)
             composable(
                 route = AppRoutes.SUBPAGE_PATTERN,
@@ -543,6 +556,11 @@ private fun SignedInBoard(appContainer: AppContainer, board: BoardModels) {
                     )
 
                     QuickTabId.ORDERS -> OrdersQuickScreen(
+                        viewModel = quickVm,
+                        onBack = onBack,
+                    )
+
+                    QuickTabId.LIFE_DEALS -> LifeDealsQuickScreen(
                         viewModel = quickVm,
                         onBack = onBack,
                     )

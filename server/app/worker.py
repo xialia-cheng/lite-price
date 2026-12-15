@@ -14,6 +14,7 @@ from app.core.schema import (
     app_meta,
     audit_log,
     collector_runs,
+    life_deals,
     login_attempts,
     price_history,
     quotes,
@@ -31,6 +32,7 @@ logger = logging.getLogger(__name__)
 def cleanup():
     t = now()
     with transaction() as db:
+        db.execute(delete(life_deals).where(life_deals.c.expires_at <= t))
         db.execute(delete(reset_codes).where(reset_codes.c.expires_at <= t))
         for state, days in [("matched", 30), ("rejected", 30), ("unmatched", 90)]:
             db.execute(

@@ -1,0 +1,9 @@
+{
+  "region": "US",
+  "currency": "USD",
+  "period": "month",
+  "price_cents": 2000,
+  "checked_on": "2026-12-15",
+  "source_url": "https://cursor.com/help/account-and-billing/pricing",
+  "note": "旧版 Pro 续订参考，不代表新用户可购。"
+}

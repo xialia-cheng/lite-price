@@ -156,6 +156,8 @@ spus:
   - {source: qcqcq, product_key: baidu-svip}
   - source: aiprice
     product_key: baidu-svip
+  - {source: dujiao_next, product_key: baidu-svip}
+  - {source: acg_faka, product_key: baidu-svip}
   - {source: kbb_xmang, product_key: baidu-svip}
   - {source: kkam, product_key: baidu-svip}
   - {source: cccsup, product_key: baidu-svip}
@@ -187,6 +189,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: quark-vip
+  - {source: dujiao_next, product_key: quark-vip}
+  - {source: acg_faka, product_key: quark-vip}
   - {source: kbb_xmang, product_key: quark-vip}
   - {source: kkam, product_key: quark-vip}
   - source: aiprice
@@ -214,6 +218,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: aliyun-vip
+  - {source: dujiao_next, product_key: aliyun-vip}
+  - {source: acg_faka, product_key: aliyun-vip}
   - {source: kbb_xmang, product_key: aliyun-vip}
   - {source: kkam, product_key: aliyun-vip}
   - source: aiprice
@@ -241,6 +247,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: xunlei-vip
+  - {source: dujiao_next, product_key: xunlei-vip}
+  - {source: acg_faka, product_key: xunlei-vip}
   - {source: kbb_xmang, product_key: xunlei-vip}
   - {source: kkam, product_key: xunlei-vip}
   - source: aiprice
@@ -268,6 +276,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: wps-pro
+  - {source: dujiao_next, product_key: wps-pro}
+  - {source: acg_faka, product_key: wps-pro}
   - {source: kbb_xmang, product_key: wps-pro}
   - {source: kkam, product_key: wps-pro}
   - source: aiprice
@@ -351,6 +361,8 @@ spus:
   - {source: qcqcq, product_key: bilibili}
   - source: aiprice
     product_key: bilibili
+  - {source: dujiao_next, product_key: bilibili}
+  - {source: acg_faka, product_key: bilibili}
   - {source: kbb_xmang, product_key: bilibili}
   - {source: kkam, product_key: bilibili}
   - {source: cccsup, product_key: bilibili}
@@ -386,6 +398,8 @@ spus:
   - {source: qcqcq, product_key: iqiyi}
   - source: aiprice
     product_key: iqiyi
+  - {source: dujiao_next, product_key: iqiyi}
+  - {source: acg_faka, product_key: iqiyi}
   - {source: kbb_xmang, product_key: iqiyi}
   - {source: kkam, product_key: iqiyi}
   - {source: cccsup, product_key: iqiyi}
@@ -421,6 +435,8 @@ spus:
   - {source: qcqcq, product_key: tencent-video}
   - source: aiprice
     product_key: tencent-video
+  - {source: dujiao_next, product_key: tencent-video}
+  - {source: acg_faka, product_key: tencent-video}
   - {source: kbb_xmang, product_key: tencent-video}
   - {source: kkam, product_key: tencent-video}
   - {source: cccsup, product_key: tencent-video}
@@ -452,6 +468,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: youku
+  - {source: dujiao_next, product_key: youku}
+  - {source: acg_faka, product_key: youku}
   - {source: kbb_xmang, product_key: youku}
   - {source: kkam, product_key: youku}
   - source: aiprice
@@ -526,3 +544,234 @@ spus:
   bindings:
   - {source: steam, product_key: steam-1145360}
   - {source: cheapshark, product_key: steam-1145360}
+- id: 21
+  key: h100-80gb-hour
+  name: H100 80GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec: {gpu: H100 80GB, unit: gpu_hour}
+  bindings:
+  - {source: united_compute, product_key: h100-80gb-hour}
+- id: 22
+  key: l40s-48gb-hour
+  name: L40S 48GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec: {gpu: L40S 48GB, unit: gpu_hour}
+  bindings:
+  - {source: united_compute, product_key: l40s-48gb-hour}
+  - {source: mofcloud, product_key: l40s-48gb-hour}
+- id: 23
+  key: t4-16gb-hour
+  name: T4 16GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec: {gpu: T4 16GB, unit: gpu_hour}
+  bindings:
+  - {source: united_compute, product_key: t4-16gb-hour}
+  - {source: mofcloud, product_key: t4-16gb-hour}
+- id: 24
+  key: l4-24gb-hour
+  name: L4 24GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec: {gpu: L4 24GB, unit: gpu_hour}
+  bindings:
+  - {source: united_compute, product_key: l4-24gb-hour}
+  - {source: mofcloud, product_key: l4-24gb-hour}
+- id: 25
+  key: a10-24gb-hour
+  name: A10 24GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec: {gpu: A10 24GB, unit: gpu_hour}
+  bindings:
+  - {source: united_compute, product_key: a10-24gb-hour}
+  - {source: mofcloud, product_key: a10-24gb-hour}
+- id: 26
+  key: rtx4090-24gb-hour
+  name: RTX 4090 24GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec: {gpu: RTX 4090 24GB, unit: gpu_hour}
+  bindings:
+  - {source: united_compute, product_key: rtx4090-24gb-hour}
+- id: 31
+  key: steam-413150
+  name: 星露谷物语（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 413150, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-413150}
+  - {source: cheapshark, product_key: steam-413150}
+- id: 32
+  key: steam-620
+  name: 传送门 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 620, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-620}
+  - {source: cheapshark, product_key: steam-620}
+- id: 33
+  key: steam-105600
+  name: 泰拉瑞亚（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 105600, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-105600}
+  - {source: cheapshark, product_key: steam-105600}
+- id: 34
+  key: steam-367520
+  name: 空洞骑士（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 367520, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-367520}
+  - {source: cheapshark, product_key: steam-367520}
+- id: 35
+  key: steam-646570
+  name: 杀戮尖塔（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 646570, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-646570}
+  - {source: cheapshark, product_key: steam-646570}
+- id: 36
+  key: steam-588650
+  name: 死亡细胞（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 588650, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-588650}
+  - {source: cheapshark, product_key: steam-588650}
+- id: 37
+  key: steam-1091500
+  name: 赛博朋克 2077（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1091500, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1091500}
+  - {source: cheapshark, product_key: steam-1091500}
+- id: 38
+  key: steam-1245620
+  name: 艾尔登法环（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1245620, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1245620}
+  - {source: cheapshark, product_key: steam-1245620}
+- id: 39
+  key: steam-1086940
+  name: 博德之门 3（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1086940, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1086940}
+  - {source: cheapshark, product_key: steam-1086940}
+- id: 40
+  key: steam-2358720
+  name: 黑神话：悟空（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 2358720, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-2358720}
+  - {source: cheapshark, product_key: steam-2358720}
+- id: 41
+  key: steam-1966720
+  name: 致命公司（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1966720, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1966720}
+  - {source: cheapshark, product_key: steam-1966720}
+- id: 51
+  key: domain-com-registration
+  name: ".com 普通域名新注册（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: com, operation: registration, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-com-registration}
+- id: 52
+  key: domain-com-renewal
+  name: ".com 普通域名续费（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: com, operation: renewal, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-com-renewal}
+- id: 53
+  key: domain-net-registration
+  name: ".net 普通域名新注册（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: net, operation: registration, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-net-registration}
+- id: 54
+  key: domain-net-renewal
+  name: ".net 普通域名续费（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: net, operation: renewal, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-net-renewal}
+- id: 55
+  key: domain-org-registration
+  name: ".org 普通域名新注册（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: org, operation: registration, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-org-registration}
+- id: 56
+  key: domain-org-renewal
+  name: ".org 普通域名续费（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: org, operation: renewal, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-org-renewal}
+- id: 57
+  key: domain-xyz-registration
+  name: ".xyz 普通域名新注册（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: xyz, operation: registration, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-xyz-registration}
+- id: 58
+  key: domain-xyz-renewal
+  name: ".xyz 普通域名续费（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: xyz, operation: renewal, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-xyz-renewal}
+- id: 59
+  key: domain-dev-registration
+  name: ".dev 普通域名新注册（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: dev, operation: registration, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-dev-registration}
+- id: 60
+  key: domain-dev-renewal
+  name: ".dev 普通域名续费（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: dev, operation: renewal, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-dev-renewal}

@@ -1,0 +1,9 @@
+{
+  "region": "US",
+  "currency": "USD",
+  "period": "month",
+  "price_cents": 999,
+  "checked_on": "2026-12-15",
+  "source_url": "https://www.microsoft.com/en-us/microsoft-365/buy/compare-all-microsoft-365-products",
+  "note": "个人版常规月付，不计首月优惠。"
+}

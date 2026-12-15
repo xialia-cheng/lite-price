@@ -26,7 +26,7 @@ from app.catalog.registry import (
     sync,
 )
 from app.collectors import adapters, jobs
-from app.collectors.catalogs import validation
+from app.collectors.catalogs import GAMES, validation
 from app.core.config import Settings, settings
 from app.core.db import engine
 from app.core.schema import (
@@ -89,7 +89,10 @@ def run(key, filename=None, *, status="ok"):
         return httpx.Response(200, content=file.read_bytes())
 
     jobs.run(key, httpx.MockTransport(send))
-    assert len(seen) == 1
+    if key == "cheapshark":
+        assert [req.url.params["steamAppID"] for req in seen] == list(GAMES)
+    else:
+        assert len(seen) == 1
     with engine.connect() as db:
         result = db.execute(
             select(collector_runs)
@@ -113,9 +116,11 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
         "steam",
         "cheapshark",
         "kkam",
-        *VALIDATORS,
+        "otter_github",
     ):
         assert Settings.model_fields[key + "_url"].default == ""
+    assert endpoints()["tokenprice"] == ["https://tokenprice.cc/md/relay/gpt.md"]
+    assert endpoints()["porkbun"] == ["https://api.porkbun.com/api/json/v3/pricing/get"]
     for key, host in DIY_HOSTS.items():
         url = "https://" + host + DIY_PATH
         assert Settings.model_fields[key + "_url"].default == (
@@ -157,8 +162,11 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
             if src.key in VALIDATORS | REFERENCE:
                 assert (src.trust_tier, src.price_type) == ("T4", "reference")
     monkeypatch.setattr(settings, "sinan_url", "https://xmang.cc/other")
-    with engine.begin() as db, pytest.raises(ValueError, match="rate-limited"):
+    with engine.begin() as db:
         sync(db)
+        row = db.execute(select(sources).where(sources.c.key == "sinan")).one()
+        assert row.health == "degraded" and not row.enabled
+        assert endpoints()["sinan"] == []
 
 
 def test_exchange_rate_backfill_decimal_and_expiry(feeds, monkeypatch):
@@ -213,7 +221,7 @@ def test_validation_is_not_an_official_anchor(feeds):
     run("frankfurter")
     run("openrouter")
     for key in ("otter_github", "tokenprice"):
-        _, result = run(key)
+        _, result = run(key, "tokenprice_gpt.md" if key == "tokenprice" else None)
         assert result.quality["deviations"][0]["model"] == "gpt-4o"
         jobs.run(key, httpx.MockTransport(lambda request: pytest.fail("second round")))
         assert (
@@ -261,7 +269,11 @@ def test_compute_and_game_whitelists(feeds, monkeypatch):
     run("mofcloud")
     run("united_compute")
     steam, _ = run("steam")
-    assert steam.url.params["appids"] == "1145360" and steam.url.params["cc"] == "cn"
+    assert steam.url.params["appids"].split(",") == list(GAMES)
+    assert steam.url.params["cc"] == "cn"
+    assert steam.url.params["filters"] == "price_overview"
+    # Simulate the 5s/domain wait rather than blocking the suite for ~1 minute.
+    monkeypatch.setattr(adapters.Adapter, "_wait_for_domain", lambda *_: None)
     us, _ = run("cheapshark")
     assert us.url.params["storeID"] == "1"
     with engine.connect() as db:

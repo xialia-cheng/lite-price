@@ -106,3 +106,12 @@
   spec_schema:
     steam_appid: integer
     platform: string
+- key: domains
+  parent_key: A
+  name: 域名
+  price_basis: 普通域名注册或续费年价
+  enabled: true
+  spec_schema:
+    tld: string
+    operation: string
+    years: integer

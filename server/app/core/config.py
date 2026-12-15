@@ -45,11 +45,14 @@ class Settings(BaseSettings):
         "https://raw.githubusercontent.com/Fei-Craft/real-api-pricing"
         "/main/derived/points.csv"
     )
+    xianbao_url: str = "https://new.xianbao.fun/api/v1/meta"
+    v2ex_free_url: str = "https://www.v2ex.com/feed/free.xml"
     steam_url: str = ""
     cheapshark_url: str = ""
     otter_url: str = "https://shuita.xyz/llms.txt"
     otter_github_url: str = ""
-    tokenprice_url: str = ""
+    tokenprice_url: str = "https://tokenprice.cc/md/relay/gpt.md"
+    porkbun_url: str = "https://api.porkbun.com/api/json/v3/pricing/get"
     kbb_xmang_url: str = "https://xmang.cc/inside/getGoods"
     kkam_url: str = ""
     cccsup_url: str = "https://vip.cccsup.com/front/goods/goods_list"
@@ -68,6 +71,10 @@ class Settings(BaseSettings):
     yichuang_sign_key: SecretStr = SecretStr("")
     qcqcq_url: str = ""
     qcqcq_sign_key: SecretStr = SecretStr("")
+    dujiao_next_url: str = ""
+    dujiao_next_currency: str = ""
+    acg_faka_url: str = ""
+    acg_faka_currency: str = ""
     collector_params: dict[str, dict[str, str]] = Field(default_factory=dict)
     backup_target: str = ""
     backup_passphrase: SecretStr = SecretStr("")

@@ -1,6 +1,6 @@
 # 简比价服务端
 
-Python 3.12。唯一契约见 [OpenAPI](../docs/openapi.yaml)，沿用 Batch 1 与 Batch 2 共 39 个操作。计价只接受同一 SPU 的报价，历史输入必须是已通过过滤的变化点。
+Python 3.12。唯一契约见 [OpenAPI](../docs/openapi.yaml)，包含 Batch 1 与 Batch 2 的操作。计价只接受同一 SPU 的报价，历史输入必须是已通过过滤的变化点。
 
 ## 本地调试
 
@@ -29,7 +29,7 @@ uv run uvicorn app.main:app --no-access-log
 
 ## Batch 2 采集与核验
 
-升级前备份数据库，运行 alembic upgrade head 应到 0003。启动时写入品类、SPU、来源和人工库版本。SPU 数字 ID 及 key 在 Git 中固定，移除后归档，不得复用。调整 YAML 或 JSON 后重建镜像并重启两个进程。
+升级前备份数据库，运行 alembic upgrade head 应到 0004。启动时写入品类、SPU、来源和人工库版本。SPU 数字 ID 及 key 在 Git 中固定，移除后归档，不得复用。调整 YAML 或 JSON 后重建镜像并重启两个进程。
 
 默认 COLLECTOR_ENABLED=false。仅在核实公开访问权限和授权范围后启用。每个部署运行一个 worker。后台手动采集返回成功表示已排队，约 15 秒轮询一次，状态查看 /v1/admin/collector-runs。熔断后每天探活，恢复后回原计划。
 
@@ -55,9 +55,10 @@ uv run uvicorn app.main:app --no-access-log
 |---|---|
 | Frankfurter | FRANKFURTER_URL 默认 https://api.frankfurter.dev/v1/latest，固定请求 base=USD、symbols=CNY；已显式配置旧 .app 地址的部署须更新 .env；汇率、发布日（UTC Unix 秒）写入 app_meta.usd_cny_rate、usd_cny_date，同时更新已有美元基准。缺失、超过 7 日或未来的汇率不参与折算；API 以未舍入的每百万 token 美元输入单价折算后按分四舍五入。来源降级后的新观测仅写 reference_usd_cny_*，此前已采信的汇率按原有效期自然过期。 |
 | OpenRouter | OPENROUTER_URL；prompt 每 token 美元价换算至百万 token，与 LiteLLM 和 models.dev 对齐。模型差异在管理采集记录 deviations 中。 |
-| Sinan Compute、MofCloud | SINAN_URL、MOFCLOUD_URL；JSON/CSV，当前白名单仅 A100 80GB 单卡小时，币种及单位须明确。 |
-| Steam、CheapShark | STEAM_URL、CHEAPSHARK_URL；使用 Steam AppID 白名单，首个 SPU 为 Hades 标准版。Steam 国区 final 已是分；CheapShark 限 Steam 商店，美国区换算作变体，不混排。 |
-| 水獭、TokenPrice | OTTER_URL、OTTER_GITHUB_URL、TOKENPRICE_URL；每日各一轮，仅作 T4 校验。支持含明确每百万输入美元单价的 llms.txt 文本行、Markdown 表格及同步后的 CSV/JSON。文本中的链接不会触发新请求。 |
+| Sinan Compute、MofCloud、United Compute | SINAN_URL 为每小时更新的模型与中转参考。MOFCLOUD_URL、UNITED_COMPUTE_URL 为单卡小时价，按显存与型号匹配 7 种规格，不把 Spot 混入按需价。 |
+| Steam、CheapShark | STEAM_URL、CHEAPSHARK_URL；12 个 Steam AppID 白名单。Steam 国区 final 已是分；CheapShark 限 Steam 商店，美国区换算作变体，不混排。 |
+| Porkbun | PORKBUN_URL；5 种普通域名，注册与续费分开，按公开年价，不套用优惠码，不检查具体名称。 |
+| 水獭、TokenPrice | OTTER_URL、OTTER_GITHUB_URL、TOKENPRICE_URL；每日各一轮，仅作 T4 参考。TokenPrice 只读 GPT Markdown 中人民币/百万词元表，按北京时间判断新鲜度；不访问文中链接。 |
 | 会员游客价 | KBB_XMANG_URL、KKAM_URL 分别只接受 xmang.cc、vip.kkam.cn。按站点每日一轮（上海自然日，含管理员触发），同站请求间隔至少 5 秒，含重试最多 50 次。403/429 不重试，当次熔断，最早 24 小时后探活。 |
 
 KKAM 使用 `KKAM_URL=https://vip.kkam.cn/inside/getGoods`，也可填写该站 HTTPS 根地址。仅向上述目录发送 `application/x-www-form-urlencoded` 查询，固定 `NowPage=1&EveryPage=20&keyWord=关键词`，不读取 `COLLECTOR_PARAMS` 的额外字段。16 个关键词各取首页，空列表继续，按 Gid（缺失时 GoodsNo）去重，含重试最多 25 次。只使用公开售价 SalePrice，不采信 StockPrice。管理端采集记录的 `freshness` 包含 `fetched`（去重后的有效商品条目数）、`matched`（入库匹配数）及 `unmatched_top`（最多 10 个预先允许的未匹配标题词，不记录原始标题）。
@@ -72,6 +73,15 @@ DIY 的 CCCSUP、Dayu、WYHAO68、Yike 默认 URL 为各自 HTTPS 域名的 `/fr
 
 [全部来源的配置、第二梯队验收和 SPU 清单](source-integration.md)
 
+## 生活优惠快照
+
+登录后调用 `GET /v1/life-deals`，响应为 `{items: [...]}`，按发布时间（Unix 秒）降序排列。支持私有 ETag / 304；查询只读本地库，不触发外部请求。来源为 T4 参考线索，不写入商品报价、不参与推荐。访问链接只指向来源站内文章或讨论，优惠是否仍有效以原文为准。
+
+- `XIANBAO_URL=https://new.xianbao.fun/api/v1/meta` 使用[线报酷公开 API](https://new.xianbao.fun/docs/api)，核验能力表后读取好单频道首屏和「优惠券」搜索第一页，每次最多 20 条。无 `/shenghuo` 和正文抓取。要改用 RSS 2.0，将同一变量设置为 `https://new.xianbao.fun/feed.php`，两种模式共用当日额度。
+- `V2EX_FREE_URL=https://www.v2ex.com/feed/free.xml` 使用 [V2EX 免费赠送节点的 Atom 订阅](https://www.v2ex.com/feed/free.xml)。
+
+启用总开关后默认使用上述 API 与 Atom；不需要的地址留空。每站上海自然日限一轮，包含手动和失败尝试。沿用统一 5 秒间隔、50 次请求上限与限流退避，不接收额外采集参数。首次无数据返回空数组。仅保存一周内、通过风险过滤的标题、原文地址和发布时间，成功后整体替换本源快照；失败保留未过期记录，最迟采集后 48 小时停止展示。停用来源不再展示。
+
 ## 合并前交叉审查
 
 - 对照方案第 3、4 节检查初始迁移、下发字段、隐私与预留路由。
@@ -84,7 +94,7 @@ DIY 的 CCCSUP、Dayu、WYHAO68、Yike 默认 URL 为各自 HTTPS 域名的 `/fr
 Quova、KBB、KBB Mingyang、KBB 6CDK、KKAM Tysqu 已退役。对应旧环境变量不再使用，不再调度，也不出现在来源面板中；保留来源 ID 和历史记录。
 
 
-升级时检查已有 .env 的 FRANKFURTER_URL，将旧地址改为 `https://api.frankfurter.dev/v1/latest`，再重建 API 和 worker。程序不跟随重定向。Steam、CheapShark 和水獭的参考路径见 .env.example。Sinan Compute、MofCloud 与 TokenPrice 的夹具只描述数据结构，未提供可核验的完整数据路径，确认前请保持空值。
+升级时检查已有 .env 的 FRANKFURTER_URL，将旧地址改为 `https://api.frankfurter.dev/v1/latest`。程序不跟随重定向。各公开路径见 .env.example。旧版 CCCSUP_URL、DAYU_URL 或 TOKENPRICE_URL 不符合当前协议时，API 和 worker 仍能启动；该源显示 degraded、跳过调度并记录 invalid_source_url，按示例更正后重启。
 
 - 会员目录解析失败时，管理员可在采集记录的 error_summary 查看 html_no_cards、json_no_list、invalid_payload、no_matching_products 或 access_restricted。shape 仅保留开头 120 字符内的常见 HTML 标签名或 JSON 标点。受限页面不记录内容。sources.last_error 仍为短错误类型或 HTTP 状态。
 - AI价网的 freshness.quote_counts 统计本轮报价，不含官方锚点。matched 是归一化后的不同报价数，rankable 是经过信任与价格校验的可排榜数。其余字段按原因计数，未出现代表零。凭据或共享账号不会进入推荐。公开快照中的 GPT Plus 为 11.50 元，低于 104 元锚点的 30%，计入 below_anchor。Cursor 缺少 Pro 规格，计入 unmatched。两种人民币字段均按元转分，无需美元汇率。

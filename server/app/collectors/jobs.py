@@ -8,9 +8,12 @@ from datetime import datetime
 import httpx
 from sqlalchemy import insert, select, update
 
+from app import life_deals
 from app.catalog.registry import (
+    CARD_PATHS,
     DIY_HOSTS,
     GUEST_HOSTS,
+    GUEST_SOURCES,
     PRODUCTS,
     REFERENCE,
     VALIDATORS,
@@ -18,6 +21,7 @@ from app.catalog.registry import (
     meta,
     set_meta,
     sync,
+    validate_card_url,
 )
 from app.core.config import settings
 from app.core.db import engine, transaction
@@ -31,7 +35,7 @@ from app.core.schema import (
 from app.core.security import error, now
 from app.normalize.pipeline import ZONE, digest, ingest
 from app.notify.mail import MailSender
-from app.pricing.fx import convert, save_rate
+from app.pricing.fx import convert, latest, save_rate
 from app.pricing.kernel import TTL_SECONDS
 
 from .adapters import collect
@@ -45,15 +49,17 @@ KKAM_SOURCES = {"kkam"}
 def round_key(key):
     # Primary and standby share a catalog and therefore one daily budget.
     domain = GUEST_HOSTS["kkam"] if key in KKAM_SOURCES else GUEST_HOSTS.get(key, key)
+    if key in CARD_PATHS:
+        domain = validate_card_url(key, getattr(settings, key + "_url"))
     return "last_round:" + domain
 
 
 # Open/reference feeds in this batch run at most one round per site per day.
 DAILY_SOURCES = (
-    set(GUEST_HOSTS)
+    set(GUEST_SOURCES)
     | VALIDATORS
     | REFERENCE
-    | {"mofcloud", "united_compute", "genai_prices"}
+    | {"mofcloud", "united_compute", "genai_prices", "steam", "cheapshark", "porkbun"}
 )
 
 
@@ -131,7 +137,14 @@ def run(key, transport=None, manual=False):
         set_meta(db, "lease:" + key, start + 900)
         set_meta(db, "pending:" + key, 0)
     reason = None
-    collection_quality = {} if key in KKAM_SOURCES or key in DIY_HOSTS else None
+    collection_quality = (
+        {}
+        if key in KKAM_SOURCES
+        or key in DIY_HOSTS
+        or key in CARD_PATHS
+        or key == "tokenprice"
+        else None
+    )
     try:
         with httpx.Client(transport=transport) as client:
             records = collect(
@@ -144,6 +157,10 @@ def run(key, transport=None, manual=False):
         if not records:
             raise ValueError("Empty response")
         t = now()
+        if key == "tokenprice" and not (
+            t - TTL_SECONDS["official"] < collection_quality["published_at"] <= t
+        ):
+            raise ValueError("Invalid TokenPrice publication time")
         fetched = (collection_quality or {}).get("fetched", len(records))
         with transaction() as db:
             records = list(market_quotes(db, records, t))
@@ -158,7 +175,7 @@ def run(key, transport=None, manual=False):
                 set_meta(db, "changed:" + key, t)
             elif (
                 src.schedule_tier == "A"
-                and key not in GUEST_HOSTS
+                and key not in GUEST_SOURCES
                 and key != "frankfurter"
                 and t - int(meta(db, "changed:" + key, t)) >= 259200
             ):
@@ -167,26 +184,32 @@ def run(key, transport=None, manual=False):
             if key == "frankfurter":
                 save_rate(db, src, records[0][1], t)
                 matched = 1
+            elif key in life_deals.LIFE_URLS:
+                matched = life_deals.replace_snapshot(db, src, records, t)
             else:
                 matched = ingest(db, src, records, t, unchanged, counts=counts)
             if not meta(db, "first:" + str(src.id)):
                 set_meta(db, "first:" + str(src.id), t)
-            table = relay_quotes if src.schedule_tier == "B" else quotes
-            observed = (
-                relay_quotes.c.collected_at
-                if table is relay_quotes
-                else quotes.c.verified_at
-            )
-            times = db.scalars(
-                select(table.c.ttl_expires_at).where(
-                    table.c.source_id == src.id,
-                    observed > t - 30 * 86400,
-                    observed <= t,
+            if key in life_deals.LIFE_URLS:
+                fresh, total = matched, fetched
+            else:
+                table = relay_quotes if src.schedule_tier == "B" else quotes
+                observed = (
+                    relay_quotes.c.collected_at
+                    if table is relay_quotes
+                    else quotes.c.verified_at
                 )
-            ).all()
-            fresh = sum(x > t for x in times)
-            if fresh * 2 < len(times):
-                reason = "新鲜报价不足一半"
+                times = db.scalars(
+                    select(table.c.ttl_expires_at).where(
+                        table.c.source_id == src.id,
+                        observed > t - 30 * 86400,
+                        observed <= t,
+                    )
+                ).all()
+                fresh = sum(x > t for x in times)
+                total = len(times)
+                if fresh * 2 < total:
+                    reason = "新鲜报价不足一半"
             deviations = []
             if (
                 key in ("litellm", "models_dev", "openrouter", "genai_prices", "sinan")
@@ -194,13 +217,20 @@ def run(key, transport=None, manual=False):
             ):
                 c = official_prices.c
                 rates = {}
-                for model, price in db.execute(
-                    select(c.product_key, c.input_per_m).where(
+                # Existing spread is in USD/Mtok. Never mix CNY and USD numerics.
+                rate, _ = latest(db, t)
+                for model, price, currency in db.execute(
+                    select(c.product_key, c.input_per_m, c.currency).where(
                         c.channel == "api",
                         c.input_per_m.is_not(None),
                         c.checked_at > t - TTL_SECONDS["official"],
+                        c.checked_at <= t,
                     )
                 ):
+                    if currency == "CNY" and rate:
+                        price /= rate
+                    elif currency != "USD":
+                        continue
                     rates.setdefault(model, set()).add(price)
                 deviations = [
                     {"model": k, "spread": float(max(v) - min(v))}
@@ -210,7 +240,7 @@ def run(key, transport=None, manual=False):
             quality = {
                 "freshness": {
                     "fresh": fresh,
-                    "total": len(times),
+                    "total": total,
                     "unchanged": unchanged,
                 },
                 "deviations": sorted(deviations, key=lambda x: -x["spread"])[:20],
@@ -249,7 +279,7 @@ def run(key, transport=None, manual=False):
         )
         failures = src.consecutive_failures + 1
         blocked = (
-            key in GUEST_HOSTS
+            key in GUEST_SOURCES
             and isinstance(exc, httpx.HTTPStatusError)
             and exc.response.status_code in (403, 429)
         )

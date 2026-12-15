@@ -272,6 +272,16 @@ data class OfficialPriceBenchmark(
     val billingNote: String,
     @SerialName("tag_text")
     val tagText: String,
+    @SerialName("source_url")
+    val sourceUrl: String? = null,
+)
+
+data class LifeDeal(
+    val id: String,
+    val title: String,
+    val source: String,
+    val sourceUrl: String,
+    val publishedAt: String?,
 )
 
 @Serializable
