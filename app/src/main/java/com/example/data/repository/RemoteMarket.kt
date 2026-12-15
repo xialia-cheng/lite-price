@@ -92,6 +92,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     private val favorites = Recent<List<FavoriteDto>>()
     private val changes = Recent<List<ChangeDto>>()
     private val sources = Recent<List<SourceDto>>()
+    private val studentPerks = Recent<List<PerkDto>>()
     private val details = LinkedHashMap<Long, Recent<DetailDto>>(32, 0.75f, true)
     private val slots = Semaphore(4)
     private val toggleLock = Mutex()
@@ -224,12 +225,21 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
         }
     }
 
-    suspend fun refresh() {
+    enum class RefreshTarget { WATCHLIST, MARKET, STUDENT_PERKS }
+
+    // Drop short-lived snapshots, not HTTP validators. The restarted subscriptions
+    // revalidate with the server (including 304s), even on a second pull within 15s.
+    suspend fun refresh(target: RefreshTarget = RefreshTarget.WATCHLIST) {
+        if (target == RefreshTarget.STUDENT_PERKS) {
+            studentPerks.invalidate()
+            return
+        }
         favorites.invalidate()
         changes.invalidate()
         deals.invalidate()
+        highRisk.invalidate()
         synchronized(details) { details.clear() }
-        watchlist()
+        if (target == RefreshTarget.WATCHLIST) watchlist()
         revision.update { it + 1 }
     }
 
@@ -261,8 +271,10 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     suspend fun sourceStatus(force: Boolean = false) =
         sources.get(force) { api.get<List<SourceDto>>("/v1/meta/sources") }.map { it.display() }
 
-    fun perks(status: EligibilityStatus?, category: String): List<StudentPerk> {
-        val all = api.get<LibraryDto>("/v1/student-perks").perks.distinctBy { it.key }
+    suspend fun perks(status: EligibilityStatus?, category: String): List<StudentPerk> {
+        val all = studentPerks.get {
+            api.get<LibraryDto>("/v1/student-perks").perks.distinctBy { it.key }
+        }
         perkCount = all.size
         return all.map { it.display(now()) }.filter {
             (status == null || status == it.eligibilityStatus) && (category == "全部" || category == it.category)
@@ -321,6 +333,12 @@ internal class MarketRepository(
 
     override suspend fun refreshFavoritesSnapshot() =
         write({ demo.refreshFavoritesSnapshot() }) { refresh() }
+
+    override suspend fun refreshMarket() =
+        write({ demo.refreshFavoritesSnapshot() }) { refresh(RemoteMarket.RefreshTarget.MARKET) }
+
+    override suspend fun refreshStudentPerks() =
+        write({ catalog.refreshStudentPerks() }) { refresh(RemoteMarket.RefreshTarget.STUDENT_PERKS) }
 
     override fun observeRelaySites(onlyFeatured: Boolean) =
         route(emptyList(), { demo.observeRelaySites(onlyFeatured) }) { flow { emit(relays(onlyFeatured)) } }

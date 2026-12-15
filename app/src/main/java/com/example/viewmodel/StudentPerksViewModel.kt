@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
@@ -22,6 +23,7 @@ data class StudentPerksUiState(
     val selectedCategory: String = "全部",
     val perks: List<StudentPerk> = emptyList(),
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
 )
 
@@ -45,24 +47,35 @@ class StudentPerksViewModel(
 
     private fun observePerks() {
         viewModelScope.launch {
-            combine(statusFlow, categoryFlow, retryTrigger) { status, category, _ ->
-                status to category
-            }.flatMapLatest { (status, category) ->
-                studentPerkRepository.observeStudentPerks(status, category).catch { err ->
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = err.message ?: "加载学生优惠库失败，请重试")
+            retryTrigger.collectLatest { pass ->
+                if (pass != 0) {
+                    studentPerkRepository.refreshStudentPerks().onFailure {
+                        showError(it)
+                        return@collectLatest
                     }
                 }
-            }.collect { perks ->
-                _uiState.update {
-                    it.copy(
-                        perks = perks,
-                        totalCatalogCount = studentPerkRepository.totalCatalogCount,
-                        isLoading = false,
-                        errorMessage = null,
-                    )
+                combine(statusFlow, categoryFlow) { status, category ->
+                    status to category
+                }.flatMapLatest { (status, category) ->
+                    studentPerkRepository.observeStudentPerks(status, category).catch { showError(it) }
+                }.collect { perks ->
+                    _uiState.update {
+                        it.copy(
+                            perks = perks,
+                            totalCatalogCount = studentPerkRepository.totalCatalogCount,
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = null,
+                        )
+                    }
                 }
             }
+        }
+    }
+
+    private fun showError(err: Throwable) {
+        _uiState.update {
+            it.copy(isLoading = false, isRefreshing = false, errorMessage = err.message ?: "加载学生优惠库失败，请重试")
         }
     }
 
@@ -82,7 +95,14 @@ class StudentPerksViewModel(
         _uiState.update { it.copy(selectedStatus = null, selectedCategory = "全部") }
     }
 
+    fun refresh() {
+        if (_uiState.value.isRefreshing) return
+        _uiState.update { it.copy(isRefreshing = true) }
+        retryTrigger.update { it + 1 }
+    }
+
     fun retry() {
+        if (_uiState.value.isRefreshing) return
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         retryTrigger.update { it + 1 }
     }

@@ -230,8 +230,8 @@ private fun OfferDetailContent(
     var highRiskExpanded by rememberSaveable(detail.summary.spuId) { mutableStateOf(detail.summary.riskLevel == RiskLevel.HIGH) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
+        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 132.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Hero 60.sp Price Focus + Full-width Electric Blue CTA

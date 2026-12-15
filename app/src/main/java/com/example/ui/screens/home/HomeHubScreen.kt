@@ -41,8 +41,10 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -112,6 +114,7 @@ private val HomeCategoryTarget.icon: ImageVector
         HomeCategoryTarget.OFFICIAL_MSRP -> Icons.Rounded.Public
     }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeHubScreen(
     enabledQuickTabs: List<QuickTabId>,
@@ -120,6 +123,8 @@ fun HomeHubScreen(
     onFeatureClick: (QuickTabId) -> Unit,
     onCategoryClick: (HomeCategoryTarget) -> Unit,
     membershipCount: Int = 18,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<HomeFeatureEntry?>(null) }
     val haptics = LocalHapticFeedback.current
@@ -176,11 +181,15 @@ fun HomeHubScreen(
             }
         }
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            modifier = Modifier.widthIn(max = 680.dp).fillMaxSize()
-                .statusBarsPadding().navigationBarsPadding(),
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -24,9 +25,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.PriceHistoryPoint
@@ -119,36 +122,49 @@ private fun Metric(title: String, price: Double, note: String, modifier: Modifie
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Plot(points: List<PriceHistoryPoint>, low: Double, high: Double, average: Double) {
     val scheme = MaterialTheme.colorScheme
     val tokens = AppThemeTokens.colors
     val line = tokens.green.onContainer
-    val axisStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum")
-    val last = points.lastIndex.coerceAtLeast(1)
-    val span = (maxOf(high, average) - low).coerceAtLeast(0.04)
-    val bottom = low - span * 0.16
-    val range = span * 1.32
+    val axisStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 11.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum",
+    )
+    val tickHeight = with(LocalDensity.current) { axisStyle.lineHeight.toDp() }
+    val plotHeight = maxOf(152.dp, tickHeight * 5)
+    val top = maxOf(high, average)
+    val range = (top - low).coerceAtLeast(0.04) * 1.32
+    val bottom = (top + low - range) / 2
     fun y(value: Double) = (1 - (value - bottom) / range).toFloat()
+    fun x(i: Int) = if (points.size == 1) 0.5f else i.toFloat() / points.lastIndex
     var selected by remember { mutableIntStateOf(-1) }
-    val plotHeight = 152.dp
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+
+    // Labels live outside the plot: on a flat day the two guides can coincide.
+    val meanColor = tokens.blue.onContainer
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("${points.size}天均价 ${money(average)}", color = meanColor, style = axisStyle)
+        Text("${points.size}天史低 ${money(low)}", color = line, style = axisStyle)
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
         Column(Modifier.weight(1f)) {
-            BoxWithConstraints(Modifier.fillMaxWidth().height(plotHeight + 34.dp)) {
-                val width = maxWidth
+            Box(Modifier.fillMaxWidth().padding(vertical = tickHeight / 2).height(plotHeight)) {
                 // Keep the cache modifier stable across cursor/tooltip recompositions.
-                val trend = remember(points, line, tokens.blue.tint, scheme.onSurfaceVariant) {
-                    val coords = points.mapIndexed { i, point -> Offset(i.toFloat() / last, y(point.minPrice)) }
+                val trend = remember(points, line, tokens.blue.tint, meanColor) {
+                    val coords = points.mapIndexed { i, point -> Offset(x(i), y(point.minPrice)) }
                     Modifier.cachedTrend(
                         coords, line, tokens.blue.tint,
-                        references = listOf(y(average), y(low)),
-                        referenceColor = scheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        references = listOf(y(low) to line, y(average) to meanColor).distinctBy { it.first },
                     )
                 }
                 fun select(x: Float, pixels: Int) {
-                    selected = (x / pixels.coerceAtLeast(1) * last).roundToInt().coerceIn(points.indices)
+                    selected = (x / pixels.coerceAtLeast(1) * points.lastIndex).roundToInt().coerceIn(points.indices)
                 }
-                Canvas(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(plotHeight)
+                Canvas(Modifier.fillMaxSize()
                     .then(trend)
                     .testTag("atlas_plot")
                     .pointerInput(points) { detectTapGestures { select(it.x, size.width) } }
@@ -159,24 +175,18 @@ private fun Plot(points: List<PriceHistoryPoint>, low: Double, high: Double, ave
                         }
                     }) {
                     if (selected in points.indices) {
-                        val pos = Offset(size.width * selected / last, size.height * y(points[selected].minPrice))
+                        val pos = Offset(size.width * x(selected), size.height * y(points[selected].minPrice))
                         drawLine(line.copy(alpha = 0.5f), pos, Offset(pos.x, size.height), 1.dp.toPx())
                         drawCircle(scheme.surfaceContainerLowest, 6.dp.toPx(), pos)
                         drawCircle(line, 4.dp.toPx(), pos)
                     }
                 }
-                listOf(average to "均价", low to "史低").forEach { (value, label) ->
-                    Text("${points.size}天$label",
-                        Modifier.offset(y = 34.dp + plotHeight * y(value) - if (label == "均价") 17.dp else 1.dp)
-                            .background(scheme.surfaceContainerLowest.copy(alpha = 0.88f), RoundedCornerShape(4.dp)),
-                        color = scheme.onSurfaceVariant, style = axisStyle)
-                }
                 points.getOrNull(selected)?.let { point ->
-                    val bubble = minOf(width, 122.dp)
-                    val left = (width * (selected.toFloat() / last) - bubble / 2).coerceIn(0.dp, width - bubble)
-                    Box(Modifier.offset(left, plotHeight * y(point.minPrice)).width(bubble)
+                    // Bias uses the bubble's measured size, including large system fonts.
+                    val anchor = BiasAlignment(2 * x(selected) - 1, if (y(point.minPrice) < 0.5f) 1f else -1f)
+                    Box(Modifier.align(anchor)
                         .background(if (tokens.isDark) scheme.surfaceContainerHigh else scheme.inverseSurface,
-                            RoundedCornerShape(9.dp)).padding(vertical = 5.dp).testTag("atlas_tooltip"),
+                            RoundedCornerShape(9.dp)).padding(horizontal = 8.dp, vertical = 5.dp).testTag("atlas_tooltip"),
                         contentAlignment = Alignment.Center) {
                         Text("${point.dateLabel} ${money(point.minPrice)}", style = axisStyle,
                             fontFamily = FontFamily.Monospace,
@@ -184,16 +194,27 @@ private fun Plot(points: List<PriceHistoryPoint>, low: Double, high: Double, ave
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf(0, last / 2, points.lastIndex).distinct().forEach {
-                    Text(points[it].dateLabel, color = scheme.onSurfaceVariant, style = axisStyle)
+            val measurer = rememberTextMeasurer()
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val dates = listOf(0, points.lastIndex / 2, points.lastIndex).distinct().map { points[it].dateLabel }
+                val widths = dates.map { measurer.measure(it, style = axisStyle).size.width }
+                val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
+                val visible = when {
+                    widths.sum() + gap * dates.lastIndex <= constraints.maxWidth -> dates
+                    widths.first() + widths.last() + gap <= constraints.maxWidth -> listOf(dates.first(), dates.last())
+                    else -> listOf(dates.last())
+                }
+                Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (visible.size == 1) Arrangement.Center else Arrangement.SpaceBetween) {
+                    visible.forEach { Text(it, color = scheme.onSurfaceVariant, style = axisStyle) }
                 }
             }
         }
-        Column(Modifier.padding(start = 8.dp, top = 27.dp).height(plotHeight + 14.dp),
+        Column(Modifier.padding(start = 10.dp).height(plotHeight + tickHeight),
             verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
             repeat(4) {
-                Text(money(bottom + range * (3 - it) / 3), color = scheme.onSurfaceVariant, style = axisStyle)
+                Text(money(bottom + range * (3 - it) / 3), color = scheme.onSurfaceVariant,
+                    style = axisStyle, maxLines = 1, modifier = Modifier.testTag("atlas_tick_$it"))
             }
         }
     }
@@ -204,8 +225,7 @@ private fun Modifier.cachedTrend(
     points: List<Offset>,
     line: Color,
     fill: Color,
-    references: List<Float> = emptyList(),
-    referenceColor: Color = Color.Transparent,
+    references: List<Pair<Float, Color>> = emptyList(),
 ): Modifier = drawWithCache {
     val curve = Path()
     var previous = Offset.Zero
@@ -227,15 +247,17 @@ private fun Modifier.cachedTrend(
     val stroke = Stroke(2.dp.toPx())
     val dash = if (references.isEmpty()) null else
         PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
-    val heights = FloatArray(references.size) { references[it] * size.height }
+    val guides = references.map { (fraction, color) -> fraction * size.height to color.copy(alpha = 0.55f) }
     onDrawBehind {
-        drawPath(area, gradient)
-        drawPath(curve, line, style = stroke)
+        for ((h, color) in guides) {
+            drawLine(color, Offset(0f, h), Offset(size.width, h), 1.dp.toPx(), pathEffect = dash)
+        }
+        if (points.size > 1) {
+            drawPath(area, gradient)
+            drawPath(curve, line, style = stroke)
+        }
         drawCircle(line.copy(alpha = 0.2f), 6.dp.toPx(), previous)
         drawCircle(line, 3.dp.toPx(), previous)
-        for (h in heights) {
-            drawLine(referenceColor, Offset(0f, h), Offset(size.width, h), 1.dp.toPx(), pathEffect = dash)
-        }
     }
 }
 
