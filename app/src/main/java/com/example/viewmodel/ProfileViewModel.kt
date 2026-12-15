@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -67,20 +68,32 @@ class ProfileViewModel(
     )
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
+    private val retryTrigger = MutableStateFlow(0L)
+
     init {
         observeAllStreams()
     }
 
+    private fun observeWithRetry(block: suspend () -> Unit) = viewModelScope.launch {
+        retryTrigger.collectLatest {
+            try { block() } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message ?: "读取设置失败，请重试") }
+            }
+        }
+    }
+
     private fun observeAllStreams() {
-        viewModelScope.launch {
+        observeWithRetry {
             authRepository.currentUser.collect { account ->
                 _uiState.update { it.copy(user = account) }
             }
         }
 
-        viewModelScope.launch {
+        observeWithRetry {
             priceRepository.observeFavoritesWithPriceDelta()
                 .catch { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update { it.copy(errorMessage = err.message ?: "读取收藏涨跌失败") }
                 }
                 .collect { favorites ->
@@ -88,21 +101,22 @@ class ProfileViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        observeWithRetry {
             appConfigRepository.observeFontMode().collect { mode ->
                 _uiState.update { it.copy(fontMode = mode) }
             }
         }
 
-        viewModelScope.launch {
+        observeWithRetry {
             appConfigRepository.observeThemeMode().collect { mode ->
                 _uiState.update { it.copy(themeMode = mode) }
             }
         }
 
-        viewModelScope.launch {
+        observeWithRetry {
             appConfigRepository.observeLocalRelayKeys()
-                .catch {
+                .catch { e ->
+                    if (e is CancellationException) throw e
                     _uiState.update { it.copy(localKeys = emptyList(), snackbarMessage = "无法读取本机加密密钥，请检查设备安全设置") }
                 }
                 .collect { keys ->
@@ -110,7 +124,7 @@ class ProfileViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        observeWithRetry {
             appConfigRepository.observeRemoteBaseUrl().collect { url ->
                 _uiState.update { it.copy(savedRemoteBaseUrl = url) }
             }
@@ -122,12 +136,14 @@ class ProfileViewModel(
     }
 
     fun refreshFavorites() {
+        retryTrigger.update { it + 1 }
         if (_uiState.value.isRefreshingFavorites) return
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshingFavorites = true) }
             val result = try {
                 priceRepository.refreshFavoritesSnapshot()
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             _uiState.update {
@@ -156,6 +172,7 @@ class ProfileViewModel(
                     )
                 }
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 _uiState.update { it.copy(snackbarMessage = t.message ?: "字体切换失败") }
             }
         }
@@ -172,6 +189,7 @@ class ProfileViewModel(
             val result = try {
                 appConfigRepository.addLocalRelayKey(siteName, rawKey)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -185,6 +203,7 @@ class ProfileViewModel(
                     onSuccess()
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isSavingConfig = false,
@@ -203,6 +222,7 @@ class ProfileViewModel(
             val result = try {
                 appConfigRepository.updateLocalRelayKey(id, siteName, newRawKey)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -213,6 +233,7 @@ class ProfileViewModel(
                     onSuccess()
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(isSavingConfig = false, snackbarMessage = err.message ?: "更新失败")
                     }
@@ -226,6 +247,7 @@ class ProfileViewModel(
             val result = try {
                 appConfigRepository.deleteLocalRelayKey(id)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             _uiState.update {
@@ -251,6 +273,7 @@ class ProfileViewModel(
             val result = try {
                 appConfigRepository.testBaseUrlLatency(url)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -268,6 +291,7 @@ class ProfileViewModel(
                     }
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isTestingLatency = false,
@@ -287,6 +311,7 @@ class ProfileViewModel(
             val result = try {
                 appConfigRepository.saveRemoteBaseUrl(url)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -300,6 +325,7 @@ class ProfileViewModel(
                     }
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isSavingConfig = false,
@@ -318,6 +344,7 @@ class ProfileViewModel(
             val result = try {
                 appConfigRepository.resetDefaultBaseUrl()
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -332,6 +359,7 @@ class ProfileViewModel(
                     }
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(isSavingConfig = false, snackbarMessage = err.message ?: "重置失败")
                     }
@@ -412,6 +440,7 @@ class ProfileViewModel(
             val result = try {
                 authRepository.changePassword(oldPwd, newPwd)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -425,6 +454,7 @@ class ProfileViewModel(
                     onSuccess()
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isSubmittingPassword = false,
@@ -456,6 +486,7 @@ class ProfileViewModel(
             val result = try {
                 authRepository.deleteAccount(password)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -464,6 +495,7 @@ class ProfileViewModel(
                     onDeleted()
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isSubmittingAccountAction = false,

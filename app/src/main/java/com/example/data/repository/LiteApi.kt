@@ -72,8 +72,8 @@ internal object UrlConnectionTransport : ApiTransport {
             val headers = connection.headerFields.entries.mapNotNull { (key, values) ->
                 if (key == null) null else values?.firstOrNull()?.let { key to it }
             }.toMap()
-            // Conditional responses and expired sessions need no response body.
-            if (status == 304 || status == 401 || status in 300..399) {
+            // Conditional responses and redirects need no response body.
+            if (status == 304 || status in 300..399) {
                 return ApiResponse(status, headers = headers)
             }
             val input = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -103,9 +103,8 @@ private class ErrorDto(val code: String)
 @Serializable
 private class HealthDto(val version: String, val db: Boolean)
 
-private fun apiFailure(response: ApiResponse): ServiceError {
+private fun apiFailure(response: ApiResponse, code: String?): ServiceError {
     // Never display an arbitrary server body or an exception containing request data.
-    val code = runCatching { apiJson.decodeFromString<ErrorDto>(response.body).code }.getOrNull()
     val message = when (code) {
         "invalid_invite" -> "邀请码无效或已过期"
         "email_taken" -> "邮箱已注册"
@@ -174,10 +173,11 @@ internal class LiteApi(
             throw ServiceError(0, "连接失败，请检查网络和服务地址")
         }
         check(!closed) { "会话已切换" }
-        if (response.status == 401 && token != null) onUnauthorized(this)
         if (response.status != 304 && response.status !in 200..299) {
-            if (response.status == 401 && token == null) throw ServiceError(401, "邮箱或密码错误")
-            throw apiFailure(response)
+            val code = try { apiJson.decodeFromString<ErrorDto>(response.body).code }
+            catch (_: IllegalArgumentException) { null }
+            if (response.status == 401 && token != null && code != "invalid_credentials") onUnauthorized(this)
+            throw apiFailure(response, code)
         }
         val text = if (response.status == 304) {
             cached?.json ?: throw ServiceError(304, "没有可复用的缓存，请重试")

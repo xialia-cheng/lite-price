@@ -43,6 +43,7 @@ interface PriceRepository {
     suspend fun toggleFavorite(spuId: String): Result<Boolean>
     fun observeFavoritesWithPriceDelta(): Flow<List<FavoriteOfferItem>>
     suspend fun refreshFavoritesSnapshot(): Result<Unit>
+    suspend fun refreshOfferDetail(spuId: String): Result<Unit> = Result.success(Unit)
     suspend fun refreshMarket(): Result<Unit> = refreshFavoritesSnapshot()
     fun observeRelaySites(onlyFeatured: Boolean): Flow<List<RelaySite>>
     fun observeOfficialPriceBenchmarks(): Flow<List<OfficialPriceBenchmark>>

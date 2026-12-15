@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -94,11 +97,12 @@ fun FloatingGlassDock(
     val hasActiveHighlight = matchedIndex >= 0
     val density = LocalDensity.current
     val liftPx = with(density) { (-2).dp.toPx() }
-    val dockBlockInteraction = remember { MutableInteractionSource() }
+
 
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
             .navigationBarsPadding()
             .padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
         contentAlignment = Alignment.Center,
@@ -117,11 +121,7 @@ fun FloatingGlassDock(
                     },
                 )
                 .glassBorder(cornerRadius = 33.dp)
-                .clickable(
-                    interactionSource = dockBlockInteraction,
-                    indication = null,
-                    onClick = {},
-                )
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
                 .padding(4.dp),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

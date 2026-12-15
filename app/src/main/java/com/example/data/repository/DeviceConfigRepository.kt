@@ -113,9 +113,7 @@ internal class DeviceConfigRepository(
     }
 
     override suspend fun checkAppUpdate(): Result<AppUpdateInfo> =
-        withContext(Dispatchers.IO) {
-            runCatching { checkRelease(updateSettings().mirror) }
-        }
+        ioResult { kotlinx.coroutines.runInterruptible { checkRelease(updateSettings().mirror) } }
 
     override suspend fun downloadUpdate(info: AppUpdateInfo, progress: (Float) -> Unit) =
         withContext(Dispatchers.IO) {

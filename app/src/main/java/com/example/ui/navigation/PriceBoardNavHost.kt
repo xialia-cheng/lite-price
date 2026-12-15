@@ -220,7 +220,6 @@ private fun SignedInBoard(appContainer: AppContainer, board: BoardModels) {
         ),
     )
 
-    val profileState by profileVm.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(profileVm) { profileVm.checkOnStartup() }
 
     val allCandidateTabs = remember {
@@ -315,9 +314,8 @@ private fun SignedInBoard(appContainer: AppContainer, board: BoardModels) {
         }
     }
 
-    // Keep FloatingGlassDock persistently mounted on all tabs AND all secondary sub-pages
-    // (hidden only on authentication screens).
-    val showBottomBar = currentRoute != null && currentRoute !in AppRoutes.AUTH_ROUTES
+    // Secondary pages handle their own system navigation inset without the dock.
+    val showBottomBar = currentRoute in AppRoutes.ALL_TAB_ROUTES
 
     fun switchToDockTab(targetRoute: String, restoreTabState: Boolean = true) {
         if (targetRoute !in enabledRoutes) return
@@ -595,8 +593,12 @@ private fun SignedInBoard(appContainer: AppContainer, board: BoardModels) {
             )
         }
 
-        profileState.updateInfo?.let { info ->
-            AppUpdateDialog(info, profileState, profileVm)
-        }
+        ObserveAppUpdateDialog(profileVm)
     }
+}
+
+@Composable
+private fun ObserveAppUpdateDialog(profileVm: ProfileViewModel) {
+    val state by profileVm.uiState.collectAsStateWithLifecycle()
+    state.updateInfo?.let { AppUpdateDialog(it, state, profileVm) }
 }

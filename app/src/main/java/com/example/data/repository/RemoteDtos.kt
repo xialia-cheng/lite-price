@@ -54,6 +54,8 @@ internal data class DealDto(
         "subscription" -> "AI订阅"
         "storage" -> "网盘会员"
         "media", "office" -> "影音办公"
+        "compute" -> "云算力"
+        "games" -> "游戏"
         else -> category
     }
 }
@@ -100,7 +102,15 @@ internal class QuoteDto(
             totalPrice = total.yuan(),
             basePrice = price.yuan(),
             feeDescription = "手续费 ${money(fee.yuan())} · 运费 ${money(shipping.yuan())}",
-            deliveryType = if (delivery == "unknown") "待核验" else delivery,
+            deliveryType = when (delivery) {
+                "direct" -> "直充"
+                "cdk" -> "卡密"
+                "gpu_hour" -> "算力卡时"
+                "steam_cn" -> "Steam 国区"
+                "steam_us" -> "Steam 美区"
+                "unknown" -> "待核验"
+                else -> delivery
+            },
             warrantyDays = warranty,
             stockStatus = status,
             sourcePlatform = source,
@@ -110,7 +120,7 @@ internal class QuoteDto(
             selfOperated = selfOperated,
             sourceUrl = checkNotNull(safeUrl),
             comparable = spec == "exact" && flags.none {
-                it in setOf("bait", "outlier", "short_warranty", "nonstandard")
+                it in setOf("bait", "outlier", "short_warranty", "nonstandard", "below_anchor", "below_median", "self_pay", "first_month", "reference")
             },
             degraded = degraded || delivery == "unknown",
         )

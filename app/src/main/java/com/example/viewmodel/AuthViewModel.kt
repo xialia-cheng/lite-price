@@ -1,5 +1,6 @@
 package com.example.viewmodel
 
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -43,6 +44,7 @@ class AuthViewModel(
             val result = try {
                 authRepository.login(email, password)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -51,6 +53,7 @@ class AuthViewModel(
                     onSuccess()
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
@@ -79,6 +82,7 @@ class AuthViewModel(
             val result = try {
                 authRepository.registerWithInviteCode(email, password, inviteCode)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -87,6 +91,7 @@ class AuthViewModel(
                     onSuccess()
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
@@ -105,6 +110,7 @@ class AuthViewModel(
             val result = try {
                 authRepository.sendResetCode(email)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -119,6 +125,7 @@ class AuthViewModel(
                     startCooldown()
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
@@ -142,6 +149,7 @@ class AuthViewModel(
             val result = try {
                 authRepository.confirmResetPassword(email, code, newPassword)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 Result.failure(t)
             }
             result.fold(
@@ -156,6 +164,7 @@ class AuthViewModel(
                     onSuccess()
                 },
                 onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,

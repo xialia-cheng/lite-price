@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -81,6 +82,8 @@ private fun QuickTabScaffold(
     badgeText: String,
     onBack: (() -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
+    errorMessage: String? = null,
+    onRetry: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -92,7 +95,8 @@ private fun QuickTabScaffold(
                 modifier = Modifier
                     .widthIn(max = 680.dp)
                     .fillMaxSize()
-                    .statusBarsPadding(),
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -147,6 +151,14 @@ private fun QuickTabScaffold(
                         }
                     }
                 }
+                if (errorMessage != null) {
+                    item(key = "quick_error") {
+                        EmptyStateCard(title = "加载未完成", subtitle = errorMessage)
+                        if (onRetry != null) androidx.compose.material3.TextButton(onClick = onRetry) {
+                            Text("重试")
+                        }
+                    }
+                }
                 content()
             }
         }
@@ -166,6 +178,8 @@ fun WatchlistQuickScreen(
         subtitle = "已收藏商品实时价差与涨跌追踪",
         badgeText = "共 ${uiState.favorites.size} 项",
         onBack = onBack,
+        errorMessage = uiState.errorMessage,
+        onRetry = viewModel::retry,
     ) {
         if (uiState.favorites.isEmpty()) {
             item(key = "watch_empty", contentType = "empty") {
@@ -238,7 +252,12 @@ fun LowPriceQuickScreen(
         subtitle = "选择商品，查看最低价与均价走势",
         badgeText = "低价 ${uiState.lowPriceOffers.size} 项",
         onBack = onBack,
+        errorMessage = uiState.errorMessage,
+        onRetry = viewModel::retry,
     ) {
+        if (uiState.lowPriceOffers.isEmpty() && uiState.errorMessage == null) item {
+            EmptyStateCard(title = "暂无数据", subtitle = "有可用数据后将在此显示")
+        }
         item(key = "atlas_products") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(uiState.membershipOffers, key = { it.spuId }) { offer ->
@@ -308,7 +327,12 @@ fun MembershipQuickScreen(
         subtitle = "AI 订阅、网盘会员与影音办公全量比价",
         badgeText = "在售 ${uiState.membershipOffers.size} 项",
         onBack = onBack,
+        errorMessage = uiState.errorMessage,
+        onRetry = viewModel::retry,
     ) {
+        if (uiState.membershipOffers.isEmpty() && uiState.errorMessage == null) item {
+            EmptyStateCard(title = "暂无数据", subtitle = "有可用数据后将在此显示")
+        }
         items(
             items = uiState.membershipOffers,
             key = { it.spuId },
@@ -371,6 +395,8 @@ fun OfficialPriceQuickScreen(
         subtitle = if (viewModel.isDemo) "官方地区订阅价、API 原价与中转倍率换算" else "已收录模型的官方输入人民币参考价",
         badgeText = "定价 ${uiState.officialBenchmarks.size} 项",
         onBack = onBack,
+        errorMessage = uiState.errorMessage,
+        onRetry = viewModel::retry,
     ) {
         if (!viewModel.isDemo && uiState.officialBenchmarks.isEmpty()) {
             item { EmptyStateCard(title = "暂无人民币参考价", subtitle = "仅展示服务端提供的人民币定价，不自行推算汇率") }
@@ -457,7 +483,12 @@ fun OrdersQuickScreen(
         subtitle = "个人实付记录、购买渠道与剩余质保周期",
         badgeText = "订单 ${uiState.purchasedOrders.size} 笔",
         onBack = onBack,
+        errorMessage = uiState.errorMessage,
+        onRetry = viewModel::retry,
     ) {
+        if (uiState.purchasedOrders.isEmpty() && uiState.errorMessage == null) item {
+            EmptyStateCard(title = "暂无数据", subtitle = "有可用数据后将在此显示")
+        }
         items(
             items = uiState.purchasedOrders,
             key = { it.orderId },
@@ -542,6 +573,8 @@ fun LatencyQuickScreen(
         subtitle = if (viewModel.isDemo) "中转节点与合规报价源在线状态及延迟" else "由服务器报告；服务连接延迟可在「我的」测试",
         badgeText = "在线",
         onBack = onBack,
+        errorMessage = uiState.errorMessage,
+        onRetry = viewModel::retry,
         trailingAction = {
             Row(
                 modifier = Modifier
@@ -573,6 +606,9 @@ fun LatencyQuickScreen(
             }
         },
     ) {
+        if (uiState.sourceLatencies.isEmpty() && uiState.errorMessage == null) item {
+            EmptyStateCard(title = "暂无数据", subtitle = "有可用数据后将在此显示")
+        }
         items(
             items = uiState.sourceLatencies,
             key = { it.sourceId },
