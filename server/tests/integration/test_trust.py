@@ -102,6 +102,11 @@ def test_mixed_tiers_and_expires(client, feeds):
         for src, price in zip(feeds, (10000, 9000, 1, 2, 3, 4), strict=True):
             # An external payload cannot promote itself.
             ingest(db, src, [offer(price, src.key, trust_tier="T1")], t)
+        assert set(
+            db.scalars(
+                select(quotes.c.source_id).where(quotes.c.source_url.is_not(None))
+            )
+        ) == {feeds[0].id, feeds[1].id}
         assert db.scalars(
             select(price_history.c.total_cents).order_by(price_history.c.id)
         ).all() == [10000, 9000]
@@ -120,7 +125,10 @@ def test_mixed_tiers_and_expires(client, feeds):
     assert get(client, "deals?budget_max_cents=10")["items"] == []
     assert get(client, "spu/1/history")["points"][0]["avg_cents"] == 9500
     assert len(detail["quotes"]) == len(feeds)
-    for row, src in zip(detail["quotes"], feeds, strict=True):
+    assert [r["total_cents"] for r in detail["quotes"]] == [9000, 10000, 1, 2, 3, 4]
+    by_source = {r["source_name"]: r for r in detail["quotes"]}
+    for src in feeds:
+        row = by_source[src.name]
         assert (row["trust_tier"], row["price_type"]) == (
             src.trust_tier,
             src.price_type,
@@ -150,6 +158,68 @@ def test_mixed_tiers_and_expires(client, feeds):
         )
     assert get(client, "deals")["items"] == []
     assert get(client, "favorites/changes")["items"][0]["current_cents"] is None
+    after = get(client, "spu/1")["quotes"]
+    assert {r["source_name"] for r in after if r["source_url"]} == {feeds[0].name}
+
+
+@pytest.mark.parametrize("policy", [{"trust_tier": "T3"}, {"price_type": "reference"}])
+def test_downgrade_in_flight_cannot_store_purchase_link(feeds, policy):
+    observed = feeds[0]
+    with engine.begin() as db:
+        db.execute(update(sources).where(sources.c.id == observed.id).values(**policy))
+        ingest(db, observed, [offer(999, "shop")], now())
+        row = db.execute(select(quotes)).one()
+        assert row.source_url is None
+        assert not db.execute(select(price_history)).first()
+
+
+def test_detail_uses_deal_eligibility_total_and_stable_ties(client, feeds):
+    t = now()
+    cases = [
+        ("sold", 1, {"stock_status": "out_of_stock"}),
+        ("promo", 2, {"sponsored": True}),
+        ("variant", 3, {"spec_match": "variant"}),
+        ("expired", 4, {"source_timestamp": t - TTL_SECONDS["open_data"]}),
+        ("outlier", 5, {"is_outlier": True}),
+        ("bait", 6, {"is_bait": True}),
+        ("fee", 9000, {"fee_cents": 900, "shipping_cents": 200}),
+        ("unknown", 10000, {"delivery": "unknown"}),
+        ("first", 10000, {}),
+        ("second", 10000, {}),
+    ]
+    records = [
+        offer(price, name, merchant_name=name, **{"delivery": "direct", **options})
+        for name, price, options in cases
+    ]
+    with engine.begin() as db:
+        ingest(db, feeds[0], records, t)
+    detail = get(client, "spu/1")
+    rows = detail["quotes"]
+    deal = get(client, "deals")["items"][0]
+    assert (
+        rows[0]["total_cents"]
+        == detail["deal"]["lowest_cents"]
+        == deal["lowest_cents"]
+        == 10000
+    )
+    assert [r["merchant_name"] for r in rows[:4]] == [
+        "first",
+        "second",
+        "unknown",
+        "fee",
+    ]
+    assert [r["total_cents"] for r in rows[4:]] == list(range(1, 7))
+
+    # Old links must disappear immediately, before the next daily collection.
+    with engine.begin() as db:
+        db.execute(
+            update(sources)
+            .where(sources.c.id == feeds[0].id)
+            .values(price_type="reference")
+        )
+        p = query.product(db, 1)
+        assert all(q.source_url is None for q in query.offers(db, p, t))
+    assert all(q["source_url"] is None for q in get(client, "spu/1")["quotes"])
 
 
 @pytest.mark.parametrize("reverse", [True, False])

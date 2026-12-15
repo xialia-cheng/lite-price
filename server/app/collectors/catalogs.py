@@ -6,7 +6,7 @@ import json
 import re
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, unquote_to_bytes, urljoin, urlsplit
 
 from app.catalog.registry import PRODUCTS
 from app.pricing.kernel import rounded
@@ -28,7 +28,13 @@ def public_link(url, link):
     if link:
         href = urljoin(url, str(link))
         p = urlsplit(href)
-        if p.scheme == "https" and p.netloc == urlsplit(url).netloc and not p.fragment:
+        if (
+            p.scheme == "https"
+            and p.hostname
+            and p.netloc == urlsplit(url).netloc
+            and p.username is None
+            and not p.fragment
+        ):
             return href
     return None
 
@@ -221,7 +227,7 @@ def steam(payload, url):
             "CNY",
             int(amount),
             "in_stock",
-            public_link(url, data.get("url")),
+            public_link(url, f"https://store.steampowered.com/app/{appid}/"),
             delivery="steam_cn",
         )
 
@@ -231,13 +237,20 @@ def cheapshark(payload, url, appid):
         product = GAMES[appid]
         if appid != str(deal.get("steamAppID")) or str(deal.get("storeID")) != "1":
             continue
+        # The API may already percent-escape the opaque ID. Encode exactly
+        # once and never accept an extra parameter, fragment or arbitrary URL.
+        deal_id = deal.get("dealID")
+        link = None
+        if isinstance(deal_id, str) and deal_id.strip():
+            token = quote(unquote_to_bytes(deal_id.strip()), safe="")
+            link = public_link(url, f"/redirect?dealID={token}")
         # A US-store offer is not equivalent to a CN-store checkout.
         yield market(
             product,
             "USD",
             rounded(number(deal["salePrice"]) * 100),
             "in_stock",
-            public_link(url, deal.get("url")),
+            link,
             delivery="steam_us",
             spec_match="variant",
             tax_note="美国区美元参考价，按最近有效汇率折算",

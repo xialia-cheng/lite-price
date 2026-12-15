@@ -42,11 +42,13 @@ EDITIONS = {
 KKAM_BARE_GPT = re.compile(r"chatgpt(?:会员|单月|1个?月|30天|月卡|直充|代充|卡密|cdk)*")
 KKAM_VARIANT = re.compile(
     r"[两二三四五六七八九十]+个?月|(?:包|[一二两三四五六七八九十0-9])(?:年|季|周)"
-    r"|连包|续费包月|自动扣费|联名|联合会员|家庭版|团队版|企业版|pro(?:[+]|plus)|尊享版"
+    r"|连包|续费包月|自动扣费|联名|联合会员|家庭版|团队版|企业版|pro(?:[+]|plus)|尊享版|代下|解析"
 )
 ONE_MONTH = re.compile(r"(?<!\d)(?:1个?月|30天)|单月|包月|月卡|首月")
 OTHER_TERM = re.compile(
-    r"(?:\d{2,}|[2-9])个?月|(?<!\d)(?!30天)\d+天|[年季周日]卡|半年|季度|年度|连续|自动续|多月|体验|三个月|白金|钻石|超级影视"
+    r"(?:\d{2,}|[2-9])个?月|(?<!\d)(?!30[天日])\d+[天日]|[年季周]卡|半年|季度|年度|连续|自动续|多月|体验|三个月|白金|钻石|超级影视"
+    # Keep a genuine "30天 卡密" after whitespace normalization.
+    r"|小时|分钟|[单一按][天日次]|次卡|\d+次|(?<!30)[天日]卡"
     r"|[×x*]\d+|\d+[×x*]|(?:[2-9]|\d{2,})(?:份|张)|套装|组合包"
 )
 MONEY = re.compile(r"[¥￥]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*元")
@@ -315,10 +317,15 @@ def _kkam_listing(row):
 
     direct = any(word in compact for word in ("直充", "直冲", "代充"))
     cdk = any(word in compact for word in ("卡密", "兑换码", "激活码", "cdk"))
+    credential = any(
+        w in compact
+        for w in ("凭据", "成品号", "共享", "账号", "帐号", "账户", "独享号")
+    )
     return {
         "title": title.strip(),
         "id": uid,
         "price": price,
+        "url": None if credential else "/",  # Storefront, not the search POST.
         # In this guest response zero inventory counters and both State values
         # occur on active offers. Only the title supplies a sold-out signal.
         "stock": "out_of_stock"
@@ -326,10 +333,7 @@ def _kkam_listing(row):
         else "in_stock",
         "delivery": "unknown" if direct == cdk else ("direct" if direct else "cdk"),
         "warranty_days": _warranty_days(row),
-        "credential": any(
-            w in compact
-            for w in ("凭据", "成品号", "共享", "账号", "帐号", "账户", "独享号")
-        ),
+        "credential": credential,
     }
 
 

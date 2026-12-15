@@ -2,6 +2,7 @@
 
 from itertools import pairwise
 from pathlib import Path
+from random import Random
 from urllib.parse import parse_qsl
 
 import httpx
@@ -171,7 +172,9 @@ def test_stop_on_redirect_or_block_even_after_matching(clock, status):
     assert [str(r.url) for r in seen] == [URL, URL]
 
 
-def test_query_and_retry_budget(clock):
+def test_query_and_retry_budget(clock, monkeypatch):
+    # Seed 0 exercises a 4.999999999999996s subtraction on the fake clock.
+    monkeypatch.setattr(adapters, "random", Random(0))
     seen = []
 
     def send(request):
@@ -186,7 +189,7 @@ def test_query_and_retry_budget(clock):
     ):
         adapters.collect("kkam", [URL], client)
     assert len(seen) == 25
-    assert all(b - a >= 5 for a, b in pairwise(seen))
+    assert all(b - a >= 5 - 1e-9 for a, b in pairwise(seen))
 
 
 def test_adapter_hard_limit_for_forms(clock):

@@ -167,11 +167,16 @@ def detail(db, p, t, uid):
             or t - row.verified_at >= 14 * 86400,
             my_label=labels.get(row.merchant_key),
         )
-        output.append(m.Quote(**fields))
+        quote = m.Quote(**fields)
+        # Use the same eligibility as deals. Health and unknown delivery are
+        # display warnings, so prefer the healthier offer at an equal total.
+        eligible = bool(rankable([row], t, p.risk_level))
+        output.append(((not eligible, quote.total_cents, quote.degraded), quote))
+    output.sort(key=lambda item: item[0])  # Stable ties retain quote id order.
     return m.Detail(
         deal=deal(db, p, t, rows),
         spec=p.spec,
-        quotes=output,
+        quotes=[quote for _, quote in output],
         history=history(db, p, t, 90),
     )
 

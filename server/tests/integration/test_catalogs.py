@@ -198,6 +198,12 @@ def test_validation_is_not_an_official_anchor(feeds):
 
 def test_compute_and_game_whitelists(feeds, monkeypatch):
     monkeypatch.setattr(settings, "collector_params", {"sinan": {"region": "public"}})
+    monkeypatch.setattr(
+        settings, "steam_url", "https://store.steampowered.com/api/appdetails"
+    )
+    monkeypatch.setattr(
+        settings, "cheapshark_url", "https://www.cheapshark.com/api/1.0/deals"
+    )
     run("frankfurter")
     req, _ = run("sinan")
     assert req.url.params["region"] == "public"
@@ -218,6 +224,11 @@ def test_compute_and_game_whitelists(feeds, monkeypatch):
         assert all(q.trust_tier == "T1" for q in prices.values())
     deals = feeds.get("/v1/deals", headers=feeds.admin).json()["items"]
     assert [(r["id"], r["channel_count"]) for r in deals] == [(19, 2), (20, 1)]
+    game = feeds.get("/v1/spu/20", headers=feeds.admin).json()
+    assert [q["source_url"] for q in game["quotes"]] == [
+        "https://store.steampowered.com/app/1145360/",
+        "https://www.cheapshark.com/redirect?dealID=Ab%2Bc%2Fd%3D",
+    ]
 
 
 def test_downgrade_survives_worker_registry_sync(feeds):
@@ -443,6 +454,9 @@ def test_kkam_post_ingest_and_daily_limit(feeds, monkeypatch):
             "kkam:101": (1, 13995, "in_stock"),
             "kkam:102": (15, 2350, "in_stock"),
         }
+        assert {q.source_url for q in prices.values()} == {"https://vip.kkam.cn/"}
+    detail = feeds.get("/v1/spu/15", headers=feeds.admin).json()
+    assert detail["quotes"][0]["source_url"] == "https://vip.kkam.cn/"
     runs = feeds.get("/v1/admin/collector-runs", headers=feeds.admin)
     assert runs.status_code == 200
     assert runs.json()["items"][0]["freshness"] == freshness

@@ -127,6 +127,57 @@ def test_other_editions_and_terms_not_ranked(extra):
     assert offer["risk_flags"] == ["nonstandard"] and offer["duration_days"] is None
 
 
+@pytest.mark.parametrize(
+    "term",
+    [
+        "小时",
+        "分钟",
+        "单日",
+        "1日",
+        "按次",
+        "单次",
+        "天卡",
+        "日卡",
+        "代下",
+        "解析",
+        "1天",
+    ],
+)
+def test_short_or_single_use_overrides_monthly_title(term):
+    [(_, offer)] = parse(item(f"百度网盘超级会员 月卡 {term}", SalePrice="0.45"))
+    assert offer["product_key"] == "baidu-svip"
+    assert offer["duration_days"] is None and "nonstandard" in offer["risk_flags"]
+
+
+def test_reclassified_gid_replaces_only_its_old_exact_quote(client, monkeypatch):
+    monkeypatch.setattr(settings, "kkam_url", URL)
+    monkeypatch.setattr(settings, "collector_enabled", True)
+    t = 1800000000
+    monkeypatch.setattr("app.catalog.routes.now", lambda: t)
+    [(_, short)] = parse(item("百度网盘超级会员 月卡 1日", SalePrice="0.45"))
+    [(_, monthly)] = parse(item("百度网盘超级会员 30天 卡密", Gid=2, SalePrice=20))
+    legacy = dict(short, duration_days=30, risk_flags=[], source_url=None)
+    with engine.begin() as db:
+        sync(db)
+        source = db.execute(select(sources).where(sources.c.key == "kkam")).one()
+        ingest(db, source, [("quote", dict(monthly, price_cents=1900))], t - 86400)
+        ingest(db, source, [("quote", legacy), ("quote", monthly)], t - 1)
+        assert min(q.total_cents for q in rankable(db.execute(select(quotes)), t)) == 45
+        ingest(db, source, [("quote", short)], t)
+        rows = {q.merchant_key: q for q in db.execute(select(quotes))}
+        assert rows["kkam:1"].spec_match == "nonstandard"
+        assert rows["kkam:2"].spec_match == "exact"
+        stats = spu_daily_stats.c
+        assert db.scalars(select(stats.lowest_cents).order_by(stats.date)).all() == [
+            1900,
+            2000,
+        ]
+    deals = client.get("/v1/deals", headers=client.admin).json()["items"]
+    assert len(deals) == 1 and deals[0]["lowest_cents"] == 2000
+    detail = client.get(f"/v1/spu/{deals[0]['id']}", headers=client.admin).json()
+    assert [q["total_cents"] for q in detail["quotes"]] == [2000, 45]
+
+
 def test_kkam_rankable_and_quarantined_rows(client, monkeypatch):
     monkeypatch.setattr(settings, "kkam_url", URL)
     monkeypatch.setattr(settings, "collector_enabled", True)
@@ -141,6 +192,9 @@ def test_kkam_rankable_and_quarantined_rows(client, monkeypatch):
             item("腾讯视频超级会员 月卡 " + word, Gid=i)
             for i, word in enumerate(("共享号", "成品号", "凭据"), 7)
         ),
+    )
+    assert all(
+        offer["source_url"] is None for _, offer in records if offer["credential"]
     )
     with engine.begin() as db:
         sync(db)

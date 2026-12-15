@@ -18,7 +18,7 @@ from app.core.schema import (
     spu,
     spu_daily_stats,
 )
-from app.normalize.policy import anchors, market_rows
+from app.normalize.policy import anchors, collection_source, market_rows
 from app.pricing import fx, kernel
 
 ZONE = ZoneInfo("Asia/Shanghai")
@@ -221,9 +221,8 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     delivery = row.get("delivery") or "unknown"
     # Missing delivery historically used None in the fingerprint, although
     # the stored/displayed value is "unknown". Do not split one peer group.
-    fingerprint = digest(
-        [product["spec"], spec, None if delivery == "unknown" else delivery]
-    )
+    method = None if delivery == "unknown" else delivery
+    fingerprint = digest([product["spec"], spec, method])
     key = dict(
         spu_id=sid,
         source_id=source.id,
@@ -234,12 +233,26 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     if old is None and delivery == "unknown":
         legacy = dict(key, spec_fingerprint=digest([product["spec"], spec, "unknown"]))
         old = db.execute(select(quotes).filter_by(**legacy)).first()
-        if old:
-            db.execute(
-                update(quotes)
-                .where(quotes.c.id == old.id)
-                .values(spec_fingerprint=fingerprint)
-            )
+    # Reclassify the same KKAM Gid in place. A change in spec otherwise leaves
+    # the old, incorrectly monthly offer eligible until its two-day TTL ends.
+    if (
+        old is None
+        and source.key in {"kkam", "kkam_tysqu"}
+        and row.get("raw_id")
+        and key["merchant_key"] == f"kkam:{row['raw_id']}"
+        and spec == "nonstandard"
+        and "nonstandard" in row.get("risk_flags", ())
+    ):
+        legacy = dict(key, spec_fingerprint=digest([product["spec"], "exact", method]))
+        old = db.execute(
+            select(quotes).filter_by(**legacy).where(quotes.c.verified_at <= verified)
+        ).first()
+    if old and old.spec_fingerprint != fingerprint:
+        db.execute(
+            update(quotes)
+            .where(quotes.c.id == old.id)
+            .values(spec_fingerprint=fingerprint)
+        )
     previous = pending[sid].setdefault(
         (source.id, key["merchant_key"], key["spec_fingerprint"]), old
     )
@@ -248,7 +261,9 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     shipping = row.get("shipping_cents") or 0
     total = kernel.total_cents(price, fee, shipping)
     baseline = (
-        previous.baseline_cents if previous and kernel.trusted(previous) else None
+        previous.baseline_cents
+        if previous and previous.spec_match == spec and kernel.trusted(previous)
+        else None
     )
     outlier = bool(
         row.get("is_outlier")
@@ -259,7 +274,12 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     if "in_stock_offers" in row:
         stock = "in_stock" if int(row["in_stock_offers"]) > 0 else "out_of_stock"
     url = row.get("source_url") or ""
-    if credential or not url.startswith("https://"):
+    if (
+        credential
+        or "reference" in flags
+        or not kernel.trusted(source)
+        or not url.startswith("https://")
+    ):
         url = None
     expires = verified + kernel.TTL_SECONDS["open_data"]
     if row.get("fx_expires_at") is not None:
@@ -346,6 +366,13 @@ def _settle(db, product, t, pending):
 
     groups = defaultdict(list)
     revoked = defaultdict(set)
+    for q in rows:
+        if q.spec_match != "nonstandard":
+            continue
+        old = pending.get((q.source_id, q.merchant_key, q.spec_fingerprint))
+        if old and old.spec_match == "exact" and rankable([old], t):
+            # Recompute today's low only; retain prior days and raw evidence.
+            revoked[t].add(old.total_cents)
     for q in candidates:
         if not kernel.price_flags(q.total_cents, anchor_for(q)):
             groups[group(q)].append(q)
@@ -404,6 +431,7 @@ def _settle(db, product, t, pending):
 
 def normalize(db, source, row, t, unchanged=False):
     """Normalize a single offer, including the same guards used by bulk ingest."""
+    source = collection_source(db, source)
     pending = defaultdict(dict)
     sid = _stage(db, source, row, t, unchanged, pending)
     if sid is not None:
@@ -413,6 +441,8 @@ def normalize(db, source, row, t, unchanged=False):
 
 
 def ingest(db, source, records, t, unchanged=False, *, counts=None):
+    if any(kind == "quote" for kind, _ in records):
+        source = collection_source(db, source)
     pending = defaultdict(dict)
     touched = {}
     anchor_keys = set()
