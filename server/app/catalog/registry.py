@@ -30,16 +30,18 @@ def library(t):
     }
 
 
-# One source per shop so leases, daily limits and failures stay independent.
-GUEST_HOSTS = {
-    "kbb": "vip.yeard.cn",
-    "kbb_mingyang": "mingyang.kbb1.cn",
-    "kbb_6cdk": "6cdk.cn",
-    "kbb_xmang": "xmang.cc",
-    "kkam": "vip.kkam.cn",
-    "kkam_tysqu": "tysqu.com",
+DIY_HOSTS = {
     "cccsup": "vip.cccsup.com",
     "dayu": "vip.dayu22.cn",
+    "wyhao68": "vip.wyhao68.cn",
+    "yike": "shop.yikequanyi.com",
+}
+
+# One source per shop so leases, daily limits and failures stay independent.
+GUEST_HOSTS = {
+    "kbb_xmang": "xmang.cc",
+    "kkam": "vip.kkam.cn",
+    **DIY_HOSTS,
 }
 VALIDATORS = {"otter", "otter_github", "tokenprice"}
 OPEN = {
@@ -66,13 +68,14 @@ def endpoints():
                 "mofcloud",
                 "steam",
                 "cheapshark",
-                "quova",
                 "otter",
                 "otter_github",
                 "tokenprice",
-                *GUEST_HOSTS,
+                *(key for key in GUEST_HOSTS if key not in DIY_HOSTS),
             )
         },
+        # Do not fall back to an unverified search or an empty-keyword catalog.
+        **{key: [] for key in DIY_HOSTS},
         "aiprice": [
             x for x in (settings.aiprice_lowest_url, settings.aiprice_official_url) if x
         ],
@@ -85,9 +88,6 @@ def endpoints():
         if settings.sub2api_pricing_url
         else [],
     }
-    # Both KKAM domains use the same catalog. Never schedule a duplicate snapshot.
-    if urls["kkam"]:
-        urls["kkam_tysqu"] = []
     return urls
 
 
@@ -177,18 +177,23 @@ def sync(db, source_key=None):
         "mofcloud": "MofCloud · 单卡小时价",
         "steam": "Steam · 商店地区价",
         "cheapshark": "CheapShark · Steam 美元商店价",
-        "quova": "Quova · 公开旗舰店会员基准价",
         "otter": "水獭 · llms.txt 仅校验",
         "otter_github": "水獭 GitHub 同步 · 仅校验",
         "tokenprice": "TokenPrice · 仅校验",
         **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},
     }
-    for key, urls in endpoints().items():
-        if (
-            source_key is not None
-            and key != source_key
-            and not (source_key == "kkam" and key == "kkam_tysqu")
-        ):
+    registered = endpoints()
+    # Retain source IDs for historical quote/run foreign keys.
+    retired = update(sources).where(
+        sources.c.key.not_in(registered),
+        (sources.c.enabled != 0) | (sources.c.health != "disabled"),
+    )
+    if source_key is not None:
+        retired = retired.where(sources.c.key == source_key)
+    db.execute(retired.values(enabled=0, health="disabled"))
+
+    for key, urls in registered.items():
+        if source_key is not None and key != source_key:
             continue
         for url in urls:
             u = urlsplit(url)

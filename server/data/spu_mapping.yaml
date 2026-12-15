@@ -157,6 +157,8 @@ spus:
   - {source: kkam_tysqu, product_key: baidu-svip}
   - {source: cccsup, product_key: baidu-svip}
   - {source: dayu, product_key: baidu-svip}
+  - {source: wyhao68, product_key: baidu-svip}
+  - {source: yike, product_key: baidu-svip}
   - source: aiprice
     title_keywords:
     - 百度网盘超级会员
@@ -356,6 +358,8 @@ spus:
   - {source: kkam_tysqu, product_key: bilibili}
   - {source: cccsup, product_key: bilibili}
   - {source: dayu, product_key: bilibili}
+  - {source: wyhao68, product_key: bilibili}
+  - {source: yike, product_key: bilibili}
   - source: aiprice
     title_keywords:
     - 哔哩哔哩大会员
@@ -389,6 +393,8 @@ spus:
   - {source: kkam_tysqu, product_key: iqiyi}
   - {source: cccsup, product_key: iqiyi}
   - {source: dayu, product_key: iqiyi}
+  - {source: wyhao68, product_key: iqiyi}
+  - {source: yike, product_key: iqiyi}
   - source: aiprice
     title_keywords:
     - 爱奇艺黄金会员
@@ -422,6 +428,8 @@ spus:
   - {source: kkam_tysqu, product_key: tencent-video}
   - {source: cccsup, product_key: tencent-video}
   - {source: dayu, product_key: tencent-video}
+  - {source: wyhao68, product_key: tencent-video}
+  - {source: yike, product_key: tencent-video}
   - source: aiprice
     title_keywords:
     - 腾讯视频 VIP

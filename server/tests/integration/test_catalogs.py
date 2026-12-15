@@ -13,12 +13,21 @@ from sqlalchemy import func, select
 
 from app import worker
 from app.catalog import query
-from app.catalog.registry import GUEST_HOSTS, VALIDATORS, endpoints, meta, sync
+from app.catalog.registry import (
+    DIY_HOSTS,
+    GUEST_HOSTS,
+    VALIDATORS,
+    endpoints,
+    meta,
+    sync,
+)
 from app.collectors import adapters, jobs
 from app.collectors.catalogs import validation
+from app.collectors.membership import PublicListingsUnavailable, memberships
 from app.core.config import Settings, settings
 from app.core.db import engine
-from app.core.schema import collector_runs, official_prices, quotes, sources
+from app.core.schema import collector_runs, official_prices, quotes, raw_offers, sources
+from app.normalize.pipeline import ingest
 from app.pricing.fx import convert
 
 HERE = Path("tests/fixtures/batch3")
@@ -36,7 +45,6 @@ def feeds(client, monkeypatch):
     for key in (
         "frankfurter",
         "openrouter",
-        "quova",
         "sinan",
         "mofcloud",
         "steam",
@@ -48,14 +56,10 @@ def feeds(client, monkeypatch):
         default = Settings.model_fields[field].default
         domain = GUEST_HOSTS.get(key, key.replace("_", "-") + ".example.org")
         url = default or f"https://{domain}/fixture"
-        if key == "kkam":
+        if key in DIY_HOSTS:
+            url = f"https://{domain}/front/diy/goods/index"
+        if key == "kkam" or key.startswith("kbb"):
             url = f"https://{domain}/inside/getGoods"
-        elif key == "quova":
-            url = "https://vip.quova.me"
-        elif key.startswith("kbb"):
-            url = f"https://{domain}/inside/getGoods"
-        elif key == "kkam_tysqu":
-            url = ""
         monkeypatch.setattr(settings, field, url)
     with engine.begin() as db:
         sync(db)
@@ -86,20 +90,13 @@ def run(key, filename=None, *, status="ok"):
 def test_defaults_schedule_and_topology(feeds, monkeypatch):
     assert endpoints()["frankfurter"] == ["https://api.frankfurter.dev/v1/latest"]
     assert endpoints()["openrouter"] == ["https://openrouter.ai/api/v1/models"]
-    assert endpoints()["quova"] == ["https://vip.quova.me"]
     for key in (
         "sinan",
         "mofcloud",
         "steam",
         "cheapshark",
         "kkam",
-        "quova",
-        "kbb",
-        "kbb_mingyang",
-        "kbb_6cdk",
-        "kkam_tysqu",
-        "cccsup",
-        "dayu",
+        *DIY_HOSTS,
         *VALIDATORS,
     ):
         assert Settings.model_fields[key + "_url"].default == ""
@@ -132,7 +129,7 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
                 )
             if src.key in VALIDATORS:
                 assert (src.trust_tier, src.price_type) == ("T4", "reference")
-    monkeypatch.setattr(settings, "sinan_url", "https://vip.yeard.cn/other")
+    monkeypatch.setattr(settings, "sinan_url", "https://xmang.cc/other")
     with engine.begin() as db, pytest.raises(ValueError, match="rate-limited"):
         sync(db)
 
@@ -238,54 +235,49 @@ def test_compute_and_game_whitelists(feeds, monkeypatch):
     ]
 
 
-def test_downgrade_survives_worker_registry_sync(feeds):
-    with engine.begin() as db:
-        db.execute(
-            sources.update().where(sources.c.key == "kbb").values(trust_tier="T5")
-        )
-    run("kbb")
-    detail = feeds.get("/v1/spu/14", headers=feeds.admin).json()
-    assert detail["deal"]["lowest_cents"] is None
-    assert {q["trust_tier"] for q in detail["quotes"]} == {"T5"}
-    assert not detail["history"]["points"]
+@pytest.mark.parametrize("key", list(DIY_HOSTS))
+def test_diy_does_not_schedule_unverified_keyword_endpoint(feeds, key):
+    url = f"https://{DIY_HOSTS[key]}/front/diy/goods/index"
+    assert getattr(settings, key + "_url") == url
+    assert endpoints()[key] == []
 
+    def unexpected(request):
+        pytest.fail("Unverified DIY source must never send a request")
 
-def test_quova_membership_and_public_only(feeds):
-    run("quova")
-    for key in ("kbb", "cccsup", "dayu"):
-        run(key)
-        jobs.run(key, httpx.MockTransport(lambda request: pytest.fail("daily quota")))
-        assert (
-            feeds.post(
-                f"/v1/admin/collectors/{key}/run", headers=feeds.admin
-            ).status_code
-            == 409
-        )
+    transport = httpx.MockTransport(unexpected)
+    jobs.run(key, transport)
+    with httpx.Client(transport=transport) as client, pytest.raises(
+        PublicListingsUnavailable, match="diy_keyword_protocol_unverified"
+    ):
+        adapters.collect(key, [url], client)
     with engine.connect() as db:
-        official = db.execute(select(official_prices)).all()
-        assert len(official) == 4
-        assert {r.product_key: r.price_cny_cents for r in official} == {
-            "iqiyi": 2590,
-            "bilibili": 2500,
-            "tencent-video": 3000,
-            "baidu-svip": 2999,
-        }
-        prices = {r.merchant_key: r for r in db.execute(select(quotes))}
-        assert len(prices) == 6
-        assert prices["kbb:15"].total_cents == 1999
-        assert prices["kbb:16"].spec_match == "nonstandard"
-        assert {"bait", "first_month", "self_pay"} <= set(prices["kbb:17"].risk_flags)
-        assert prices["cccsup"].source_url is None
-        assert prices["dayu:17"].total_cents == 2280
-        assert prices["dayu"].stock_status == "out_of_stock"
-        assert all(
-            (p.trust_tier, p.price_type) == ("T2", "guest_display")
-            for p in prices.values()
-        )
-    assert (
-        feeds.get("/v1/spu/14", headers=feeds.admin).json()["deal"]["lowest_cents"]
-        == 1999
-    )
+        src = db.execute(select(sources).where(sources.c.key == key)).one()
+        assert not src.enabled and src.health == "disabled"
+        assert db.scalar(select(func.count()).select_from(collector_runs)) == 0
+
+
+@pytest.mark.parametrize("key", list(DIY_HOSTS))
+def test_diy_public_template_ingests_and_blocks_credentials(feeds, key):
+    text = """{"code":200,"data":{"list":[
+        {"id":17,"goods_name":"【账号直充】爱奇艺黄金会员月卡","goods_price":"22.80","stock_num":10,"status":1},
+        {"id":18,"goods_name":"【成品号】爱奇艺黄金会员月卡","goods_price":"1.00","stock_num":10,"status":1},
+        {"id":19,"goods_name":"爱奇艺黄金会员月卡","goods_price":"20.00","stock_num":10,"status":2}
+    ],"total":3}}"""
+    records = list(memberships(key, text, f"https://{DIY_HOSTS[key]}"))
+    assert records[1][1]["credential"] is True and records[1][1]["source_url"] is None
+    with engine.begin() as db:
+        src = db.execute(select(sources).where(sources.c.key == key)).one()
+        assert ingest(db, src, records, TODAY) == 2
+        rows = db.execute(select(quotes).order_by(quotes.c.id)).all()
+        row = rows[0]
+        assert (row.spu_id, row.total_cents, row.stock_status) == (14, 2280, "in_stock")
+        assert (row.trust_tier, row.price_type) == ("T2", "guest_display")
+        assert row.source_url == f"https://{DIY_HOSTS[key]}/goods?id=17"
+        assert rows[1].stock_status == "out_of_stock"
+        rejected = db.execute(
+            select(raw_offers).where(raw_offers.c.normalize_status == "rejected")
+        ).one()
+        assert rejected.raw_payload == {}
 
 
 @pytest.mark.parametrize("status", [403, 429])
@@ -297,17 +289,17 @@ def test_immediate_shop_circuit(feeds, status):
         return httpx.Response(status, headers={"Location": "/other"})
 
     for _ in range(3):
-        jobs.run("kbb", httpx.MockTransport(reply))
+        jobs.run("kbb_xmang", httpx.MockTransport(reply))
     jobs.dispatch()
     assert len(calls) == 1
     with engine.connect() as db:
-        src = db.execute(select(sources).where(sources.c.key == "kbb")).one()
+        src = db.execute(select(sources).where(sources.c.key == "kbb_xmang")).one()
         assert (src.health, src.consecutive_failures, src.last_error) == (
             "down",
             1,
             f"HTTP {status}",
         )
-        assert int(meta(db, "probe:kbb")) == TODAY + 86400
+        assert int(meta(db, "probe:kbb_xmang")) == TODAY + 86400
         assert db.scalar(select(func.count()).select_from(collector_runs)) == 1
 
 
@@ -375,15 +367,6 @@ def test_validation_zero_is_a_price_not_missing():
     assert [row["input_per_m"] for _, row in entries] == [Decimal(0), Decimal(0)]
 
 
-@pytest.mark.parametrize("key", ["cccsup", "dayu"])
-def test_guest_html_reaches_database_with_existing_spu(feeds, key):
-    run(key, "guest_ssr.html")
-    with engine.connect() as db:
-        row = db.execute(select(quotes)).one()
-    assert (row.spu_id, row.total_cents, row.stock_status) == (14, 2000, "in_stock")
-    assert (row.trust_tier, row.price_type) == ("T2", "guest_display")
-
-
 def test_kkam_post_ingest_and_daily_limit(feeds, monkeypatch):
     real_adapter = adapters.Adapter
     clock = [0.0]
@@ -396,8 +379,6 @@ def test_kkam_post_ingest_and_daily_limit(feeds, monkeypatch):
             super().__init__(client, clock=lambda: clock[0], sleep=sleep, guest=guest)
 
     monkeypatch.setattr(adapters, "Adapter", OfflineAdapter)
-    monkeypatch.setattr(settings, "kkam_tysqu_url", "https://tysqu.com/inside/getGoods")
-    assert not endpoints()["kkam_tysqu"]
     seen = []
     good = [
         {
@@ -436,11 +417,6 @@ def test_kkam_post_ingest_and_daily_limit(feeds, monkeypatch):
 
     jobs.run("kkam", httpx.MockTransport(send))
     jobs.run("kkam", httpx.MockTransport(lambda request: pytest.fail("daily quota")))
-    monkeypatch.setattr(settings, "kkam_url", "")
-    assert endpoints()["kkam_tysqu"]
-    jobs.run(
-        "kkam_tysqu", httpx.MockTransport(lambda request: pytest.fail("shared quota"))
-    )
     assert 16 <= len(seen) <= 25
     assert len({word for word, _ in seen}) == len(seen)
     assert all(b[1] - a[1] >= 5 for a, b in pairwise(seen))
@@ -469,53 +445,6 @@ def test_kkam_post_ingest_and_daily_limit(feeds, monkeypatch):
     assert runs.json()["items"][0]["freshness"] == freshness
 
 
-@pytest.mark.parametrize(
-    ("body", "reason"),
-    [
-        (
-            '<html><body><div id="app">private@example.com</div><script>token="private"</script></body></html>',
-            "html_no_cards",
-        ),
-        ('{"data":{"email":"private@example.com"}}', "json_no_list"),
-        ('{"items":[{"name":"腾讯音乐 VIP","price":5}]}', "no_matching_products"),
-        ("private@example.com", "invalid_payload"),
-        (
-            "<title>安全验证</title><article>爱奇艺黄金会员 月卡 ￥1 现货</article>",
-            "access_restricted",
-        ),
-    ],
-)
-def test_guest_diagnostics(feeds, body, reason):
-    def handler(request):
-        assert request.method == "GET"
-        return httpx.Response(
-            200,
-            text=body,
-            headers={
-                "Content-Type": "text/html; charset=utf-8",
-                "Set-Cookie": "id=private",
-            },
-        )
-
-    jobs.run("cccsup", httpx.MockTransport(handler))
-    with engine.connect() as db:
-        result = db.execute(select(collector_runs)).one()
-        assert result.status == "failed"
-        assert result.error_summary.startswith(
-            reason + " HTTP 200 type=text/html bytes="
-        )
-        assert (
-            "private" not in result.error_summary
-            and "token" not in result.error_summary
-        )
-        assert ("shape=" in result.error_summary) == (reason != "access_restricted")
-        assert (
-            db.scalar(select(sources.c.last_error).where(sources.c.key == "cccsup"))
-            == "ValueError"
-        )
-        assert not db.scalar(select(func.count()).select_from(quotes))
-
-
 def test_example_public_urls(feeds, monkeypatch):
     from dotenv import dotenv_values
 
@@ -540,3 +469,59 @@ def test_fx_does_not_follow_redirects(feeds):
     assert seen == ["api.frankfurter.dev"]
     with engine.connect() as db:
         assert db.scalar(select(collector_runs.c.status)) == "failed"
+
+
+def test_retired_collectors_keep_history_but_leave_dashboard(feeds):
+    retired = {"kbb", "kbb_mingyang", "kbb_6cdk", "kkam_tysqu", "quova"}
+    assert retired.isdisjoint(endpoints())
+    assert retired.isdisjoint(GUEST_HOSTS)
+    assert all(key + "_url" not in Settings.model_fields for key in retired)
+    ids = {}
+    with engine.begin() as db:
+        for key in retired:
+            ids[key] = db.execute(
+                sources.insert()
+                .values(
+                    key=key,
+                    name=key,
+                    base_url="https://legacy.example.org",
+                    type="kawang",
+                    schedule_tier="A",
+                    enabled=1,
+                    health="down",
+                )
+                .returning(sources.c.id)
+            ).scalar_one()
+            db.execute(
+                raw_offers.insert().values(
+                    source_id=ids[key],
+                    raw_title="历史报价",
+                    raw_payload={},
+                    payload_hash=key,
+                    fetched_at=TODAY,
+                    normalize_status="unmatched",
+                )
+            )
+
+    # Even before a worker refresh, the retired keys must not reach clients.
+    meta_response = feeds.get("/v1/meta/sources", headers=feeds.admin)
+    assert meta_response.status_code == 200
+    assert retired.isdisjoint(row["key"] for row in meta_response.json())
+    jobs.run(
+        "kbb", httpx.MockTransport(lambda _: pytest.fail("retired source request"))
+    )
+    with engine.begin() as db:
+        sync(db)
+        rows = {
+            r.key: (r.id, r.enabled, r.health)
+            for r in db.execute(select(sources).where(sources.c.key.in_(retired)))
+        }
+        assert rows == {key: (sid, 0, "disabled") for key, sid in ids.items()}
+        assert set(db.scalars(select(raw_offers.c.source_id))) == set(ids.values())
+        assert not db.exec_driver_sql("PRAGMA foreign_key_check").all()
+
+    scheduler = BlockingScheduler(timezone="Asia/Shanghai")
+    worker.register_jobs(scheduler)
+    assert retired.isdisjoint(
+        job.args[0] for job in scheduler.get_jobs() if job.func == jobs.run
+    )

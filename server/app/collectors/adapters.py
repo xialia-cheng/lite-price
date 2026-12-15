@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.catalog.registry import GUEST_HOSTS, VALIDATORS
+from app.catalog.registry import DIY_HOSTS, GUEST_HOSTS, VALIDATORS
 from app.core.config import settings
 from app.pricing.kernel import relay, rounded
 
@@ -25,8 +25,7 @@ from .membership import (
 )
 
 KKAM_URLS = {
-    key: f"https://{GUEST_HOSTS[key]}/inside/getGoods"
-    for key in ("kkam", "kkam_tysqu", "kbb_xmang")
+    key: f"https://{GUEST_HOSTS[key]}/inside/getGoods" for key in ("kkam", "kbb_xmang")
 }
 KKAM_KEYWORDS = (
     "GPT",
@@ -426,6 +425,8 @@ def _kkam(adapter, key, url, quality):
 
 
 def collect(key, urls, client, official_url="", *, quality=None):
+    if key in DIY_HOSTS:
+        raise PublicListingsUnavailable("diy_keyword_protocol_unverified")
     adapter = Adapter(client, guest=key in GUEST_HOSTS)
     params = settings.collector_params.get(key, {})
     if key == "frankfurter":
@@ -454,7 +455,7 @@ def collect(key, urls, client, official_url="", *, quality=None):
         return records
     if key in KKAM_URLS:
         return _kkam(adapter, key, urls[0], quality)
-    if key in GUEST_HOSTS or key == "quova":
+    if key in GUEST_HOSTS:
         response = adapter.read(urls[0], params=params, text=True, storefront=True)
         try:
             rows = list(memberships(key, response.text, urls[0]))

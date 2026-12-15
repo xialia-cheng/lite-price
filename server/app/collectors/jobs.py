@@ -37,7 +37,7 @@ from .membership import PublicListingsUnavailable
 
 logger = logging.getLogger(__name__)
 
-KKAM_SOURCES = {"kkam", "kkam_tysqu"}
+KKAM_SOURCES = {"kkam"}
 
 
 def round_key(key):

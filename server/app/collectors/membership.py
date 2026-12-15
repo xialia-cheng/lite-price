@@ -5,7 +5,9 @@ import re
 import unicodedata
 from decimal import Decimal
 from html.parser import HTMLParser
+from urllib.parse import urlencode
 
+from app.catalog.registry import DIY_HOSTS
 from app.normalize.title_risk import has_credential_title
 from app.pricing.kernel import rounded
 
@@ -257,7 +259,7 @@ FIELDS = {
     ),
     "cccsup": (
         ("commodity_name", "name", "title"),
-        ("display_price", "retail_price", "price"),
+        ("goods_price", "display_price", "retail_price", "price"),
         ("inventory", "card_count", "stock"),
     ),
 }
@@ -385,7 +387,7 @@ def listings(template, text):
         )
     if not isinstance(payload, list):
         raise PublicListingsUnavailable("json_no_list")
-    names, prices, stocks = FIELDS["cccsup" if template == "dayu" else template]
+    names, prices, stocks = FIELDS["cccsup" if template in DIY_HOSTS else template]
     for row in payload:
         if not isinstance(row, dict):
             continue
@@ -422,6 +424,19 @@ def listings(template, text):
         if not name or price is None or row.get("currency", "CNY") != "CNY":
             continue
         link = first(row, ("url", "link", "goods_url"))
+        raw_id = first(row, ("id", "goods_id", "goodsId"))
+        inventory = first(
+            row, stocks + ("stockNum", "stock_num", "goods_stock", "stock", "inventory")
+        )
+        if template in DIY_HOSTS:
+            if str(row.get("status")) in {"2", "3"}:
+                inventory = "out_of_stock"
+            if (
+                link is None
+                and type(raw_id) in (int, str)
+                and re.fullmatch(r"[1-9][0-9]{0,18}", str(raw_id))
+            ):
+                link = "/goods?" + urlencode({"id": raw_id})
         yield dict(
             title=" ".join(
                 str(x)
@@ -436,11 +451,8 @@ def listings(template, text):
                 if x
             ),
             price=price,
-            stock=first(
-                row,
-                stocks + ("stockNum", "stock_num", "goods_stock", "stock", "inventory"),
-            ),
-            id=first(row, ("id", "goods_id", "goodsId")),
+            stock=inventory,
+            id=raw_id,
             url=link if isinstance(link, str) else None,
             delivery=row.get("delivery"),
             duration_days=row.get("duration_days"),
@@ -529,6 +541,8 @@ def membership_rows(key, entries, url):
             if get_goods:
                 extra["warranty_days"] = row.get("warranty_days")
                 extra["credential"] = bool(row.get("credential"))
+            if key in DIY_HOSTS:
+                extra["credential"] = has_credential_title(compact)
             shop = "kkam" if kkam else key
             yield (
                 "quote",
@@ -538,7 +552,9 @@ def membership_rows(key, entries, url):
                     price_cents=price,
                     raw_id=raw_id,
                     merchant_key=f"{shop}:{raw_id}" if raw_id else shop,
-                    source_url=public_link(url, row.get("url")),
+                    source_url=None
+                    if extra.get("credential")
+                    else public_link(url, row.get("url")),
                     stock_status=stock(row["stock"]),
                     delivery=row.get("delivery") or "unknown",
                     duration_days=30 if monthly else None,

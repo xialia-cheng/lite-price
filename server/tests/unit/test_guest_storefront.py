@@ -1,7 +1,5 @@
-import httpx
 import pytest
 
-from app.collectors.adapters import collect
 from app.collectors.membership import PublicListingsUnavailable, memberships
 
 
@@ -28,18 +26,8 @@ def test_guest_html_under_nested_wrappers(key, host):
     <article hidden data-price="1">爱奇艺黄金会员 月卡</article>
     </div>"""
 
-    def handle(request):
-        assert request.method == "GET"
-        assert str(request.url) == url
-        return httpx.Response(200, text=content, headers={"content-type": "text/html"})
-
-    if key in {"kkam", "kkam_tysqu"}:
-        # Keep supporting legacy saved SSR captures at the parser boundary,
-        # without issuing a GET instead of the shop's POST search protocol.
-        results = list(memberships(key, content, url))
-    else:
-        with httpx.Client(transport=httpx.MockTransport(handle)) as client:
-            results = collect(key, [url], client)
+    # Preserve offline SSR parsing without re-enabling catalog GET requests.
+    results = list(memberships(key, content, url))
     assert [
         (row["product_key"], row["price_cents"], row["stock_status"])
         for _, row in results
