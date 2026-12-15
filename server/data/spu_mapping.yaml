@@ -13,7 +13,6 @@ spus:
   - source: aiprice
     product_key: gpt-plus
   - {source: kkam, product_key: chatgpt-plus}
-  - {source: kkam_tysqu, product_key: chatgpt-plus}
   - source: aiprice
     title_keywords:
     - ChatGPT Plus
@@ -40,7 +39,6 @@ spus:
   - source: aiprice
     product_key: claude-pro
   - {source: kkam, product_key: claude-pro}
-  - {source: kkam_tysqu, product_key: claude-pro}
   - source: aiprice
     title_keywords:
     - Claude Pro
@@ -67,7 +65,6 @@ spus:
   - source: aiprice
     product_key: cursor-pro
   - {source: kkam, product_key: cursor-pro}
-  - {source: kkam_tysqu, product_key: cursor-pro}
   - source: aiprice
     title_keywords:
     - Cursor Pro
@@ -96,7 +93,6 @@ spus:
   - source: aiprice
     product_key: google-ai-pro
   - {source: kkam, product_key: gemini-pro}
-  - {source: kkam_tysqu, product_key: gemini-pro}
   - source: aiprice
     title_keywords:
     - Google AI Pro
@@ -123,7 +119,6 @@ spus:
   - source: aiprice
     product_key: perplexity-pro
   - {source: kkam, product_key: perplexity-pro}
-  - {source: kkam_tysqu, product_key: perplexity-pro}
   - source: aiprice
     title_keywords:
     - Perplexity Pro
@@ -154,7 +149,6 @@ spus:
   - {source: kbb_6cdk, product_key: baidu-svip}
   - {source: kbb_xmang, product_key: baidu-svip}
   - {source: kkam, product_key: baidu-svip}
-  - {source: kkam_tysqu, product_key: baidu-svip}
   - {source: cccsup, product_key: baidu-svip}
   - {source: dayu, product_key: baidu-svip}
   - {source: wyhao68, product_key: baidu-svip}
@@ -186,7 +180,6 @@ spus:
     product_key: quark-vip
   - {source: kbb_xmang, product_key: quark-vip}
   - {source: kkam, product_key: quark-vip}
-  - {source: kkam_tysqu, product_key: quark-vip}
   - source: aiprice
     title_keywords:
     - 夸克网盘会员
@@ -214,7 +207,6 @@ spus:
     product_key: aliyun-vip
   - {source: kbb_xmang, product_key: aliyun-vip}
   - {source: kkam, product_key: aliyun-vip}
-  - {source: kkam_tysqu, product_key: aliyun-vip}
   - source: aiprice
     title_keywords:
     - 阿里云盘会员
@@ -242,7 +234,6 @@ spus:
     product_key: xunlei-vip
   - {source: kbb_xmang, product_key: xunlei-vip}
   - {source: kkam, product_key: xunlei-vip}
-  - {source: kkam_tysqu, product_key: xunlei-vip}
   - source: aiprice
     title_keywords:
     - 迅雷会员
@@ -270,7 +261,6 @@ spus:
     product_key: wps-pro
   - {source: kbb_xmang, product_key: wps-pro}
   - {source: kkam, product_key: wps-pro}
-  - {source: kkam_tysqu, product_key: wps-pro}
   - source: aiprice
     title_keywords:
     - WPS 超级会员 Pro
@@ -297,7 +287,6 @@ spus:
   - source: aiprice
     product_key: notion-plus
   - {source: kkam, product_key: notion-plus}
-  - {source: kkam_tysqu, product_key: notion-plus}
   - source: aiprice
     title_keywords:
     - Notion Plus
@@ -324,7 +313,6 @@ spus:
   - source: aiprice
     product_key: microsoft-365
   - {source: kkam, product_key: microsoft-365}
-  - {source: kkam_tysqu, product_key: microsoft-365}
   - source: aiprice
     title_keywords:
     - Microsoft 365 个人版
@@ -355,7 +343,6 @@ spus:
   - {source: kbb_6cdk, product_key: bilibili}
   - {source: kbb_xmang, product_key: bilibili}
   - {source: kkam, product_key: bilibili}
-  - {source: kkam_tysqu, product_key: bilibili}
   - {source: cccsup, product_key: bilibili}
   - {source: dayu, product_key: bilibili}
   - {source: wyhao68, product_key: bilibili}
@@ -390,7 +377,6 @@ spus:
   - {source: kbb_6cdk, product_key: iqiyi}
   - {source: kbb_xmang, product_key: iqiyi}
   - {source: kkam, product_key: iqiyi}
-  - {source: kkam_tysqu, product_key: iqiyi}
   - {source: cccsup, product_key: iqiyi}
   - {source: dayu, product_key: iqiyi}
   - {source: wyhao68, product_key: iqiyi}
@@ -425,7 +411,6 @@ spus:
   - {source: kbb_6cdk, product_key: tencent-video}
   - {source: kbb_xmang, product_key: tencent-video}
   - {source: kkam, product_key: tencent-video}
-  - {source: kkam_tysqu, product_key: tencent-video}
   - {source: cccsup, product_key: tencent-video}
   - {source: dayu, product_key: tencent-video}
   - {source: wyhao68, product_key: tencent-video}
@@ -457,7 +442,6 @@ spus:
     product_key: youku
   - {source: kbb_xmang, product_key: youku}
   - {source: kkam, product_key: youku}
-  - {source: kkam_tysqu, product_key: youku}
   - source: aiprice
     title_keywords:
     - 优酷 VIP

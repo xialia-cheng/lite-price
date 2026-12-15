@@ -64,7 +64,7 @@ KKAM 使用 `KKAM_URL=https://vip.kkam.cn/inside/getGoods`，也可填写该站 
 
 星芒芒使用 `KBB_XMANG_URL=https://xmang.cc/inside/getGoods`，复用 KKAM 的免登表单格式、首屏搜索和合并去重。关键词限定为百度网盘、夸克、阿里云盘、迅雷、WPS、哔哩哔哩、爱奇艺、腾讯视频和优酷，不发 GPT 等 AI 搜索词。升级补差、短期卡和共享号不参与普通月卡排名。
 
-DIY 的 CCCSUP、Dayu、WYHAO68、Yike 共用离线商品解析和凭据过滤；其 `*_URL` 暂不调度，就算旧环境文件已配置也不发送请求。见 [协议核对记录](diy-protocol.md)。
+DIY 的 CCCSUP、Dayu、WYHAO68、Yike 默认 URL 为各自 HTTPS 域名的 `/front/goods/goods_list`。各站独立配置 `*_SIGN_KEY`，缺失时不发请求并熔断；旧配置里的空 URL 会覆盖默认值，需要启用时改为新地址或删除空值。用空 URL 关闭不需要的站点。仅固定非空关键词、首页 GET；429/5xx 有界退避，403 不重试。见 [协议核对记录](diy-protocol.md)。
 
 其他会员 URL 应指向匿名 GET 即可返回商品卡片或商品列表 JSON 的页面。HTTP 200 的 SPA 外壳不是商品接口；无公开商品内容时记录采集失败，不猜测 AJAX 请求、不尝试登录或绕过验证。
 

@@ -6,13 +6,14 @@ from collections import Counter
 from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
+from hashlib import md5
 from threading import Lock
 from typing import ClassVar
 from urllib.parse import urlsplit
 
 import httpx
 
-from app.catalog.registry import DIY_HOSTS, GUEST_HOSTS, VALIDATORS
+from app.catalog.registry import DIY_HOSTS, DIY_PATH, GUEST_HOSTS, VALIDATORS
 from app.core.config import settings
 from app.pricing.kernel import relay, rounded
 
@@ -82,11 +83,41 @@ KKAM_TERMS = KKAM_KEYWORDS + (
     "生图",
     "基础课",
 )
+DIY_URLS = {f"https://{host}{DIY_PATH}": key for key, host in DIY_HOSTS.items()}
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
 
 def _kkam_form(keyword):
     return {"NowPage": "1", "EveryPage": "20", "keyWord": keyword}
+
+
+def _diy_signature(key, epoch):
+    # JavaScript Math.round uses half-up rounding for positive Unix timestamps.
+    stamp = str(int(epoch + 0.5))
+    if len(stamp) != 10:
+        raise PublicListingsUnavailable("diy_clock_invalid")
+
+    def digest(value):
+        return md5(value.encode(), usedforsecurity=False).hexdigest()
+
+    return digest(digest(digest("front" + key) + stamp)) + stamp
+
+
+def _diy_time():
+    return time.time()
+
+
+def _diy_query(keyword):
+    return dict(
+        keyword=keyword,
+        sort_type=1,
+        sort="",
+        page=1,
+        limit=12,
+        pcategory_id="",
+        category_id="",
+        gcategory_id="",
+    )
 
 
 class Adapter:
@@ -163,6 +194,7 @@ class Adapter:
         *,
         params=None,
         form=None,
+        diy_keyword=None,
         text=False,
         decimal_json=False,
         storefront=False,
@@ -176,6 +208,20 @@ class Adapter:
             or form != _kkam_form(form["keyWord"])
         ):
             raise ValueError("Expected a public KKAM guest search")
+        sign_key = None
+        if url in DIY_URLS or diy_keyword is not None:
+            if (
+                not self.guest
+                or url not in DIY_URLS
+                or diy_keyword not in XMANG_KEYWORDS
+                or params is not None
+                or form is not None
+            ):
+                raise ValueError("Expected a public DIY keyword search")
+            sign_key = getattr(settings, DIY_URLS[url] + "_sign_key").get_secret_value()
+            if not sign_key.strip():
+                raise PublicListingsUnavailable("diy_key_unavailable")
+            params = _diy_query(diy_keyword)
         domain = urlsplit(url).hostname
         headers = {
             "User-Agent": "LitePrice/1.0 (public price reader)",
@@ -191,6 +237,9 @@ class Adapter:
                 self.remaining -= 1
             try:
                 # Build independently of defaults and earlier Set-Cookie responses.
+                self._wait_for_domain(domain)
+                if sign_key is not None:
+                    headers["Sign"] = _diy_signature(sign_key, _diy_time())
                 request = httpx.Request(
                     "POST" if form is not None else "GET",
                     url,
@@ -199,7 +248,6 @@ class Adapter:
                     headers=headers,
                     extensions={"timeout": httpx.Timeout(30).as_dict()},
                 )
-                self._wait_for_domain(domain)
                 response = self._read_response(request)
                 if storefront:
                     return response
@@ -211,8 +259,23 @@ class Adapter:
                     else response.json()
                 )
             except httpx.HTTPStatusError as exc:
-                if exc.response.status_code < 500 or delay is None:
+                code = exc.response.status_code
+                if delay is None or not (
+                    500 <= code < 600 or (sign_key is not None and code == 429)
+                ):
                     raise
+                if code == 429:
+                    retry_after = exc.response.headers.get("retry-after", "")
+                    if retry_after:
+                        # Decline to retry if a server window cannot be honored within budget.
+                        if not (
+                            retry_after.isascii()
+                            and retry_after.isdecimal()
+                            and len(retry_after) <= 3
+                            and int(retry_after) <= 60
+                        ):
+                            raise
+                        delay = max(delay, int(retry_after))
             except httpx.TransportError:
                 if delay is None:
                     raise
@@ -424,9 +487,40 @@ def _kkam(adapter, key, url, quality):
     return records
 
 
+def _diy(adapter, key, urls, quality):
+    if len(urls) != 1 or DIY_URLS.get(urls[0]) != key:
+        raise ValueError("Unexpected DIY guest search URL")
+    endpoint = urls[0]
+    entries = {}
+    for keyword in XMANG_KEYWORDS:
+        response = adapter.read(endpoint, diy_keyword=keyword, storefront=True)
+        try:
+            envelope = response.json()
+        except ValueError as exc:
+            raise PublicListingsUnavailable("diy_invalid_response") from exc
+        if not isinstance(envelope, dict) or envelope.get("code") != 200:
+            raise PublicListingsUnavailable("diy_request_rejected")
+        data = envelope.get("data")
+        if not isinstance(data, dict) or not isinstance(data.get("list"), list):
+            raise PublicListingsUnavailable("diy_invalid_response")
+        for entry in listings(key, response.text):
+            gid = entry.get("id")
+            if (
+                type(gid) in (int, str)
+                and str(gid).isascii()
+                and str(gid).isdecimal()
+                and 0 < len(str(gid)) <= 19
+            ):
+                entries.setdefault(str(gid), entry)
+    if quality is not None:
+        quality["fetched"] = len(entries)
+    records = list(membership_rows(key, entries.values(), endpoint))
+    if not records:
+        raise PublicListingsUnavailable("no_matching_products")
+    return records
+
+
 def collect(key, urls, client, official_url="", *, quality=None):
-    if key in DIY_HOSTS:
-        raise PublicListingsUnavailable("diy_keyword_protocol_unverified")
     adapter = Adapter(client, guest=key in GUEST_HOSTS)
     params = settings.collector_params.get(key, {})
     if key == "frankfurter":
@@ -453,6 +547,8 @@ def collect(key, urls, client, official_url="", *, quality=None):
                 catalogs.cheapshark(adapter.read(urls[0], params=query), urls[0], appid)
             )
         return records
+    if key in DIY_HOSTS:
+        return _diy(adapter, key, urls, quality)
     if key in KKAM_URLS:
         return _kkam(adapter, key, urls[0], quality)
     if key in GUEST_HOSTS:

@@ -37,6 +37,8 @@ DIY_HOSTS = {
     "yike": "shop.yikequanyi.com",
 }
 
+DIY_PATH = "/front/goods/goods_list"
+
 # One source per shop so leases, daily limits and failures stay independent.
 GUEST_HOSTS = {
     "kbb_xmang": "xmang.cc",
@@ -71,11 +73,9 @@ def endpoints():
                 "otter",
                 "otter_github",
                 "tokenprice",
-                *(key for key in GUEST_HOSTS if key not in DIY_HOSTS),
+                *GUEST_HOSTS,
             )
         },
-        # Do not fall back to an unverified search or an empty-keyword catalog.
-        **{key: [] for key in DIY_HOSTS},
         "aiprice": [
             x for x in (settings.aiprice_lowest_url, settings.aiprice_official_url) if x
         ],
@@ -206,6 +206,8 @@ def sync(db, source_key=None):
                 or u.fragment
             ):
                 raise ValueError("Expected public HTTPS URL without credentials")
+            if key in DIY_HOSTS and url != "https://" + DIY_HOSTS[key] + DIY_PATH:
+                raise ValueError("Unexpected DIY guest search URL")
             if key in GUEST_HOSTS and u.hostname != GUEST_HOSTS[key]:
                 raise ValueError("Unexpected shop host")
             if (

@@ -35,10 +35,14 @@ class Settings(BaseSettings):
     tokenprice_url: str = ""
     kbb_xmang_url: str = "https://xmang.cc/inside/getGoods"
     kkam_url: str = ""
-    cccsup_url: str = ""
-    dayu_url: str = ""
-    wyhao68_url: str = ""
-    yike_url: str = ""
+    cccsup_url: str = "https://vip.cccsup.com/front/goods/goods_list"
+    dayu_url: str = "https://vip.dayu22.cn/front/goods/goods_list"
+    wyhao68_url: str = "https://vip.wyhao68.cn/front/goods/goods_list"
+    yike_url: str = "https://shop.yikequanyi.com/front/goods/goods_list"
+    cccsup_sign_key: SecretStr = SecretStr("")
+    dayu_sign_key: SecretStr = SecretStr("")
+    wyhao68_sign_key: SecretStr = SecretStr("")
+    yike_sign_key: SecretStr = SecretStr("")
     collector_params: dict[str, dict[str, str]] = Field(default_factory=dict)
     backup_target: str = ""
     backup_passphrase: SecretStr = SecretStr("")

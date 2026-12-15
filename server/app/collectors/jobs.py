@@ -9,6 +9,7 @@ import httpx
 from sqlalchemy import insert, select, update
 
 from app.catalog.registry import (
+    DIY_HOSTS,
     GUEST_HOSTS,
     PRODUCTS,
     VALIDATORS,
@@ -120,7 +121,7 @@ def run(key, transport=None, manual=False):
         set_meta(db, "lease:" + key, start + 900)
         set_meta(db, "pending:" + key, 0)
     reason = None
-    collection_quality = {} if key in KKAM_SOURCES else None
+    collection_quality = {} if key in KKAM_SOURCES or key in DIY_HOSTS else None
     try:
         with httpx.Client(transport=transport) as client:
             records = collect(
@@ -239,11 +240,28 @@ def run(key, transport=None, manual=False):
             and isinstance(exc, httpx.HTTPStatusError)
             and exc.response.status_code in (403, 429)
         )
-        summary = f"HTTP {exc.response.status_code}" if blocked else type(exc).__name__
+        diy_blocked = key in DIY_HOSTS and (
+            isinstance(exc, PublicListingsUnavailable)
+            and exc.code
+            in {
+                "diy_key_unavailable",
+                "diy_clock_invalid",
+                "diy_request_rejected",
+                "diy_invalid_response",
+            }
+            or isinstance(exc, httpx.HTTPStatusError)
+            and exc.response.status_code == 401
+        )
+        summary = (
+            f"HTTP {exc.response.status_code}"
+            if isinstance(exc, httpx.HTTPStatusError)
+            else type(exc).__name__
+        )
         detail = summary
         if isinstance(exc, PublicListingsUnavailable):
-            summary = "ValueError"
+            summary = exc.code if diy_blocked else "ValueError"
             detail = exc.summary
+        blocked = blocked or diy_blocked
         with transaction() as db:
             db.execute(
                 update(sources)

@@ -1,13 +1,10 @@
-# DIY 目录协议核对
+# DIY 游客分类搜索
 
-适用来源：`cccsup`、`dayu`、`wyhao68`、`yike`。当前四个源保持停用；只验证了公开静态代码和离线解析，没有发送签名 POST。
+CCCSUP、Dayu、WYHAO68、Yike 只使用固定同域 `GET /front/goods/goods_list`，不请求 `POST /front/diy/goods/index`，不从网页下载或猜测密钥。
 
-- 四站入口脚本的公共请求拦截器设置 `Sign`。时间戳是对 Unix 秒四舍五入所得的十进制字符串，拼在签名尾部，不另发时间戳头。有登录 token 的浏览器会另加 Authorization，采集器不使用该路径。CCCSUP 的公共 HTTP 客户端对对象请求体使用 UTF-8 JSON。
-- [CCCSUP 入口](https://vip.cccsup.com/template/front/diy/static/js/app.30a45d19.js) 声明 `POST /front/diy/goods/index`，函数直接转发调用方传入的对象；单凭这一声明不能确认它支持关键词。
-- [CCCSUP 分类搜索模块](https://vip.cccsup.com/template/front/diy/static/js/chunk-55213243.cdb293b5.js) 将关键词交给 `GET /front/goods/goods_list`，而非上述 POST。模块用 `data.list` 展示 `goods_name`、`goods_price`、`stock_num`，公开详情页为 `/goods?id=<id>`。离线夹具测试了这类字段，不把 GET 的结构冒充 POST 抓包。
-
-## 假设与验收样本
-
-待验证：指定的 POST 接收非空关键词和固定的首页分页，并返回对应商品，而不是首页区块或全量商品。需 **一条匿名浏览器成功抓包**：方法、路径、Content-Type、完整请求体、Sign（可仅留字段名及尾部时间戳）、状态码及响应外层和一条脱敏商品；不要保存 Cookie、Authorization 或站点 KEY。若 POST 没有关键词、返回首页区块、忽略关键词，或者浏览器没有发该 POST，均不启用它。若现场观察与 JavaScript 的字段名、时间单位或响应结构不同，以可复核抓包为准。
-
-签名算法可用合成输入复核（不代表服务器已接受请求）：KEY=`demo-key`，Unix 秒 `1800000000.5` → 尾部 `1800000001` → `938022213d81ee81145c0debd647d9791800000001`。确认接入时从环境注入密钥，不把站点密钥放进仓库。只允许非空关键词和首页，按现有游客源规则执行每日一轮、同域间隔至少 5 秒和含重试不超过 50 次。
+- [CCCSUP 分类页脚本](https://vip.cccsup.com/template/front/diy/static/js/chunk-55213243.cdb293b5.js) 的非空搜索词首屏参数是 `keyword`、`sort_type=1`、`sort=`、`page=1`、`limit=12`、`pcategory_id=`、`category_id=`、`gcategory_id=`。采集器只用国内商品关键词白名单，不分页，不接受 `COLLECTOR_PARAMS` 覆盖。不携带 Cookie、Authorization，且不跟随重定向。
+- [CCCSUP 入口脚本](https://vip.cccsup.com/template/front/diy/static/js/app.30a45d19.js) 的公共请求拦截器设置 `Sign`：Unix 秒四舍五入为 10 位十进制字符串，拼在摘要尾部；不再发送独立时间戳头。每次发送前（含重试）重算。合成向量（非线上抓包）：KEY=`demo-key`、Unix 秒 `1800000000.5` → `938022213d81ee81145c0debd647d9791800000001`。
+- 成功响应使用 `code: 200` 和 `data.list`；合规商品采用公开 `goods_price`，按 ID 去重，不以会员价、批发价替代，凭据类仍不保留购买链接。
+- 部署从独立环境变量注入 `CCCSUP_SIGN_KEY`、`DAYU_SIGN_KEY`、`WYHAO68_SIGN_KEY`、`YIKE_SIGN_KEY`；不要将真实值写入仓库、`COLLECTOR_PARAMS` 或日志。旧 .env 中的空 `*_URL` 会覆盖默认地址；需要启用时删掉该空值或填写新的完整 GET 地址，然后重建服务。要明确关闭某站，保留空 URL。
+- 每站按上海自然日最多 1 轮，同域间隔至少 5 秒，含重试总计不超过 50 请求；429/5xx 有界退避，不重试 400/404/401/403。缺密钥、签名/协议拒绝或校验页走原有熔断告警（至少 24 小时暂停），不发替代请求。
+- 验证为离线 fixture 和 MockTransport：固定查询、签名时间、空结果继续、重复 ID、公开链接、凭据拦截、每日预算、403 熔断、缺密钥零请求。没有用实际站点密钥发请求；部署后仍需核对单轮线上采集结果。

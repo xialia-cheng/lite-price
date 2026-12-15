@@ -9,12 +9,14 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 from apscheduler.schedulers.blocking import BlockingScheduler
+from pydantic import SecretStr
 from sqlalchemy import func, select
 
 from app import worker
 from app.catalog import query
 from app.catalog.registry import (
     DIY_HOSTS,
+    DIY_PATH,
     GUEST_HOSTS,
     VALIDATORS,
     endpoints,
@@ -23,11 +25,9 @@ from app.catalog.registry import (
 )
 from app.collectors import adapters, jobs
 from app.collectors.catalogs import validation
-from app.collectors.membership import PublicListingsUnavailable, memberships
 from app.core.config import Settings, settings
 from app.core.db import engine
 from app.core.schema import collector_runs, official_prices, quotes, raw_offers, sources
-from app.normalize.pipeline import ingest
 from app.pricing.fx import convert
 
 HERE = Path("tests/fixtures/batch3")
@@ -56,8 +56,6 @@ def feeds(client, monkeypatch):
         default = Settings.model_fields[field].default
         domain = GUEST_HOSTS.get(key, key.replace("_", "-") + ".example.org")
         url = default or f"https://{domain}/fixture"
-        if key in DIY_HOSTS:
-            url = f"https://{domain}/front/diy/goods/index"
         if key == "kkam" or key.startswith("kbb"):
             url = f"https://{domain}/inside/getGoods"
         monkeypatch.setattr(settings, field, url)
@@ -96,10 +94,13 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
         "steam",
         "cheapshark",
         "kkam",
-        *DIY_HOSTS,
         *VALIDATORS,
     ):
         assert Settings.model_fields[key + "_url"].default == ""
+    for key, host in DIY_HOSTS.items():
+        url = "https://" + host + DIY_PATH
+        assert Settings.model_fields[key + "_url"].default == url
+        assert endpoints()[key] == [url]
     for key, domain in GUEST_HOSTS.items():
         if key.startswith("kbb"):
             assert endpoints()[key] == [f"https://{domain}/inside/getGoods"]
@@ -236,48 +237,129 @@ def test_compute_and_game_whitelists(feeds, monkeypatch):
 
 
 @pytest.mark.parametrize("key", list(DIY_HOSTS))
-def test_diy_does_not_schedule_unverified_keyword_endpoint(feeds, key):
-    url = f"https://{DIY_HOSTS[key]}/front/diy/goods/index"
-    assert getattr(settings, key + "_url") == url
-    assert endpoints()[key] == []
+def test_diy_get_ingests_once_per_day(feeds, monkeypatch, key):
+    host = DIY_HOSTS[key]
+    monkeypatch.setattr(settings, key + "_sign_key", SecretStr("demo-key"))
+    monkeypatch.setattr(
+        settings, "collector_params", {key: {"keyword": "", "page": "999"}}
+    )
+    factory, tick, calls = adapters.Adapter, [0.0], []
 
-    def unexpected(request):
-        pytest.fail("Unverified DIY source must never send a request")
+    def sleep(delay):
+        tick[0] += delay
 
-    transport = httpx.MockTransport(unexpected)
+    monkeypatch.setattr(
+        adapters,
+        "Adapter",
+        lambda client, *, guest: factory(
+            client, clock=lambda: tick[0], sleep=sleep, guest=guest
+        ),
+    )
+    monkeypatch.setattr(adapters, "_diy_time", lambda: 1800000000.5)
+    fixture = (HERE / "diy_goods_list.json").read_bytes()
+
+    def handler(request):
+        assert (
+            request.method == "GET"
+            and request.url.host == host
+            and request.url.path == DIY_PATH
+        )
+        assert not request.content
+        assert not {"cookie", "authorization", "timestamp"} & set(request.headers)
+        assert request.headers["sign"] == "938022213d81ee81145c0debd647d9791800000001"
+        keyword = request.url.params["keyword"]
+        assert keyword
+        assert dict(request.url.params) == {
+            "keyword": keyword,
+            "sort_type": "1",
+            "sort": "",
+            "page": "1",
+            "limit": "12",
+            "pcategory_id": "",
+            "category_id": "",
+            "gcategory_id": "",
+        }
+        calls.append((keyword, tick[0]))
+        # Duplicate result sets emulate overlap between searches and must dedupe.
+        body = (
+            fixture
+            if keyword in {"爱奇艺", "百度网盘"}
+            else b'{"code":200,"data":{"total":0,"list":[]}}'
+        )
+        return httpx.Response(
+            200, content=body, headers={"set-cookie": "ignored=value"}
+        )
+
+    transport = httpx.MockTransport(handler)
     jobs.run(key, transport)
-    with httpx.Client(transport=transport) as client, pytest.raises(
-        PublicListingsUnavailable, match="diy_keyword_protocol_unverified"
-    ):
-        adapters.collect(key, [url], client)
+    jobs.run(key, transport)
+    assert calls == [
+        (word, idx * 5) for idx, word in enumerate(adapters.XMANG_KEYWORDS)
+    ]
+    assert (
+        feeds.post(f"/v1/admin/collectors/{key}/run", headers=feeds.admin).status_code
+        == 409
+    )
     with engine.connect() as db:
-        src = db.execute(select(sources).where(sources.c.key == key)).one()
-        assert not src.enabled and src.health == "disabled"
-        assert db.scalar(select(func.count()).select_from(collector_runs)) == 0
-
-
-@pytest.mark.parametrize("key", list(DIY_HOSTS))
-def test_diy_public_template_ingests_and_blocks_credentials(feeds, key):
-    text = """{"code":200,"data":{"list":[
-        {"id":17,"goods_name":"【账号直充】爱奇艺黄金会员月卡","goods_price":"22.80","stock_num":10,"status":1},
-        {"id":18,"goods_name":"【成品号】爱奇艺黄金会员月卡","goods_price":"1.00","stock_num":10,"status":1},
-        {"id":19,"goods_name":"爱奇艺黄金会员月卡","goods_price":"20.00","stock_num":10,"status":2}
-    ],"total":3}}"""
-    records = list(memberships(key, text, f"https://{DIY_HOSTS[key]}"))
-    assert records[1][1]["credential"] is True and records[1][1]["source_url"] is None
-    with engine.begin() as db:
-        src = db.execute(select(sources).where(sources.c.key == key)).one()
-        assert ingest(db, src, records, TODAY) == 2
         rows = db.execute(select(quotes).order_by(quotes.c.id)).all()
+        assert len(rows) == 2
         row = rows[0]
         assert (row.spu_id, row.total_cents, row.stock_status) == (14, 2280, "in_stock")
         assert (row.trust_tier, row.price_type) == ("T2", "guest_display")
-        assert row.source_url == f"https://{DIY_HOSTS[key]}/goods?id=17"
+        assert row.source_url == f"https://{host}/goods?id=17"
         assert rows[1].stock_status == "out_of_stock"
+        result = db.execute(select(collector_runs)).one()
+        assert (result.fetched_count, result.matched_count) == (3, 2)
         rejected = db.execute(
             select(raw_offers).where(raw_offers.c.normalize_status == "rejected")
         ).one()
         assert rejected.raw_payload == {}
+
+
+@pytest.mark.parametrize(
+    ("key_value", "response", "expected"),
+    [
+        ("", None, "diy_key_unavailable"),
+        (
+            "demo-key",
+            httpx.Response(200, json={"code": 403, "msg": "not-for-logs"}),
+            "diy_request_rejected",
+        ),
+        ("demo-key", httpx.Response(401), "HTTP 401"),
+        ("demo-key", httpx.Response(403), "HTTP 403"),
+        (
+            "demo-key",
+            httpx.Response(200, text="<title>安全验证</title>"),
+            "diy_invalid_response",
+        ),
+    ],
+)
+def test_diy_failure_trips_circuit_and_alerts_without_secrets(
+    feeds, monkeypatch, key_value, response, expected
+):
+    calls, alerts = [], []
+    monkeypatch.setattr(settings, "cccsup_sign_key", SecretStr(key_value))
+    monkeypatch.setattr(
+        jobs, "notify", lambda key, reason: alerts.append((key, reason))
+    )
+
+    def handler(request):
+        calls.append(request)
+        assert response is not None
+        return response
+
+    transport = httpx.MockTransport(handler)
+    jobs.run("cccsup", transport)
+    jobs.run("cccsup", transport)
+    assert len(calls) == int(bool(key_value))
+    assert alerts == [("cccsup", f"{expected}，已熔断")]
+    with engine.connect() as db:
+        result = db.execute(select(collector_runs)).one()
+        assert (result.status, result.error_summary) == ("failed", expected)
+        src = db.execute(select(sources).where(sources.c.key == "cccsup")).one()
+        assert (src.health, src.last_error) == ("down", expected)
+        assert int(meta(db, "probe:cccsup")) == TODAY + 86400
+        assert not db.scalar(select(func.count()).select_from(quotes))
 
 
 @pytest.mark.parametrize("status", [403, 429])
