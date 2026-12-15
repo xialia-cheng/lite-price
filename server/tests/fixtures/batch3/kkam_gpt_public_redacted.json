@@ -1,0 +1,88 @@
+{
+  "goodsList": [
+    {
+      "SalePrice": 126.5,
+      "FaceValue": 20,
+      "StockCount": 0,
+      "IsHave": 0,
+      "State": 1,
+      "CardToDirectCharge": 0,
+      "WarrantyTime": 30,
+      "WarrantyUnit": 0,
+      "IsDelete": 0,
+      "Name": "chat GPT",
+      "Gid": 1,
+      "GoodsNo": 101
+    },
+    {
+      "SalePrice": 1.48,
+      "FaceValue": 0,
+      "StockCount": 0,
+      "IsHave": 0,
+      "State": 2,
+      "CardToDirectCharge": 0,
+      "WarrantyTime": 1,
+      "WarrantyUnit": 0,
+      "IsDelete": 0,
+      "Name": "AI好设计-1百积分-可生成20张图-GPT-image-20（最好用的生图大模型）",
+      "Gid": 2,
+      "GoodsNo": 102
+    },
+    {
+      "SalePrice": 1.2,
+      "FaceValue": 0,
+      "StockCount": 0,
+      "IsHave": 0,
+      "State": 1,
+      "CardToDirectCharge": 0,
+      "WarrantyTime": 0,
+      "WarrantyUnit": 0,
+      "IsDelete": 0,
+      "Name": "AI好创意-1百积分-可生成20张图-GPT-image-20（最好用的生图大模型）",
+      "Gid": 3,
+      "GoodsNo": 103
+    },
+    {
+      "SalePrice": 8.4,
+      "FaceValue": 0,
+      "StockCount": 0,
+      "IsHave": 0,
+      "State": 1,
+      "CardToDirectCharge": 0,
+      "WarrantyTime": 0,
+      "WarrantyUnit": 0,
+      "IsDelete": 0,
+      "Name": "AI好创意-1千积分-可生成2百张图-GPT-image-20（最好用的生图大模型）",
+      "Gid": 4,
+      "GoodsNo": 104
+    },
+    {
+      "SalePrice": 81.5,
+      "FaceValue": 0,
+      "StockCount": 0,
+      "IsHave": 0,
+      "State": 1,
+      "CardToDirectCharge": 0,
+      "WarrantyTime": 0,
+      "WarrantyUnit": 0,
+      "IsDelete": 0,
+      "Name": "AI好创意-1万积分-可生成2千张图-GPT-image-20（最好用的生图大模型）",
+      "Gid": 5,
+      "GoodsNo": 105
+    },
+    {
+      "SalePrice": 0.01,
+      "FaceValue": 0,
+      "StockCount": 0,
+      "IsHave": 0,
+      "State": 2,
+      "CardToDirectCharge": 0,
+      "WarrantyTime": 0,
+      "WarrantyUnit": 0,
+      "IsDelete": 0,
+      "Name": "玩赚AI cGPT基础课账号注册到变现赚钱如何用cGPT打造被动收入",
+      "Gid": 6,
+      "GoodsNo": 106
+    }
+  ]
+}

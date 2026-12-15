@@ -2,7 +2,9 @@
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from itertools import pairwise
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -45,7 +47,12 @@ def feeds(client, monkeypatch):
         field = key + "_url"
         default = Settings.model_fields[field].default
         domain = GUEST_HOSTS.get(key, key.replace("_", "-") + ".example.org")
-        monkeypatch.setattr(settings, field, default or f"https://{domain}/fixture")
+        url = default or f"https://{domain}/fixture"
+        if key == "kkam":
+            url = f"https://{domain}/inside/getGoods"
+        elif key == "kkam_tysqu":
+            url = ""
+        monkeypatch.setattr(settings, field, url)
     with engine.begin() as db:
         sync(db)
     return client
@@ -227,7 +234,7 @@ def test_downgrade_survives_worker_registry_sync(feeds):
 
 def test_quova_membership_and_public_only(feeds):
     run("quova")
-    for key in ("kbb", "kkam", "cccsup", "dayu"):
+    for key in ("kbb", "cccsup", "dayu"):
         run(key)
         jobs.run(key, httpx.MockTransport(lambda request: pytest.fail("daily quota")))
         assert (
@@ -246,11 +253,10 @@ def test_quova_membership_and_public_only(feeds):
             "baidu-svip": 2999,
         }
         prices = {r.merchant_key: r for r in db.execute(select(quotes))}
-        assert len(prices) == 7
+        assert len(prices) == 6
         assert prices["kbb:15"].total_cents == 1999
         assert prices["kbb:16"].spec_match == "nonstandard"
         assert {"bait", "first_month", "self_pay"} <= set(prices["kbb:17"].risk_flags)
-        assert prices["kkam:1"].source_url == "https://vip.kkam.cn/product/x"
         assert prices["cccsup"].source_url is None
         assert prices["dayu:17"].total_cents == 2280
         assert prices["dayu"].stock_status == "out_of_stock"
@@ -351,13 +357,95 @@ def test_validation_zero_is_a_price_not_missing():
     assert [row["input_per_m"] for _, row in entries] == [Decimal(0), Decimal(0)]
 
 
-@pytest.mark.parametrize("key", ["cccsup", "dayu", "kkam", "kkam_tysqu"])
+@pytest.mark.parametrize("key", ["cccsup", "dayu"])
 def test_guest_html_reaches_database_with_existing_spu(feeds, key):
     run(key, "guest_ssr.html")
     with engine.connect() as db:
         row = db.execute(select(quotes)).one()
     assert (row.spu_id, row.total_cents, row.stock_status) == (14, 2000, "in_stock")
     assert (row.trust_tier, row.price_type) == ("T2", "guest_display")
+
+
+def test_kkam_post_ingest_and_daily_limit(feeds, monkeypatch):
+    real_adapter = adapters.Adapter
+    clock = [0.0]
+
+    def sleep(delay):
+        clock[0] += delay
+
+    class OfflineAdapter(real_adapter):
+        def __init__(self, client, *, guest=False):
+            super().__init__(client, clock=lambda: clock[0], sleep=sleep, guest=guest)
+
+    monkeypatch.setattr(adapters, "Adapter", OfflineAdapter)
+    monkeypatch.setattr(settings, "kkam_tysqu_url", "https://tysqu.com/inside/getGoods")
+    assert not endpoints()["kkam_tysqu"]
+    seen = []
+    good = [
+        {
+            "Gid": 101,
+            "Name": "chat GPT Plus 单月直充",
+            "SalePrice": 139.95,
+            "StockPrice": 1,
+            "StockCount": 0,
+            "IsHave": 0,
+            "CardToDirectCharge": 0,
+            "State": 1,
+            "IsDelete": 0,
+        },
+        {
+            "Gid": 102,
+            "Name": "腾讯视频超级会员 30天 卡密",
+            "SalePrice": 23.5,
+            "StockCount": 0,
+            "IsHave": 0,
+            "CardToDirectCharge": 0,
+            "State": 2,
+            "IsDelete": 0,
+        },
+        {"Gid": 103, "Name": "腾讯音乐 VIP 月卡", "SalePrice": 16.5, "IsDelete": 0},
+    ]
+
+    def send(request):
+        assert request.method == "POST"
+        assert request.url.path == "/inside/getGoods"
+        form = parse_qs(request.content.decode())
+        assert form["NowPage"] == ["1"] and form["EveryPage"] == ["20"]
+        seen.append((form["keyWord"][0], clock[0]))
+        return httpx.Response(
+            200, json={"data": {"goodsList": good if len(seen) in (2, 3) else []}}
+        )
+
+    jobs.run("kkam", httpx.MockTransport(send))
+    jobs.run("kkam", httpx.MockTransport(lambda request: pytest.fail("daily quota")))
+    monkeypatch.setattr(settings, "kkam_url", "")
+    assert endpoints()["kkam_tysqu"]
+    jobs.run(
+        "kkam_tysqu", httpx.MockTransport(lambda request: pytest.fail("shared quota"))
+    )
+    assert 16 <= len(seen) <= 25
+    assert len({word for word, _ in seen}) == len(seen)
+    assert all(b[1] - a[1] >= 5 for a, b in pairwise(seen))
+    with engine.connect() as db:
+        result = db.execute(select(collector_runs)).one()
+        assert (result.status, result.fetched_count, result.matched_count) == (
+            "partial",
+            3,
+            2,
+        )
+        freshness = result.quality["freshness"]
+        assert (freshness["fetched"], freshness["matched"]) == (3, 2)
+        assert {"term": "腾讯音乐", "count": 1} in freshness["unmatched_top"]
+        prices = {r.merchant_key: r for r in db.execute(select(quotes))}
+        assert {
+            key: (r.spu_id, r.total_cents, r.stock_status) for key, r in prices.items()
+        } == {
+            "kkam:101": (1, 13995, "in_stock"),
+            "kkam:102": (15, 2350, "in_stock"),
+        }
+    runs = feeds.get("/v1/admin/collector-runs", headers=feeds.admin)
+    assert runs.status_code == 200
+    assert runs.json()["items"][0]["freshness"] == freshness
 
 
 @pytest.mark.parametrize(

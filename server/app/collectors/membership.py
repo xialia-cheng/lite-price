@@ -11,12 +11,39 @@ from app.pricing.kernel import rounded
 from .catalogs import number, public_link, stock
 
 # A match needs a known edition; e.g. Tencent *Music* VIP is not Tencent Video.
-EDITIONS = {
+BASE_EDITIONS = {
     "iqiyi": ("爱奇艺黄金", "爱奇艺会员", "爱奇艺vip"),
     "tencent-video": ("腾讯视频vip", "腾讯视频会员"),
     "baidu-svip": ("百度网盘超级会员", "百度网盘svip"),
     "bilibili": ("哔哩哔哩大会员", "b站大会员", "bilibili大会员"),
 }
+# Only KKAM has bindings for all 16 monthly subscriptions. Do not expand
+# Quova's official anchors or the other shops by inference.
+EDITIONS = {
+    **BASE_EDITIONS,
+    "chatgpt-plus": ("chatgptplus", "gptplus"),
+    "claude-pro": ("claudepro",),
+    "cursor-pro": ("cursorpro",),
+    "gemini-pro": ("geminipro", "googleaipro"),
+    "perplexity-pro": ("perplexitypro",),
+    "quark-vip": ("夸克网盘会员", "夸克网盘vip", "夸克会员", "夸克vip"),
+    "aliyun-vip": ("阿里云盘会员", "阿里云盘vip"),
+    "xunlei-vip": ("迅雷会员", "迅雷vip"),
+    "wps-pro": ("wps超级会员pro", "wpspro"),
+    "notion-plus": ("notionplus",),
+    "microsoft-365": ("microsoft365个人版", "微软365个人版", "office365个人版"),
+    "tencent-video": (
+        *BASE_EDITIONS["tencent-video"],
+        "腾讯视频超级会员",
+        "腾讯视频svip",
+    ),
+    "youku": ("优酷vip", "优酷会员"),
+}
+KKAM_BARE_GPT = re.compile(r"chatgpt(?:会员|单月|1个?月|30天|月卡|直充|代充|卡密|cdk)*")
+KKAM_VARIANT = re.compile(
+    r"[两二三四五六七八九十]+个?月|(?:包|[一二两三四五六七八九十0-9])(?:年|季|周)"
+    r"|连包|续费包月|自动扣费|联名|联合会员|家庭版|团队版|企业版|pro(?:[+]|plus)|尊享版"
+)
 ONE_MONTH = re.compile(r"(?<!\d)(?:1个?月|30天)|单月|包月|月卡|首月")
 OTHER_TERM = re.compile(
     r"(?:\d{2,}|[2-9])个?月|(?<!\d)(?!30天)\d+天|[年季周日]卡|半年|季度|年度|连续|自动续|多月|体验|三个月|白金|钻石|超级影视"
@@ -234,6 +261,78 @@ def first(row, keys):
     return next((row[key] for key in keys if row.get(key) not in (None, "")), None)
 
 
+def _kkam_id(row):
+    for field in ("Gid", "GoodsNo"):
+        value = row.get(field)
+        if type(value) not in (int, str):
+            continue
+        token = str(value).strip()
+        if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", token) and token.strip("0"):
+            return token
+    return None
+
+
+def _warranty_days(row):
+    # Numeric unit codes (including 0) have no confirmed meaning. Warranty
+    # metadata is never evidence of the subscription's billing period.
+    unit = str(row.get("WarrantyUnit")).strip().casefold()
+    if unit in {"天", "日", "day", "days", "d"}:
+        scale = 1
+    elif unit in {"小时", "hour", "hours", "h"}:
+        scale = 24
+    else:
+        return None
+    try:
+        value = number(row.get("WarrantyTime"))
+        return int(value / scale) if value <= 36500 * scale else None
+    except (ArithmeticError, ValueError):
+        return None
+
+
+def _kkam_listing(row):
+    """Normalize a public getGoods row, never using wholesale or account prices."""
+    title = row.get("Name")
+    uid = _kkam_id(row)
+    if not uid or not isinstance(title, str) or not title.strip():
+        return None
+    compact = "".join(unicodedata.normalize("NFKC", title).casefold().split())
+    if (
+        str(row.get("IsDelete", 0)).casefold() not in {"0", "false"}
+        or row.get("login_required")
+        or row.get("vip_only")
+        or row.get("currency", "CNY") != "CNY"
+        or re.search(r"公告|注意事项|教程|广告|登录后|登录价|会员价|登录可见", compact)
+    ):
+        return None
+    try:
+        price = Decimal(str(row.get("SalePrice")))
+        if not price.is_finite() or not 0 < price < Decimal("1e16"):
+            return None
+        if price == 888 and Decimal(str(row.get("FaceValue", -1))) == 0:
+            return None
+    except (ArithmeticError, ValueError):
+        return None
+
+    direct = any(word in compact for word in ("直充", "直冲", "代充"))
+    cdk = any(word in compact for word in ("卡密", "兑换码", "激活码", "cdk"))
+    return {
+        "title": title.strip(),
+        "id": uid,
+        "price": price,
+        # In this guest response zero inventory counters and both State values
+        # occur on active offers. Only the title supplies a sold-out signal.
+        "stock": "out_of_stock"
+        if re.search(r"售罄|缺货|无货", compact)
+        else "in_stock",
+        "delivery": "unknown" if direct == cdk else ("direct" if direct else "cdk"),
+        "warranty_days": _warranty_days(row),
+        "credential": any(
+            w in compact
+            for w in ("凭据", "成品号", "共享", "账号", "帐号", "账户", "独享号")
+        ),
+    }
+
+
 def listings(template, text):
     text = text.lstrip("\ufeff \t\r\n")
     if re.search(
@@ -255,6 +354,9 @@ def listings(template, text):
         raise PublicListingsUnavailable("invalid_payload") from exc
     for _ in range(6):
         if not isinstance(payload, dict):
+            break
+        if template == "kkam" and "goodsList" in payload:
+            payload = payload["goodsList"]
             break
         payload = first(
             payload,
@@ -278,6 +380,13 @@ def listings(template, text):
     names, prices, stocks = FIELDS["cccsup" if template == "dayu" else template]
     for row in payload:
         if not isinstance(row, dict):
+            continue
+        if template == "kkam" and any(
+            field in row
+            for field in ("Name", "Gid", "GoodsNo", "SalePrice", "StockPrice")
+        ):
+            if listing := _kkam_listing(row):
+                yield listing
             continue
         name = first(
             row, names + ("goodsName", "goods_name", "title", "commodity_name")
@@ -331,20 +440,34 @@ def listings(template, text):
 
 
 def memberships(key, text, url):
+    entries = cards(text) if key == "quova" else listings(key.split("_")[0], text)
+    yield from membership_rows(key, entries, url)
+
+
+def membership_rows(key, entries, url):
+    """Match normalized listings after any cross-keyword deduplication."""
     official = key == "quova"
-    entries = cards(text) if official else listings(key.split("_")[0], text)
+    kkam = key in {"kkam", "kkam_tysqu"}
+    editions = EDITIONS if kkam else BASE_EDITIONS
     for row in entries:
         title = row["title"]
         compact = "".join(unicodedata.normalize("NFKC", title).casefold().split())
         products = [
-            k for k, words in EDITIONS.items() if any(w in compact for w in words)
+            k for k, words in editions.items() if any(w in compact for w in words)
         ]
+        bare_gpt = kkam and KKAM_BARE_GPT.fullmatch(compact)
+        if bare_gpt:
+            # Actual bare listing: match for observation only, not a Plus
+            # recommendation. GPT image credits/courses are separate products.
+            products = ["chatgpt-plus"]
         if len(products) != 1:
             continue
         days = row.get("duration_days")
         monthly = (
             str(days) == "30" if days is not None else ONE_MONTH.search(compact)
         ) and not OTHER_TERM.search(compact)
+        if kkam and (bare_gpt or KKAM_VARIANT.search(compact)):
+            monthly = False
         try:
             if "$" in str(row["price"]):
                 continue
@@ -393,6 +516,11 @@ def memberships(key, text, url):
             )
         else:
             raw_id = str(row["id"]) if row.get("id") is not None else None
+            extra = {}
+            if kkam:
+                extra["warranty_days"] = row.get("warranty_days")
+                extra["credential"] = bool(row.get("credential"))
+            shop = "kkam" if kkam else key
             yield (
                 "quote",
                 dict(
@@ -400,11 +528,12 @@ def memberships(key, text, url):
                     product_key=products[0],
                     price_cents=price,
                     raw_id=raw_id,
-                    merchant_key=f"{key}:{raw_id}" if raw_id else key,
+                    merchant_key=f"{shop}:{raw_id}" if raw_id else shop,
                     source_url=public_link(url, row.get("url")),
                     stock_status=stock(row["stock"]),
                     delivery=row.get("delivery") or "unknown",
                     duration_days=30 if monthly else None,
                     risk_flags=[] if monthly else ["nonstandard"],
+                    **extra,
                 ),
             )

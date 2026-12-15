@@ -12,6 +12,8 @@ spus:
     product_key: chatgpt-plus
   - source: aiprice
     product_key: gpt-plus
+  - {source: kkam, product_key: chatgpt-plus}
+  - {source: kkam_tysqu, product_key: chatgpt-plus}
   - source: aiprice
     title_keywords:
     - ChatGPT Plus
@@ -37,6 +39,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: claude-pro
+  - {source: kkam, product_key: claude-pro}
+  - {source: kkam_tysqu, product_key: claude-pro}
   - source: aiprice
     title_keywords:
     - Claude Pro
@@ -62,6 +66,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: cursor-pro
+  - {source: kkam, product_key: cursor-pro}
+  - {source: kkam_tysqu, product_key: cursor-pro}
   - source: aiprice
     title_keywords:
     - Cursor Pro
@@ -89,6 +95,8 @@ spus:
     product_key: gemini-pro
   - source: aiprice
     product_key: google-ai-pro
+  - {source: kkam, product_key: gemini-pro}
+  - {source: kkam_tysqu, product_key: gemini-pro}
   - source: aiprice
     title_keywords:
     - Google AI Pro
@@ -114,6 +122,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: perplexity-pro
+  - {source: kkam, product_key: perplexity-pro}
+  - {source: kkam_tysqu, product_key: perplexity-pro}
   - source: aiprice
     title_keywords:
     - Perplexity Pro
@@ -172,6 +182,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: quark-vip
+  - {source: kkam, product_key: quark-vip}
+  - {source: kkam_tysqu, product_key: quark-vip}
   - source: aiprice
     title_keywords:
     - 夸克网盘会员
@@ -197,6 +209,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: aliyun-vip
+  - {source: kkam, product_key: aliyun-vip}
+  - {source: kkam_tysqu, product_key: aliyun-vip}
   - source: aiprice
     title_keywords:
     - 阿里云盘会员
@@ -222,6 +236,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: xunlei-vip
+  - {source: kkam, product_key: xunlei-vip}
+  - {source: kkam_tysqu, product_key: xunlei-vip}
   - source: aiprice
     title_keywords:
     - 迅雷会员
@@ -247,6 +263,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: wps-pro
+  - {source: kkam, product_key: wps-pro}
+  - {source: kkam_tysqu, product_key: wps-pro}
   - source: aiprice
     title_keywords:
     - WPS 超级会员 Pro
@@ -272,6 +290,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: notion-plus
+  - {source: kkam, product_key: notion-plus}
+  - {source: kkam_tysqu, product_key: notion-plus}
   - source: aiprice
     title_keywords:
     - Notion Plus
@@ -297,6 +317,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: microsoft-365
+  - {source: kkam, product_key: microsoft-365}
+  - {source: kkam_tysqu, product_key: microsoft-365}
   - source: aiprice
     title_keywords:
     - Microsoft 365 个人版
@@ -421,6 +443,8 @@ spus:
   bindings:
   - source: aiprice
     product_key: youku
+  - {source: kkam, product_key: youku}
+  - {source: kkam_tysqu, product_key: youku}
   - source: aiprice
     title_keywords:
     - 优酷 VIP

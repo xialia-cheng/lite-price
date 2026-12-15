@@ -56,7 +56,7 @@ OPEN = {
 
 def endpoints():
     base = settings.new_api_base.rstrip("/")
-    return {
+    urls = {
         **{
             key: [url] if (url := getattr(settings, key + "_url")) else []
             for key in (
@@ -85,6 +85,10 @@ def endpoints():
         if settings.sub2api_pricing_url
         else [],
     }
+    # Both KKAM domains use the same catalog. Never schedule a duplicate snapshot.
+    if urls["kkam"]:
+        urls["kkam_tysqu"] = []
+    return urls
 
 
 def upsert(db, table, keys, values):

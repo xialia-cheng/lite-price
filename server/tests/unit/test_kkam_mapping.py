@@ -1,0 +1,164 @@
+"""KKAM public rows, catalog bindings and ranking exclusions, offline only."""
+
+import json
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+
+from app.catalog.registry import PRODUCTS, sync
+from app.collectors.membership import EDITIONS, listings, memberships
+from app.core.config import settings
+from app.core.db import engine
+from app.core.schema import quotes, raw_offers, sources, spu_daily_stats
+from app.normalize.pipeline import ingest, match, rankable
+
+FIXTURES = Path("tests/fixtures/batch3")
+URL = "https://vip.kkam.cn/inside/getGoods"
+
+
+def parse(*rows):
+    return list(memberships("kkam", json.dumps({"goodsList": rows}), URL))
+
+
+def item(title="腾讯视频超级会员 单月直充", **extra):
+    return {"Gid": 1, "Name": title, "SalePrice": 25, **extra}
+
+
+def test_public_gpt_page_is_not_six_plus_offers():
+    # Actual anonymous keyword GPT / page 1. Only whitelisted fields retained;
+    # Gid and GoodsNo replaced by synthetic sequential numbers.
+    text = (FIXTURES / "kkam_gpt_public_redacted.json").read_text()
+    assert len(list(listings("kkam", text))) == 6
+    [(kind, offer)] = memberships("kkam", text, URL)
+    assert kind == "quote" and offer["title"] == "chat GPT"
+    assert match("kkam", offer)["key"] == "chatgpt-plus"
+    assert offer["price_cents"] == 12650
+    assert offer["stock_status"] == "in_stock"
+    assert offer["delivery"] == "unknown"
+    # WarrantyTime=30 does not establish a 30-day Plus plan.
+    assert offer["duration_days"] is None and "nonstandard" in offer["risk_flags"]
+
+
+def test_unconfirmed_tier_cannot_be_promoted_by_month_or_delivery_words():
+    [(_, offer)] = parse(
+        item("chat GPT 单月直充"),
+        item("chat GPT 生图积分 月卡"),
+        item("chat GPT Pro 月卡"),
+        item("腾讯音乐 VIP 月卡"),
+    )
+    assert offer["product_key"] == "chatgpt-plus"
+    assert offer["risk_flags"] == ["nonstandard"]
+
+
+def test_synthetic_guest_rows_ignore_wholesale_and_stock_counters():
+    text = (FIXTURES / "kkam_goods.json").read_text()
+    assert [x["id"] for x in listings("kkam", text)] == ["101", "102", "103"]
+    offers = [row for _, row in memberships("kkam", text, URL)]
+    assert [
+        (r["merchant_key"], r["product_key"], r["price_cents"], r["delivery"])
+        for r in offers
+    ] == [
+        ("kkam:101", "chatgpt-plus", 13995, "direct"),
+        ("kkam:102", "tencent-video", 2350, "cdk"),
+    ]
+    assert all(r["stock_status"] == "in_stock" and not r["risk_flags"] for r in offers)
+    assert offers[0]["warranty_days"] == 30
+    assert all("StockPrice" not in r for r in offers)
+
+
+@pytest.mark.parametrize("key", ["kkam", "kkam_tysqu"])
+def test_all_standard_editions_have_bindings_and_monthly_matches(key):
+    monthly = [
+        p
+        for p in PRODUCTS
+        if p["risk_level"] == "normal" and p["spec"].get("duration_days") == 30
+    ]
+    assert len(monthly) == 16
+    assert set(EDITIONS) == {p["key"] for p in monthly}
+    data = {"goodsList": [item(p["name"] + " 月卡", Gid=p["id"]) for p in monthly]}
+    offers = [row for _, row in memberships(key, json.dumps(data), URL)]
+    assert [match(key, o)["id"] for o in offers] == list(range(1, 17))
+    assert all(o["duration_days"] == 30 and not o["risk_flags"] for o in offers)
+
+
+def test_bad_rows_are_not_downgraded_to_legacy_prices():
+    assert not parse(
+        None,
+        {},
+        item(Gid=None),
+        item(Gid=False),
+        item(Gid=-10),
+        item(Gid="0"),
+        item(Gid="https://example.invalid"),
+        item(Name=[]),
+        item(Name=""),
+        item(IsDelete="1"),
+        item(IsDelete=True),
+        item(FaceValue="0.00", SalePrice="888.00"),
+        item(SalePrice=None, StockPrice=1, price=3),
+        item(SalePrice="NaN"),
+        item(SalePrice=-99),
+        item(SalePrice="咨询"),
+        *(
+            item("爱奇艺黄金会员 月卡 " + word)
+            for word in ("公告", "注意事项", "教程", "广告")
+        ),
+    )
+    [(_, offer)] = parse(item(Gid=None, GoodsNo="B-2", SalePrice="2.675", StockPrice=1))
+    assert (offer["price_cents"], offer["merchant_key"]) == (268, "kkam:B-2")
+    assert parse(item(SalePrice=888, FaceValue=888))
+
+
+@pytest.mark.parametrize("sold", ["售罄", "缺货", "无货"])
+def test_explicit_sold_out_titles_override_numerical_fields(sold):
+    [(_, offer)] = parse(
+        item("腾讯视频超级会员 单月 " + sold, StockCount=300, IsHave=1)
+    )
+    assert offer["stock_status"] == "out_of_stock"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    ["12个月", "两个月", "多月", "连续包月", "白金", "钻石", "月卡×3", "自动续费"],
+)
+def test_other_editions_and_terms_not_ranked(extra):
+    [(_, offer)] = parse(item("腾讯视频超级会员 月卡 " + extra))
+    assert offer["risk_flags"] == ["nonstandard"] and offer["duration_days"] is None
+
+
+def test_kkam_rankable_and_quarantined_rows(client, monkeypatch):
+    monkeypatch.setattr(settings, "kkam_url", URL)
+    monkeypatch.setattr(settings, "collector_enabled", True)
+    records = parse(
+        item(Gid=1, StockCount=0, State=2),
+        item(Gid=2, SalePrice=1),  # same-spec outlier
+        item("腾讯视频超级会员 单月 卡密", Gid=3, SalePrice=10),
+        item(Gid=4, WarrantyTime=24, WarrantyUnit="小时"),
+        item("腾讯视频超级会员 连续包月", Gid=5),
+        item("腾讯视频超级会员 月卡 自付首月限新", Gid=6),
+        *(
+            item("腾讯视频超级会员 月卡 " + word, Gid=i)
+            for i, word in enumerate(("共享号", "成品号", "凭据"), 7)
+        ),
+    )
+    with engine.begin() as db:
+        sync(db)
+        source = db.execute(select(sources).where(sources.c.key == "kkam")).one()
+        ingest(db, source, records, 1800000000)
+        rows = {r.merchant_key: r for r in db.execute(select(quotes))}
+        assert len(rows) == 6
+        assert "below_median" in rows["kkam:2"].risk_flags
+        assert "short_warranty" in rows["kkam:4"].risk_flags
+        assert "nonstandard" in rows["kkam:5"].risk_flags
+        assert "bait" in rows["kkam:6"].risk_flags
+        assert sorted(q.total_cents for q in rankable(rows.values(), 1800000000)) == [
+            1000,
+            2500,
+        ]
+        assert db.scalar(select(spu_daily_stats.c.lowest_cents)) == 1000
+        rejected = db.execute(
+            select(raw_offers).where(raw_offers.c.normalize_status == "rejected")
+        ).all()
+        assert len(rejected) == 3
+        assert all(r.raw_id is None and not r.raw_payload for r in rejected)

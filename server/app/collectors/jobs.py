@@ -34,11 +34,20 @@ from .adapters import collect
 from .membership import PublicListingsUnavailable
 
 
+KKAM_SOURCES = {"kkam", "kkam_tysqu"}
+
+
+def round_key(key):
+    # Primary and standby share a catalog and therefore one daily budget.
+    domain = GUEST_HOSTS["kkam"] if key in KKAM_SOURCES else GUEST_HOSTS.get(key, key)
+    return "last_round:" + domain
+
+
 def daily_limit(db, key, t):
     """Reserve once per Shanghai calendar day, across cron, manual and restart."""
     if key not in GUEST_HOSTS and key not in VALIDATORS:
         return False
-    previous = int(meta(db, "last_round:" + GUEST_HOSTS.get(key, key), 0))
+    previous = int(meta(db, round_key(key), 0))
     return previous and (
         t - previous < 5
         or datetime.fromtimestamp(previous, ZONE).date()
@@ -106,19 +115,24 @@ def run(key, transport=None, manual=False):
         if daily_limit(db, key, start):
             return
         if key in GUEST_HOSTS or key in VALIDATORS:
-            set_meta(db, "last_round:" + GUEST_HOSTS.get(key, key), start)
+            set_meta(db, round_key(key), start)
         set_meta(db, "lease:" + key, start + 900)
         set_meta(db, "pending:" + key, 0)
     reason = None
+    collection_quality = {} if key in KKAM_SOURCES else None
     try:
         with httpx.Client(transport=transport) as client:
             records = collect(
-                key, endpoints()[key], client, settings.aiprice_official_url
+                key,
+                endpoints()[key],
+                client,
+                settings.aiprice_official_url,
+                quality=collection_quality,
             )
         if not records:
             raise ValueError("Empty response")
         t = now()
-        fetched = len(records)
+        fetched = (collection_quality or {}).get("fetched", len(records))
         with engine.begin() as db:
             db.exec_driver_sql("BEGIN IMMEDIATE")
             records = list(market_quotes(db, records, t))
@@ -170,10 +184,18 @@ def run(key, transport=None, manual=False):
                     for k, v in rates.items()
                     if len(v) > 1
                 ]
-            quality = dict(
-                freshness={"fresh": fresh, "total": len(times), "unchanged": unchanged},
-                deviations=sorted(deviations, key=lambda x: -x["spread"])[:20],
-            )
+            quality = {
+                "freshness": {
+                    "fresh": fresh,
+                    "total": len(times),
+                    "unchanged": unchanged,
+                },
+                "deviations": sorted(deviations, key=lambda x: -x["spread"])[:20],
+            }
+            if collection_quality is not None:
+                quality["freshness"].update(
+                    collection_quality, fetched=fetched, matched=matched
+                )
             if counts is not None:
                 quality["freshness"]["quote_counts"] = dict(counts)
             db.execute(
@@ -226,9 +248,15 @@ def run(key, transport=None, manual=False):
                     started_at=start,
                     finished_at=now(),
                     status="failed",
-                    fetched_count=0,
+                    fetched_count=(collection_quality or {}).get("fetched", 0),
                     matched_count=0,
                     error_summary=detail,
+                    quality={
+                        "freshness": {**collection_quality, "matched": 0},
+                        "deviations": [],
+                    }
+                    if collection_quality is not None
+                    else None,
                 )
             )
             set_meta(db, "lease:" + key, 0)

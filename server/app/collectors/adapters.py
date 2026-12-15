@@ -2,6 +2,7 @@
 
 import random
 import time
+from collections import Counter
 from datetime import datetime
 from decimal import Decimal
 from threading import Lock
@@ -14,7 +15,60 @@ from app.core.config import settings
 from app.pricing.kernel import relay, rounded
 
 from . import catalogs
-from .membership import PublicListingsUnavailable, memberships
+from .membership import (
+    PublicListingsUnavailable,
+    listings,
+    membership_rows,
+    memberships,
+)
+
+KKAM_URLS = {
+    key: f"https://{GUEST_HOSTS[key]}/inside/getGoods" for key in ("kkam", "kkam_tysqu")
+}
+KKAM_KEYWORDS = (
+    "GPT",
+    "Claude",
+    "Cursor",
+    "Gemini",
+    "Perplexity",
+    "百度网盘",
+    "夸克",
+    "阿里云盘",
+    "迅雷",
+    "WPS",
+    "Notion",
+    "Microsoft",
+    "哔哩哔哩",
+    "爱奇艺",
+    "腾讯视频",
+    "优酷",
+)
+# Diagnostics use only public product terms, never arbitrary titles, IDs or credentials.
+KKAM_TERMS = KKAM_KEYWORDS + (
+    "腾讯音乐",
+    "B站",
+    "Office",
+    "Google",
+    "VIP",
+    "Plus",
+    "Pro",
+    "Max",
+    "月卡",
+    "季卡",
+    "年卡",
+    "直充",
+    "卡密",
+    "白金",
+    "钻石",
+    "连续包月",
+    "积分",
+    "生图",
+    "基础课",
+)
+
+
+def _kkam_form(keyword):
+    return {"NowPage": "1", "EveryPage": "20", "keyWord": keyword}
 
 
 class Adapter:
@@ -23,10 +77,29 @@ class Adapter:
 
     def __init__(self, client, clock=time.monotonic, sleep=time.sleep, *, guest=False):
         self.client, self.clock, self.sleep = client, clock, sleep
+        self.guest = guest
         self.interval = 5 if guest else 2
         self.remaining = 50
 
-    def read(self, url, *, params=None, text=False, decimal_json=False, storefront=False):
+    def read(
+        self,
+        url,
+        *,
+        params=None,
+        form=None,
+        text=False,
+        decimal_json=False,
+        storefront=False,
+    ):
+        # This data-only search is the sole public POST; never post to a detail/order URL.
+        if form is not None and (
+            not self.guest
+            or url not in KKAM_URLS.values()
+            or params is not None
+            or form.get("keyWord") not in KKAM_KEYWORDS
+            or form != _kkam_form(form["keyWord"])
+        ):
+            raise ValueError("Expected a public KKAM guest search")
         domain = urlsplit(url).hostname
         for delay in (5, 20, 60, None):
             if not self.remaining:
@@ -40,20 +113,35 @@ class Adapter:
                     self.sleep(wait)
                 self.last[domain] = self.clock()
             try:
-                response = self.client.get(
-                    url,
-                    params=params,
-                    timeout=30,
-                    follow_redirects=False,
-                    headers={
-                        "User-Agent": "LitePrice/1.0 (public price reader)",
-                        "Accept": "application/json, text/html, text/csv, text/plain"
-                        if text
-                        else "application/json",
-                    },
-                )
+                headers = {
+                    "User-Agent": "LitePrice/1.0 (public price reader)",
+                    "Accept": "application/json, text/html, text/csv, text/plain"
+                    if text
+                    else "application/json",
+                }
+                if form is None:
+                    response = self.client.get(
+                        url,
+                        params=params,
+                        timeout=30,
+                        follow_redirects=False,
+                        headers=headers,
+                    )
+                else:
+                    # Build independently of client defaults and any previous Set-Cookie.
+                    request = httpx.Request(
+                        "POST",
+                        url,
+                        data=form,
+                        headers=headers,
+                        extensions={"timeout": httpx.Timeout(30).as_dict()},
+                    )
+                    response = self.client.send(
+                        request, auth=None, follow_redirects=False
+                    )
                 response.raise_for_status()
-                if storefront:return response
+                if storefront:
+                    return response
                 if text:
                     return response.text
                 return (
@@ -233,7 +321,48 @@ def relay_prices(status, pricing, sub=False):
             )
 
 
-def collect(key, urls, client, official_url=""):
+def _kkam(adapter, key, url, quality):
+    endpoint = KKAM_URLS[key]
+    if url.rstrip("/") not in (endpoint, "https://" + GUEST_HOSTS[key]):
+        raise ValueError("Unexpected KKAM guest URL")
+
+    # One budget across all searches, including transport and server retries.
+    adapter.remaining = min(adapter.remaining, 25)
+    entries = {}
+    for keyword in KKAM_KEYWORDS:
+        response = adapter.read(
+            endpoint,
+            form=_kkam_form(keyword),
+            storefront=True,
+        )
+        try:
+            for entry in listings("kkam", response.text):
+                if entry.get("id") not in (None, ""):
+                    entries.setdefault(str(entry["id"]), entry)
+        except PublicListingsUnavailable as exc:
+            exc.describe(response)
+            raise
+
+    records = list(membership_rows(key, entries.values(), endpoint))
+    if quality is not None:
+        matched = {row["raw_id"] for _, row in records}
+        terms = Counter()
+        for gid, entry in entries.items():
+            if gid not in matched:
+                title = entry["title"].casefold()
+                terms.update(term for term in KKAM_TERMS if term.casefold() in title)
+        quality.update(
+            fetched=len(entries),
+            unmatched_top=[
+                {"term": term, "count": count} for term, count in terms.most_common(10)
+            ],
+        )
+    if not records:
+        raise PublicListingsUnavailable("no_matching_products")
+    return records
+
+
+def collect(key, urls, client, official_url="", *, quality=None):
     adapter = Adapter(client, guest=key in GUEST_HOSTS)
     params = settings.collector_params.get(key, {})
     if key == "frankfurter":
@@ -260,11 +389,14 @@ def collect(key, urls, client, official_url=""):
                 catalogs.cheapshark(adapter.read(urls[0], params=query), urls[0], appid)
             )
         return records
+    if key in KKAM_URLS:
+        return _kkam(adapter, key, urls[0], quality)
     if key in GUEST_HOSTS or key == "quova":
         response = adapter.read(urls[0], params=params, text=True, storefront=True)
         try:
-            rows=list(memberships(key,response.text,urls[0]))
-            if not rows:raise PublicListingsUnavailable("no_matching_products")
+            rows = list(memberships(key, response.text, urls[0]))
+            if not rows:
+                raise PublicListingsUnavailable("no_matching_products")
             return rows
         except PublicListingsUnavailable as exc:
             exc.describe(response)

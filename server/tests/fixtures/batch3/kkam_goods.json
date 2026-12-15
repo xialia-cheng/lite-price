@@ -1,0 +1,11 @@
+{
+  "data": {
+    "goodsList": [
+      {"Gid": 101, "GoodsNo": "A001", "Name": "chat GPT Plus 单月直充", "FaceValue": 20, "SalePrice": 139.95, "StockPrice": 0.01, "StockCount": 0, "IsHave": 0, "CardToDirectCharge": 0, "IsDelete": 0, "State": 1, "WarrantyTime": 30, "WarrantyUnit": "天"},
+      {"Gid": 102, "GoodsNo": "A002", "Name": "腾讯视频超级会员 30天 卡密", "FaceValue": 30, "SalePrice": 23.50, "StockPrice": 3.14, "StockCount": 0, "IsHave": 0, "CardToDirectCharge": 0, "IsDelete": 0, "State": 2},
+      {"Gid": 103, "Name": "腾讯音乐 VIP 月卡", "SalePrice": 16.50},
+      {"Gid": 104, "Name": "腾讯视频超级会员 月卡", "FaceValue": 0, "SalePrice": 888},
+      {"Gid": 105, "Name": "公告：chat GPT Plus 单月直充", "SalePrice": 0.01}
+    ]
+  }
+}

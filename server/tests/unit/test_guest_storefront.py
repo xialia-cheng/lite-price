@@ -33,8 +33,13 @@ def test_guest_html_under_nested_wrappers(key, host):
         assert str(request.url) == url
         return httpx.Response(200, text=content, headers={"content-type": "text/html"})
 
-    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
-        results = collect(key, [url], client)
+    if key in {"kkam", "kkam_tysqu"}:
+        # Keep supporting legacy saved SSR captures at the parser boundary,
+        # without issuing a GET instead of the shop's POST search protocol.
+        results = list(memberships(key, content, url))
+    else:
+        with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+            results = collect(key, [url], client)
     assert [
         (row["product_key"], row["price_cents"], row["stock_status"])
         for _, row in results

@@ -49,7 +49,7 @@ uv run uvicorn app.main:app --no-access-log
 
 原始记录保留来源标记。只有 T1/T2 非 `reference` 的合格报价可参与最低价和统计。游客价标记 `guest_display`，不是登录、专属会员或结算价。T3–T5 仅供参考；重新同步目录不会把已降至参考级的来源提升回榜单。部分源只写基准库，并不产生商品报价。
 
-所有新源均受 `COLLECTOR_ENABLED` 总开关控制。已给出完整地址的源预置在 .env.example；其余环境变量默认空，填入获准的公开 HTTPS 完整路径后再重启。不得在 URL 中填写查询串、凭证、片段。额外公开查询参数通过 `COLLECTOR_PARAMS` 按 source key 提供，如 `{"sinan":{"region":"cn"}}`，值为字符串，不得填密钥。工作进程只发起公开 GET，不跟随重定向。
+所有新源均受 `COLLECTOR_ENABLED` 总开关控制。已给出完整地址的源预置在 .env.example；其余环境变量默认空，填入获准的公开 HTTPS 完整路径后再重启。不得在 URL 中填写查询串、凭证、片段。额外公开查询参数通过 `COLLECTOR_PARAMS` 按 source key 提供，如 `{"sinan":{"region":"cn"}}`，值为字符串，不得填密钥。除 KKAM 的公开目录查询使用固定表单 POST 外，采集只发起公开 GET，均不跟随重定向。
 
 | 来源 | 配置、样本与口径 |
 |---|---|
@@ -61,9 +61,11 @@ uv run uvicorn app.main:app --no-access-log
 | 水獭、TokenPrice | OTTER_URL、OTTER_GITHUB_URL、TOKENPRICE_URL；每日各一轮，仅作 T4 校验。支持含明确每百万输入美元单价的 llms.txt 文本行、Markdown 表格及同步后的 CSV/JSON。文本中的链接不会触发新请求。 |
 | 会员游客价 | KBB_URL、KBB_MINGYANG_URL、KBB_6CDK_URL、KBB_XMANG_URL 预设 /inside/getGoods；KKAM_URL、KKAM_TYSQU_URL、CCCSUP_URL、DAYU_URL 分别只接受 vip.kkam.cn、tysqu.com、vip.cccsup.com、vip.dayu22.cn。按站点每日一轮（上海自然日，含管理员触发），同站请求间隔至少 5 秒，含重试最多 50 次。403/429 不重试，当次熔断，最早 24 小时后探活。 |
 
-会员 URL 应指向匿名 GET 即可返回商品卡片或商品列表 JSON 的页面。HTTP 200 的 SPA 外壳（包括返回外壳的 KKAM /inside/getGoods）不是商品接口：无公开商品内容时记录采集失败，不猜测 AJAX 请求、不尝试登录或绕过验证。如部署环境确实返回商品卡片，可保留该 URL；若只返回外壳，需先确认公开目录接口及其响应。
+KKAM 使用 `KKAM_URL=https://vip.kkam.cn/inside/getGoods`，也可填写该站 HTTPS 根地址。仅向上述目录发送 `application/x-www-form-urlencoded` 查询，固定 `NowPage=1&EveryPage=20&keyWord=关键词`，不读取 `COLLECTOR_PARAMS` 的额外字段。16 个关键词各取首页，空列表继续，按 Gid（缺失时 GoodsNo）去重，含重试最多 25 次。只使用公开售价 SalePrice，不采信 StockPrice。tysqu.com 与主站共用目录，默认停用；要切换备用站，先清空 KKAM_URL，再设置 `KKAM_TYSQU_URL=https://tysqu.com/inside/getGoods`。两者均设置时只启用主站，两站共享每日一轮预算。管理端采集记录的 `freshness` 包含 `fetched`（去重后的有效商品条目数）、`matched`（入库匹配数）及 `unmatched_top`（最多 10 个预先允许的未匹配标题词，不记录原始标题）。
 
-新增来源仅用 tests/fixtures/batch3 中合成样本与 httpx.MockTransport 验证。未核验真实站点的页面结构、参数或可访问性。若实际公开格式与样本不同，应补充脱敏夹具并复测，不猜测币种、库存、会员有效期或登录后价格。
+其他会员 URL 应指向匿名 GET 即可返回商品卡片或商品列表 JSON 的页面。HTTP 200 的 SPA 外壳不是商品接口；无公开商品内容时记录采集失败，不猜测 AJAX 请求、不尝试登录或绕过验证。
+
+离线测试使用 tests/fixtures/batch3 中的样本与 httpx.MockTransport，不验证线上可访问性。若实际公开格式与样本不同，应补充脱敏夹具并复测，不猜测币种、库存、会员有效期或登录后价格。
 
 ## 合并前交叉审查
 
