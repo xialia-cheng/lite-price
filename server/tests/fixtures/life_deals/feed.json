@@ -1,0 +1,12 @@
+{
+  "code": 0, "msg": "", "meta": {"api_version": "v1"},
+  "data": {
+    "items": [
+      {"id": 18, "title": "早餐优惠  满减", "url":"https://new.xianbao.fun/haodan/18.html", "price": 0, "published_at": 1797354399, "author": "DO_NOT_STORE", "content": "DO_NOT_STORE"},
+      {"id": 19, "title": "共享账号", "url":"https://new.xianbao.fun/haodan/19.html", "published_at": 1797354400},
+      {"id": 20, "title": "优惠", "url":"https://outside.invalid/haodan/20.html", "published_at": 1797354400},
+      {"id": 21, "title": "expired", "url":"https://new.xianbao.fun/haodan/21.html", "published_at": 1796354400},
+      {"id": 22, "title": "future", "url":"https://new.xianbao.fun/haodan/22.html", "published_at": 1799354400}
+    ]
+  }
+}

@@ -443,7 +443,7 @@ def ingest(db, source, records, t, unchanged=False, *, counts=None):
     rate = fx.latest(db, t)
     if (
         unchanged
-        and source.key != "aiprice"
+        and source.key not in ("aiprice", "tokenprice")
         and any(k == "official" for k, _ in records)
     ):
         db.execute(

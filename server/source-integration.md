@@ -8,7 +8,9 @@
 - **示例文件提供地址，代码默认空**：`KKAM_URL`、`STEAM_URL`、`CHEAPSHARK_URL`。Steam 仍需对应 AppID，CheapShark 只接受合规 Steam 报价。旧 .env 中的空值会盖掉新默认，按需更新。
 - **有默认 URL，需分别注入密钥**：`CCCSUP_SIGN_KEY`、`DAYU_SIGN_KEY`、`WYHAO68_SIGN_KEY`、`YIKE_SIGN_KEY`。缺失时不发请求；按既有策略熔断告警。真实密钥只放部署环境。
 - **第二梯队静态核验通过，默认关**：分别设置 `QY91_URL` / `QY91_SIGN_KEY`、`XMFAKA_URL` / `XMFAKA_SIGN_KEY`、`YICHUANG_URL` / `YICHUANG_SIGN_KEY`、`QCQCQ_URL` / `QCQCQ_SIGN_KEY`，只在 Azure 游客验收通过后开启。URL 格式见 .env.example。
-- **其他显式配置**：`NEW_API_BASE`、`SUB2API_PRICING_URL`、`OTTER_GITHUB_URL`。原 `TOKENPRICE_URL` 保持空：不要将当前中文 CNY 表格填给旧的 USD 校验解析器。
+- **Massive Sources 新默认**：`PORKBUN_URL=https://api.porkbun.com/api/json/v3/pricing/get`、`TOKENPRICE_URL=https://tokenprice.cc/md/relay/gpt.md`、`XIANBAO_URL=https://new.xianbao.fun/api/v1/meta`（也可用该站 `https://new.xianbao.fun/feed.php`）、`V2EX_FREE_URL=https://www.v2ex.com/feed/free.xml`。无需站点密钥；设为空可停用。旧、不兼容的非空 URL 不会被调度，来源状态为 degraded，并只记录脱敏告警。
+- **新发卡模板默认关**：确认具体站点匿名 CNY 报价、规格和库存后，分别设置 `DUJIAO_NEXT_URL` / `DUJIAO_NEXT_CURRENCY=CNY`、`ACG_FAKA_URL` / `ACG_FAKA_CURRENCY=CNY`。当前没有替运营者选定或验证任何具体店铺。
+- **其他显式配置**：`NEW_API_BASE`、`SUB2API_PRICING_URL`、`OTTER_GITHUB_URL`。
 - **已退役**：`kbb`、`kbb_mingyang`、`kbb_6cdk`、`kkam_tysqu`、`quova`。不调度、不展示来源面板、不删历史来源行或外键。
 
 Sinan 是模型锚点与 relay 参考源，不再绑定 A100 商品 SPU。它每小时运行，避免 3 小时 relay TTL 被每日一次的调度拖出空窗。水獭、AI API Price 和 Real API Pricing 是参考层，不占最低推荐价。
@@ -28,13 +30,20 @@ Sinan 是模型锚点与 relay 参考源，不再绑定 A100 商品 SPU。它每
 
 Azure 验收：逐站先用一个非空关键词验证游客第一页、CNY 单价、库存、购买深链与相同月卡规格；记录状态码和耗时，以脱敏夹具校验后再启用。对照两荟享域的商品 ID 与价格，不重复制入；复查 lind0 首包和超时。任何 403/验证码/登录墙不绕过。仅允许游客字段，无 Cookie、Authorization、个人信息或全量请求。
 
-## 通用协议后续设计
+## 公共协议与参考价
 
-- [Dujiao-Next 公共控制器](https://github.com/dujiao-next/dujiao-next/blob/main/internal/modules/catalog/product/transport/http/public_handler.go#L107-L154) 与 [商品 DTO](https://github.com/dujiao-next/dujiao-next/blob/main/internal/modules/catalog/product/transport/presenter/product.go)：`GET /api/v1/public/products`，非空 `search`、`page=1`、`page_size=20`；读 `status_code=0/data[]`。候选映射是 `id+skus[].id` 去重、`title+spec_values`、公开 `price_amount`（按 SKU）、`is_active/stock_status/is_sold_out`，多语言标题与规格按游客站点语言读取；只收显式 guest 且最小购买量 ≤1，空 purchase_type 不当游客。链接为 /products/{slug}。列表未明示币种，先确认币种与金额单位以及实施站点，不取会员/批发价。
-- [acg-faka 原始前端](https://github.com/lizhipay/acg-faka/blob/main/assets/user/js/trade.js) 与 [控制器](https://github.com/lizhipay/acg-faka/blob/main/app/Controller/User/Api/Index.php#L68-L262)：`GET /user/api/index/commodity`，非空 `keywords`、`page=1`、`limit=20`，可选 `categoryId`；`limit=0` 为全量，禁止。读 `data[]/total`，映射 `id/name/price`（不用 `user_price`）、`stock_state/stock/delivery_way`，库存隐藏时不还原数量；0 无货，1–4 为在售分档。币种与游客购买范围待实证；公开同站 `/item/{id}`，忽略 owner，自动发货不能直接当卡密。
+- [Dujiao-Next 公共控制器](https://github.com/dujiao-next/dujiao-next/blob/main/internal/modules/catalog/product/transport/http/public_handler.go#L107-L154) 与 [商品 DTO](https://github.com/dujiao-next/dujiao-next/blob/main/internal/modules/catalog/product/transport/presenter/product.go)：`GET /api/v1/public/products`，非空 `search`、`page=1`、`page_size=20`；读 `status_code=0/data[]`。按 `id+skus[].id` 去重、`title+spec_values`、公开 `price_amount`（按 SKU）、`is_active/stock_status/is_sold_out`，多语言标题与规格按游客站点语言读取；只收显式 guest 且最小购买量 ≤1，空 purchase_type 不当游客。链接为 /products/{slug}。列表未明示币种，先确认币种与金额单位以及实施站点，不取会员/批发价。
+- [acg-faka 原始前端](https://github.com/lizhipay/acg-faka/blob/main/assets/user/js/trade.js) 与 [控制器](https://github.com/lizhipay/acg-faka/blob/main/app/Controller/User/Api/Index.php#L68-L262)：`GET /user/api/index/commodity`，非空 `keywords`、`page=1`、`limit=20`，可选 `categoryId`；`limit=0` 为全量，禁止。读 `data[]/total`，映射 `id/name/price`（不用 `user_price`）、`stock_state/stock/delivery_way`，库存隐藏时不还原数量；0 无货，1–4 为在售分档。具体部署实例的币种与游客购买范围仍需核验；公开同站 `/item/{id}`，忽略 owner，自动发货不能直接当卡密。
 - [TokenPrice 生成器](https://github.com/tokenprice-cc/ai-coding-prices/blob/main/scripts/build.mjs) 与 [GPT 数据文件](https://github.com/tokenprice-cc/ai-coding-prices/blob/main/docs/relay/gpt.md)：已核仓库快照是 `docs/relay/*.md`，源为 `https://tokenprice.cc/md/relay/<系列>.md`，无已核实的 JSON/CSV。独立 T4 解析“每百万词元价格（人民币）”表，保留模型、官方输入/输出、中转最低/中位、CNY/百万、页面北京时间和来源署名；不把官方合作项当普通市场报价，不映射订阅 SPU。不复用旧 USD 校验器。
 
-## 20 个 SPU 的绑定巡检
+## 公开价格扩展
+
+- [Porkbun](https://porkbun.com/products/domains)：仅取 .com、.net、.org、.xyz、.dev 标准注册及续费价，按 5 × 2 个独立 SPU 比较，不使用优惠码、转入价或特定域名查询。美元年价须有未过期的 Frankfurter 汇率。
+- TokenPrice 只读 GPT 人民币/百万词元表，保留北京时间与六列数据供管理端核验。仅官方输入列作 T4 对照，计算美元离散度前必须先有有效汇率，不进推荐、订阅或中转报价。
+- 单卡小时租用新增 H100 80GB、L40S 48GB、T4 16GB、L4 24GB、A10 24GB 与 RTX 4090 24GB；不匹配缺显存的卡型，Spot 与按需价隔离。
+- Steam 国区 12 个标准版 AppID 一次批量查询；CheapShark 逐 ID 查询美区参考价，每个 ID 最多 4 次尝试，总计不超过 48 次。各站按上海日历日一次、同域请求间隔至少 5 秒。
+
+## 首批 20 个 SPU 的绑定巡检
 
 - #1–2（ChatGPT Plus / Claude Pro）：AI价网、KKAM，另补水獭、AI API Price、Real API Pricing 参考绑定。水獭和 AI API Price 的两项由现有脱敏夹具验证，不是本次在线结果。
 - #3–4（Cursor Pro / Gemini Pro）：原 AI价网、KKAM，补 Real API Pricing。其公开 CSV 实见 #1–4（Gemini Pro 的精确 plan 是 Google AI Pro），未命中 #5 Perplexity Pro。
@@ -42,3 +51,10 @@ Azure 验收：逐站先用一个非空关键词验证游客第一页、CNY 单�
 - #6、#13–15：百度网盘、B 站、爱奇艺、腾讯视频。AI价网/KKAM/星芒芒，加已有四个 DIY 和四个默认关闭的同协议 DIY；绑定仅表示解析器可识别该规格，不等于每站有货。
 - #17–18：仅 AI价网高风险观察；#19：MofCloud、United Compute（公开样本有 A100 单卡）；#20：Steam、CheapShark。
 - 补 9 个开放/参考源显式绑定、16 个可选 DIY 模板绑定，移除退役源 12 个旧绑定与 Sinan 的旧商品绑定。所有采集报价都必须命中来源绑定，不再凭任意来源传入的 canonical product_key 跳过核验。模型锚点和 relay 行不使用商品 SPU 绑定。
+
+## Massive Sources 与上线边界
+
+- GPU 和 Steam 扩充仍按硬件规格、公开库存与地区分币种；Porkbun 只用公开非溢价年度报价，注册与续费分别绑定，不把首年价当续费价。
+- 生活优惠只入 `life_deals`，展示公开标题与原站链接，不进任何比价榜。线报酷只走 meta / feed / search 或 RSS，V2EX 只取 free 节点 Atom；不访问 shenghuo 或帖子中的外链。静态订阅基准独立展示来源、核对时间和币种，不入实时榜单。
+- 新来源沿用同站至少 5 秒、每轮至多 50 次（含重试）、每日一轮的规则；保留已有 Sinan 每小时例外。新发卡模板仅非空关键词首页，封禁或路径错误直接停止；429 / 5xx 有界退避，保留传统 KKAM / 星芒芒对 429 的立即熔断。
+- 本轮验证限本地、公开匿名端点与 GitHub CI，未访问 Azure、未更改线上配置或部署。

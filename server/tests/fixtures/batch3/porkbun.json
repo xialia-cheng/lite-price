@@ -1,0 +1,10 @@
+{
+  "status": "SUCCESS",
+  "pricing": {
+    "com": {"registration":"11.81","renewal":"11.81","transfer":"1.00","coupons":{"registration":{"amount":1}}},
+    "xyz": {"registration":"2.04","renewal":"14.21","transfer":"14.21"},
+    "ai": {"registration":"82.70","renewal":"82.70"},
+    "dev": {"registration":"0","renewal":"invalid"},
+    "org": {"registration":"10.01","currency":"EUR"}
+  }
+}

@@ -13,11 +13,20 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.catalog.registry import DIY_HOSTS, DIY_PATH, GUEST_HOSTS, VALIDATORS
+from app import life_deals
+from app.catalog.registry import (
+    CARD_PATHS,
+    DIY_HOSTS,
+    DIY_PATH,
+    GUEST_HOSTS,
+    GUEST_SOURCES,
+    VALIDATORS,
+    validate_card_url,
+)
 from app.core.config import settings
 from app.pricing.kernel import relay, rounded
 
-from . import catalogs
+from . import card_catalogs, catalogs
 from .membership import (
     PublicListingsUnavailable,
     listings,
@@ -197,6 +206,7 @@ class Adapter:
         params=None,
         form=None,
         diy_keyword=None,
+        card_keyword=None,
         text=False,
         decimal_json=False,
         storefront=False,
@@ -224,7 +234,31 @@ class Adapter:
             if not sign_key.strip():
                 raise PublicListingsUnavailable("diy_key_unavailable")
             params = _diy_query(diy_keyword)
-        domain = urlsplit(url).hostname
+        parsed = urlsplit(url)
+        card = next(
+            (
+                key
+                for key, path in CARD_PATHS.items()
+                if path == parsed.path.rstrip("/")
+            ),
+            None,
+        )
+        if card is not None or card_keyword is not None:
+            if (
+                not self.guest
+                or card is None
+                or card_keyword not in XMANG_KEYWORDS
+                or form is not None
+                or params is not None
+            ):
+                raise ValueError("Expected a public card keyword search")
+            validate_card_url(card, url)
+            params = (
+                {"search": card_keyword, "page": 1, "page_size": 20}
+                if card == "dujiao_next"
+                else {"keywords": card_keyword, "page": 1, "limit": 20}
+            )
+        domain = parsed.hostname
         headers = {
             "User-Agent": "LitePrice/1.0 (public price reader)",
             "Accept": "application/json, text/html, text/csv, text/plain"
@@ -262,10 +296,13 @@ class Adapter:
                 )
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
-                # Unsigned guest shops circuit-break immediately on 403/429.
+                # Keep immediate 429 circuit breaking on legacy KKAM/xmang.
                 if delay is None or not (
                     500 <= status < 600
-                    or (status == 429 and (not self.guest or sign_key is not None))
+                    or (
+                        status == 429
+                        and (not self.guest or sign_key is not None or card is not None)
+                    )
                 ):
                     raise
                 retry_after = exc.response.headers.get("retry-after", "")
@@ -526,8 +563,12 @@ def _diy(adapter, key, urls, quality):
 
 
 def collect(key, urls, client, official_url="", *, quality=None):
-    adapter = Adapter(client, guest=key in GUEST_HOSTS)
+    adapter = Adapter(client, guest=key in GUEST_SOURCES)
+    if key in CARD_PATHS:
+        return card_catalogs.collect(adapter, key, urls, XMANG_KEYWORDS, quality)
     params = settings.collector_params.get(key, {})
+    if key in life_deals.LIFE_URLS:
+        return life_deals.collect(adapter, key, urls)
     if key == "frankfurter":
         return list(
             catalogs.frankfurter(
@@ -544,6 +585,10 @@ def collect(key, urls, client, official_url="", *, quality=None):
             "filters": "price_overview",
         }
         return list(catalogs.steam(adapter.read(urls[0], params=params), urls[0]))
+    if key == "porkbun":
+        return list(catalogs.porkbun(adapter.read(urls[0], decimal_json=True)))
+    if key == "tokenprice":
+        return list(catalogs.tokenprice(adapter.read(urls[0], text=True), quality))
     if key == "cheapshark":
         records = []
         for appid in catalogs.GAMES:

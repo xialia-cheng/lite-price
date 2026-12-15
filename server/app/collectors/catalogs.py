@@ -7,6 +7,7 @@ import re
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from urllib.parse import quote, unquote_to_bytes, urljoin, urlsplit
+from zoneinfo import ZoneInfo
 
 from app.catalog.registry import PRODUCTS
 from app.pricing.kernel import rounded
@@ -183,6 +184,76 @@ def validation(text):
         yield model_price(str(model).strip(), rate)
 
 
+def tokenprice(text, quality=None):
+    """Read only the CNY/Mtok table; never consume vendor rankings or links."""
+    stamp = re.search(r"数据更新：(\d{4}-\d{2}-\d{2} \d{2}:\d{2})（北京时间", text)
+    if not stamp:
+        raise ValueError("Missing TokenPrice publication time")
+    published = int(
+        datetime.fromisoformat(stamp[1])
+        .replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+        .timestamp()
+    )
+    labels = [
+        "模型",
+        "官方输入",
+        "官方输出",
+        "中转最低输入",
+        "中转最低输出",
+        "中转中位输入",
+        "中转中位输出",
+    ]
+    section = header = False
+    prices = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not section:
+            section = line == "## 每百万词元价格（人民币）"
+            continue
+        if line.startswith("#"):
+            break
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if not header:
+            if cells != labels:
+                raise ValueError("Unexpected TokenPrice columns")
+            header = True
+            continue
+        if all(re.fullmatch(r":?-+:?", cell) for cell in cells):
+            continue
+        if len(cells) != len(labels) or not re.fullmatch(r"[\w.-]{1,96}", cells[0]):
+            continue
+        if not all(
+            re.fullmatch(r"[¥￥]\d{1,8}(?:\.\d{1,8})?", cell) for cell in cells[1:]
+        ):
+            continue
+        model = cells[0]
+        if model in prices or len(prices) >= 100:
+            raise ValueError("Invalid TokenPrice model set")
+        price = number(cells[1])
+        if not price:
+            continue
+        # Preserve all six values for admin inspection, not as six candidate rates.
+        prices[model] = dict(zip(labels[1:], cells[1:], strict=True))
+        yield (
+            "official",
+            dict(
+                product_key=model,
+                channel="api",
+                region="global",
+                currency="CNY",
+                input_per_m=price,
+                price_minor=rounded(price * 100),
+                checked_at=published,
+            ),
+        )
+    if not prices:
+        raise ValueError("Missing TokenPrice CNY/Mtok rows")
+    if quality is not None:
+        quality.update(published_at=published, cny_per_m=prices)
+
+
 def market(product, currency, minor, status, link, **extra):
     return "market", dict(
         title=product["name"],
@@ -195,11 +266,50 @@ def market(product, currency, minor, status, link, **extra):
     )
 
 
+def porkbun(payload):
+    """Standard, non-premium TLD list price. Ignore coupons and transfers."""
+    if payload.get("status") != "SUCCESS" or not isinstance(
+        payload.get("pricing"), dict
+    ):
+        raise ValueError("Invalid public domain price list")
+    for product in PRODUCTS:
+        if product["category_key"] != "domains":
+            continue
+        spec = product["spec"]
+        tld, operation = spec["tld"], spec["operation"]
+        if operation not in {"registration", "renewal"} or spec["years"] != 1:
+            continue
+        prices = payload["pricing"].get(tld)
+        if not isinstance(prices, dict) or prices.get("currency", "USD") != "USD":
+            continue
+        amount = prices.get(operation)
+        if not re.fullmatch(r"\d{1,6}(?:\.\d{1,2})?", str(amount)) or not number(
+            amount
+        ):
+            continue
+        yield market(
+            product,
+            "USD",
+            rounded(number(amount) * 100),
+            "in_stock",
+            f"https://porkbun.com/tld/{tld}",
+            delivery=f"domain_{operation}",
+            tax_note="普通域名公开年价，不含优惠码；具体名称可注册性及溢价以查询为准",
+        )
+
+
 def _gpu_key(name, memory):
     gpu = str(name or "").replace(" ", "").upper().removeprefix("NVIDIA")
     gpu = gpu.replace("SXM", "").replace("PCIE", "")
-    if memory not in (None, "") and not gpu.endswith("GB"):
-        gpu += f"{Decimal(str(memory)):g}GB"
+    if memory not in (None, ""):
+        if not re.fullmatch(r"\d{1,4}(?:\.0+)?", str(memory)):
+            return None
+        vram = f"{int(Decimal(str(memory)))}GB"
+        if gpu.endswith("GB"):
+            if not gpu.endswith(vram):
+                return None
+        else:
+            gpu += vram
     return gpu
 
 
@@ -218,7 +328,9 @@ def compute(text, url):
         if p["category_key"] == "compute"
     }
     for row in rows(text):
-        if not isinstance(row, dict):
+        if not isinstance(row, dict) or row.get("fresh") is False:
+            continue
+        if row.get("pricing") not in (None, "on_demand", "spot"):
             continue
         name = (
             row.get("gpu")
@@ -273,7 +385,9 @@ def compute(text, url):
             currency,
             amount * 100 if currency == "USD" else rounded(amount * 100),
             # Catalog rows without a stock field are orderable instances.
-            stock(raw_stock) if raw_stock is not None else "in_stock",
+            stock(raw_stock)
+            if raw_stock is not None or "in_stock" in row
+            else "in_stock",
             external_link(url, row.get("url") or row.get("provider_url")),
             delivery="gpu_hour_spot" if spot else "gpu_hour",
             **extra,
@@ -283,13 +397,17 @@ def compute(text, url):
 def steam(payload, url):
     for appid, item in payload.items():
         product = GAMES.get(appid)
-        if not product or not item.get("success"):
+        if not product or not isinstance(item, dict) or item.get("success") is not True:
             continue
         data = item.get("data") or {}
+        if not isinstance(data, dict):
+            continue
         price = data.get("price_overview") or {}
         if (
             str(data.get("steam_appid", appid)) != appid
+            or not isinstance(price, dict)
             or price.get("currency") != "CNY"
+            or price.get("final") is None
         ):
             continue
         amount = number(price["final"])  # already in cents

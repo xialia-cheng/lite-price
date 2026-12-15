@@ -39,13 +39,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +75,7 @@ import com.example.ui.screens.compare.RelaySiteCard
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.CompareViewModel
 import com.example.viewmodel.QuickTabViewModel
+import java.net.URI
 import java.util.Locale
 import kotlin.math.abs
 
@@ -394,14 +398,14 @@ fun OfficialPriceQuickScreen(
     LaunchedEffect(viewModel) { viewModel.loadBenchmarks() }
     QuickTabScaffold(
         title = "定价对照",
-        subtitle = if (viewModel.isDemo) "官方地区订阅价、API 原价与中转倍率换算" else "已收录模型的官方输入人民币参考价",
+        subtitle = if (viewModel.isDemo) "官方地区订阅价、API 原价与中转倍率换算" else "美区订阅月付与模型输入价分列，币种不混算",
         badgeText = "定价 ${uiState.officialBenchmarks.size} 项",
         onBack = onBack,
         errorMessage = uiState.errorMessage,
         onRetry = viewModel::retry,
     ) {
         if (!viewModel.isDemo && uiState.officialBenchmarks.isEmpty()) {
-            item { EmptyStateCard(title = "暂无人民币参考价", subtitle = "仅展示服务端提供的人民币定价，不自行推算汇率") }
+            item { EmptyStateCard(title = "暂无参考价", subtitle = "数据由服务端提供，不自行推算汇率") }
         }
         items(
             items = uiState.officialBenchmarks,
@@ -469,6 +473,7 @@ private fun OfficialBenchmarkCard(item: OfficialPriceBenchmark) {
             style = MaterialTheme.typography.labelSmall,
             color = AppThemeTokens.colors.secondaryText,
         )
+        item.sourceUrl?.let { SourceLink(it) }
     }
 }
 
@@ -709,5 +714,69 @@ private fun SourceLatencyCard(item: SourceLatencyItem) {
                 )
             }
         }
+    }
+}
+
+@Composable
+fun LifeDealsQuickScreen(
+    viewModel: QuickTabViewModel,
+    onBack: (() -> Unit)? = null,
+) {
+    val state by viewModel.lifeDeals.collectAsStateWithLifecycle()
+    QuickTabScaffold(
+        title = "生活优惠",
+        subtitle = "活动条件和有效期以原站为准",
+        badgeText = "共 ${state.items.size} 项",
+        onBack = onBack,
+        trailingAction = {
+            IconButton(enabled = !state.loading, onClick = viewModel::refreshLifeDeals) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "刷新生活优惠")
+            }
+        },
+        errorMessage = state.error,
+        onRetry = viewModel::refreshLifeDeals,
+    ) {
+        if (state.loading) {
+            item { Text("正在加载生活优惠…", color = AppThemeTokens.colors.secondaryText) }
+        } else if (state.items.isEmpty() && state.error == null) {
+            item {
+                EmptyStateCard(
+                    title = "暂无生活优惠",
+                    subtitle = if (viewModel.isDemo) "连接服务后可查看公开活动" else "稍后可点击右上角刷新",
+                )
+            }
+        }
+        items(state.items, key = { "life:${it.id}" }) { deal ->
+            FinancialCard(contentPadding = PaddingValues(14.dp)) {
+                Text(
+                    text = listOfNotNull(deal.source, deal.publishedAt).joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AppThemeTokens.colors.secondaryText,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(deal.title, style = MaterialTheme.typography.titleMedium, color = AppThemeTokens.colors.primaryText)
+                SourceLink(deal.sourceUrl)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceLink(url: String) {
+    val handler = LocalUriHandler.current
+    val host = remember(url) { runCatching { URI(url) }.getOrNull() }
+        ?.takeIf { it.scheme == "https" && it.rawUserInfo == null }?.host ?: return
+    var failed by remember(url) { androidx.compose.runtime.mutableStateOf(false) }
+    TextButton(onClick = {
+        failed = try {
+            handler.openUri(url)
+            false
+        } catch (_: IllegalArgumentException) {
+            true
+        } catch (_: SecurityException) {
+            true
+        }
+    }) {
+        Text(if (failed) "无法打开原站 · $host" else "查看原站 · $host")
     }
 }

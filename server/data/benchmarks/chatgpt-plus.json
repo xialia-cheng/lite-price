@@ -1,0 +1,9 @@
+{
+  "region": "US",
+  "currency": "USD",
+  "period": "month",
+  "price_cents": 2000,
+  "checked_on": "2026-12-15",
+  "source_url": "https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus",
+  "note": "个人网页月付，不含 API 用量。"
+}

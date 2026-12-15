@@ -7,7 +7,7 @@ from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.parse import urlencode
 
-from app.catalog.registry import DIY_HOSTS
+from app.catalog.registry import CARD_PATHS, DIY_HOSTS
 from app.normalize.title_risk import has_credential_title
 from app.pricing.kernel import rounded
 
@@ -469,7 +469,8 @@ def membership_rows(key, entries, url):
     official = key == "quova"
     kkam = key in {"kkam", "kkam_tysqu"}
     get_goods = kkam or key == "kbb_xmang"
-    editions = EDITIONS if get_goods else BASE_EDITIONS
+    extended = get_goods or key in CARD_PATHS
+    editions = EDITIONS if extended else BASE_EDITIONS
     for row in entries:
         title = row["title"]
         compact = "".join(unicodedata.normalize("NFKC", title).casefold().split())
@@ -487,7 +488,7 @@ def membership_rows(key, entries, url):
         monthly = (
             str(days) == "30" if days is not None else ONE_MONTH.search(compact)
         ) and not OTHER_TERM.search(compact)
-        if get_goods and (bare_gpt or KKAM_VARIANT.search(compact)):
+        if extended and (bare_gpt or KKAM_VARIANT.search(compact)):
             monthly = False
         try:
             if "$" in str(row["price"]):
@@ -541,7 +542,7 @@ def membership_rows(key, entries, url):
             if get_goods:
                 extra["warranty_days"] = row.get("warranty_days")
                 extra["credential"] = bool(row.get("credential"))
-            if key in DIY_HOSTS:
+            if key in DIY_HOSTS or key in CARD_PATHS:
                 extra["credential"] = has_credential_title(compact)
             shop = "kkam" if kkam else key
             yield (

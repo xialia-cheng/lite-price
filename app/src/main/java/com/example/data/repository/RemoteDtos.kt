@@ -1,6 +1,8 @@
 package com.example.data.repository
 
 import com.example.data.model.EligibilityStatus
+import com.example.data.model.LifeDeal
+import com.example.data.model.OfficialPriceBenchmark
 import com.example.data.model.OfferDetail
 import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSummary
@@ -56,6 +58,7 @@ internal data class DealDto(
         "media", "office" -> "影音办公"
         "compute" -> "云算力"
         "games" -> "游戏"
+        "domains" -> "域名"
         else -> category
     }
 }
@@ -108,6 +111,8 @@ internal class QuoteDto(
                 "gpu_hour" -> "算力卡时"
                 "steam_cn" -> "Steam 国区"
                 "steam_us" -> "Steam 美区"
+                "domain_registration" -> "域名首年注册"
+                "domain_renewal" -> "域名续费"
                 "unknown" -> "待核验"
                 else -> delivery
             },
@@ -354,4 +359,57 @@ internal class SourceDto(
         },
         lastOk?.let { "上次成功 ${it.date()}" } ?: "暂无成功记录",
     )
+}
+
+@Serializable
+internal class LifeDealDto(
+    val id: String,
+    val title: String,
+    val source: String,
+    @SerialName("source_url") val url: String? = null,
+    @SerialName("published_at") val published: Long? = null,
+) {
+    fun display(): LifeDeal? {
+        val link = validLink(url) ?: return null
+        if (id.isBlank() || title.isBlank() || source.isBlank()) return null
+        // A discussion link, never a merchant, affiliate redirect or arbitrary deep link.
+        val uri = URI(link)
+        if (uri.port != -1 || uri.rawQuery != null || uri.rawFragment != null) return null
+        val article = when (uri.host) {
+            "www.v2ex.com" -> uri.rawPath.matches(Regex("/t/[1-9][0-9]{0,17}"))
+            "new.xianbao.fun" -> uri.rawPath.matches(Regex("/[a-zA-Z0-9_-]{1,50}/[1-9][0-9]{0,17}[.]html"))
+            else -> false
+        }
+        if (!article) return null
+        return LifeDeal(id, title, source, link, published?.takeIf { it in 1..253402300799L }?.date())
+    }
+}
+
+@Serializable
+internal class SubscriptionDto(
+    val key: String,
+    val name: String,
+    val region: String,
+    val currency: String,
+    val period: String,
+    @SerialName("price_cents") val cents: Long,
+    @SerialName("source_url") val url: String,
+    @SerialName("checked_on") val checkedOn: String,
+    val note: String,
+) {
+    fun display(): OfficialPriceBenchmark? {
+        if (key.isBlank() || name.isBlank() || cents <= 0 || region != "US" ||
+            currency != "USD" || period != "month"
+        ) return null
+        return OfficialPriceBenchmark(
+            id = "subscription:$key",
+            serviceName = name,
+            regionLabel = "美区 · USD",
+            officialPriceText = String.format(Locale.ROOT, "$%.2f / 月", cents / 100.0),
+            rmbReferenceText = "静态参考 · $checkedOn 核对",
+            billingNote = note,
+            tagText = "订阅月付",
+            sourceUrl = validLink(url) ?: return null,
+        )
+    }
 }

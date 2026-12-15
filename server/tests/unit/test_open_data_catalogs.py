@@ -188,7 +188,14 @@ def test_new_catalog_keys_use_explicit_spu_bindings():
     from app.normalize.pipeline import match
 
     retired = {"kbb", "kbb_mingyang", "kbb_6cdk", "kkam_tysqu", "quova", "sinan"}
-    assert len(PRODUCTS) == 20
+    assert (
+        len({p["key"] for p in PRODUCTS})
+        == len({p["id"] for p in PRODUCTS})
+        == len(PRODUCTS)
+    )
+    assert set(range(1, 27)) | set(range(31, 42)) | set(range(51, 61)) <= {
+        p["id"] for p in PRODUCTS
+    }
     for product in PRODUCTS:
         rules = product["bindings"]
         assert len({repr(sorted(rule.items())) for rule in rules}) == len(rules)

@@ -466,3 +466,14 @@ for table in (sources, quotes, relay_quotes):
             server_default="official",
         )
     )
+
+life_deals = Table(
+    "life_deals",
+    metadata,
+    Column("id", Text, primary_key=True),
+    Column("source_id", Integer, ForeignKey("sources.id"), nullable=False),
+    Column("title", Text, nullable=False),
+    Column("source_url", Text, nullable=False),
+    Column("published_at", Integer, nullable=False),
+    Column("expires_at", Integer, nullable=False),
+)

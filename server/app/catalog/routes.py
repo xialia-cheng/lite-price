@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
 
+from app import life_deals
 from app.auth.models import Ok
 from app.auth.routes import audit, current, ip
 from app.collectors.jobs import enqueue
@@ -28,6 +29,7 @@ from app.userdata import repository
 
 from . import models as m
 from . import query
+from .benchmarks import SubscriptionBenchmark, subscriptions
 from .registry import endpoints, library
 
 router = APIRouter(prefix="/v1")
@@ -202,6 +204,18 @@ def source_list(
         return cached(user, value, response, if_none_match)
 
 
+@router.get("/life-deals", responses=cache_responses, response_description="成功")
+def life_deal_list(
+    request: Request,
+    response: Response,
+    if_none_match: str = Header(default=None, alias="If-None-Match"),
+) -> m.LifeDeals:
+    with transaction(False) as db:
+        user = current(db, request, False)
+        value = m.LifeDeals(items=life_deals.latest(db, now()))
+        return cached(user, value, response, if_none_match)
+
+
 @router.get("/student-perks", responses=cache_responses, response_description="成功")
 def perks(
     request: Request,
@@ -212,6 +226,17 @@ def perks(
         user = current(db, request, False)
         value = m.Library(**library(now()))
         return cached(user, value, response, if_none_match)
+
+
+@router.get("/benchmarks", responses=cache_responses, response_description="成功")
+def benchmarks(
+    request: Request,
+    response: Response,
+    if_none_match: str = Header(default=None, alias="If-None-Match"),
+) -> list[SubscriptionBenchmark]:
+    with transaction(False) as db:
+        user = current(db, request, False)
+        return cached(user, subscriptions(), response, if_none_match)
 
 
 @router.get("/deals", responses=cache_responses, response_description="成功")

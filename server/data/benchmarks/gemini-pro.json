@@ -1,0 +1,9 @@
+{
+  "region": "US",
+  "currency": "USD",
+  "period": "month",
+  "price_cents": 1999,
+  "checked_on": "2026-12-15",
+  "source_url": "https://one.google.com/about/plans?gl=US&hl=en-US",
+  "note": "Google AI Pro 标准月付，不计试用或促销。"
+}

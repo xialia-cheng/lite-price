@@ -907,6 +907,46 @@ paths:
         schema:
           type: string
           title: If-None-Match
+  /v1/benchmarks:
+    get:
+      summary: 美区订阅月付静态参考（非商品报价）
+      operationId: get_v1_benchmarks
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubscriptionBenchmark'
+                title: Response Benchmarks V1 Benchmarks Get
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+          title: If-None-Match
   /v1/deals:
     get:
       summary: 默认排除高风险
@@ -1289,6 +1329,43 @@ paths:
         schema:
           type: string
           title: Model Key
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+          title: If-None-Match
+  /v1/life-deals:
+    get:
+      summary: 生活优惠原文线索（非商品报价，最多 100 条）
+      operationId: get_v1_life_deals
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifeDeals'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
       - name: If-None-Match
         in: header
         required: false
@@ -1932,6 +2009,53 @@ components:
       - spec_schema
       - enabled
       title: Category
+    SubscriptionBenchmark:
+      properties:
+        key:
+          type: string
+          title: Key
+        name:
+          type: string
+          title: Name
+        region:
+          type: string
+          const: US
+          title: Region
+        currency:
+          type: string
+          const: USD
+          title: Currency
+        period:
+          type: string
+          const: month
+          title: Period
+        price_cents:
+          type: integer
+          exclusiveMinimum: 0.0
+          title: Price Cents
+        checked_on:
+          type: string
+          format: date
+          title: Checked On
+        source_url:
+          type: string
+          pattern: ^https://
+          title: Source Url
+        note:
+          type: string
+          title: Note
+      type: object
+      required:
+      - key
+      - name
+      - region
+      - currency
+      - period
+      - price_cents
+      - checked_on
+      - source_url
+      - note
+      title: SubscriptionBenchmark
     Source:
       type: object
       properties:
@@ -2453,6 +2577,42 @@ components:
       - effective_ratio
       - rates
       title: Calculation
+    LifeDeal:
+      properties:
+        id:
+          type: string
+          title: Id
+        title:
+          type: string
+          title: Title
+        source:
+          type: string
+          title: Source
+        source_url:
+          type: string
+          title: Source Url
+        published_at:
+          type: integer
+          title: Published At
+      type: object
+      required:
+      - id
+      - title
+      - source
+      - source_url
+      - published_at
+      title: LifeDeal
+    LifeDeals:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/LifeDeal'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: LifeDeals
     Perk:
       type: object
       properties:

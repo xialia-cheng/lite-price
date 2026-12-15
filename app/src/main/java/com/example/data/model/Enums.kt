@@ -99,4 +99,7 @@ enum class QuickTabId(val label: String, val route: String) {
 
     @SerialName("latency")
     LATENCY("测速", "tab_latency"),
+
+    @SerialName("life_deals")
+    LIFE_DEALS("生活", "tab_life_deals"),
 }

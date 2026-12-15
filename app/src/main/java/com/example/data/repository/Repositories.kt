@@ -6,6 +6,7 @@ import com.example.data.model.AppUpdateInfo
 import com.example.data.model.EligibilityStatus
 import com.example.data.model.FavoriteOfferItem
 import com.example.data.model.LatencyCheckResult
+import com.example.data.model.LifeDeal
 import com.example.data.model.LocalRelayKey
 import com.example.data.model.OfferDetail
 import com.example.data.model.OfferFilterState
@@ -21,6 +22,7 @@ import com.example.data.model.UserAccount
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 
 interface AuthRepository {
     val isDemo: Boolean get() = true
@@ -47,6 +49,7 @@ interface PriceRepository {
     suspend fun refreshMarket(): Result<Unit> = refreshFavoritesSnapshot()
     fun observeRelaySites(onlyFeatured: Boolean): Flow<List<RelaySite>>
     fun observeOfficialPriceBenchmarks(): Flow<List<OfficialPriceBenchmark>>
+    fun observeLifeDeals(): Flow<List<LifeDeal>> = flowOf(emptyList())
     fun observePurchasedOrders(): Flow<List<PurchasedOrderItem>>
     fun observeSourceLatencies(): Flow<List<SourceLatencyItem>>
     suspend fun pingAllSources(): Result<Unit>

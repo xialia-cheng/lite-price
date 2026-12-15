@@ -1,0 +1,9 @@
+{
+  "region": "US",
+  "currency": "USD",
+  "period": "month",
+  "price_cents": 2000,
+  "checked_on": "2026-12-15",
+  "source_url": "https://www.perplexity.ai/hub",
+  "note": "个人月付，不按年付折算。"
+}

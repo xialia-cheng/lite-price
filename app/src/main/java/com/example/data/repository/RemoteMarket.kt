@@ -269,12 +269,20 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     }
 
     suspend fun benchmarks(): List<OfficialPriceBenchmark> = coroutineScope {
-        // There is no region-pricing feed in V1. Only query discovered model keys,
-        // not hard-coded services, and never substitute USD for a missing CNY reference.
+        // Older servers only expose model pricing. Keep USD subscriptions in
+        // a separate namespace and never use them to fill missing CNY values.
+        val subscriptions = async {
+            try {
+                api.get<List<SubscriptionDto>>("/v1/benchmarks")
+                    .mapNotNull { it.display() }.distinctBy { it.id }
+            } catch (e: ServiceError) {
+                if (e.status == 404) emptyList() else throw e
+            }
+        }
         val models = api.get<PageDto<SearchDto>>("/v1/search?q=&limit=50").items
             .filter { it.type == "model" && it.key.isNotBlank() && '/' !in it.key && it.key !in listOf(".", "..") }
             .distinctBy { it.key }.take(6)
-        models.map { model -> async {
+        val modelPrices = models.map { model -> async {
             val rank = slots.withPermit { api.get<RankingDto>("/v1/relay/models/${encode(model.key)}") }
             val price = rank.input?.yuan() ?: return@async null
             OfficialPriceBenchmark(
@@ -282,6 +290,15 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
                 "每百万输入 token，人民币", "API 定价",
             )
         } }.awaitAll().filterNotNull()
+        (subscriptions.await() + modelPrices).distinctBy { it.id }
+    }
+
+    fun lifeDeals() = try {
+        api.get<PageDto<LifeDealDto>>("/v1/life-deals").items
+            .mapNotNull { it.display() }.distinctBy { it.id }
+    } catch (e: ServiceError) {
+        if (e.status != 404) throw e
+        throw ServiceError(404, "当前服务器暂不支持生活优惠")
     }
 
     suspend fun orders() = api.pages<LedgerDto>("/v1/ledger").map { it.display(now()) }
@@ -366,6 +383,9 @@ internal class MarketRepository(
 
     override fun observeOfficialPriceBenchmarks() =
         route(emptyList(), { demo.observeOfficialPriceBenchmarks() }) { flow { emit(benchmarks()) } }
+
+    override fun observeLifeDeals() =
+        route(emptyList(), { demo.observeLifeDeals() }) { flow { emit(lifeDeals()) } }
 
     override fun observePurchasedOrders(): Flow<List<PurchasedOrderItem>> =
         route(emptyList(), { demo.observePurchasedOrders() }) { flow { emit(orders()) } }
