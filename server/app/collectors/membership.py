@@ -6,6 +6,7 @@ import unicodedata
 from decimal import Decimal
 from html.parser import HTMLParser
 
+from app.normalize.title_risk import has_credential_title
 from app.pricing.kernel import rounded
 
 from .catalogs import number, public_link, stock
@@ -320,10 +321,7 @@ def _kkam_listing(row):
 
     direct = any(word in compact for word in ("直充", "直冲", "代充"))
     cdk = any(word in compact for word in ("卡密", "兑换码", "激活码", "cdk"))
-    credential = any(
-        w in compact
-        for w in ("凭据", "成品号", "共享", "账号", "帐号", "账户", "独享号")
-    )
+    credential = has_credential_title(compact)
     return {
         "title": title.strip(),
         "id": uid,

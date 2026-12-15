@@ -122,3 +122,55 @@ def test_xmang_reclassifies_legacy_gid_in_place(client, monkeypatch):
         assert new.id == old.id
         assert new.spec_match == "nonstandard"
         assert new.merchant_key == "kbb_xmang:1"
+
+
+@pytest.mark.parametrize(
+    ("title", "days", "flags"),
+    [
+        ("【账号直充】爱奇艺黄金会员月卡", 30, []),
+        ("【帐号直充】爱奇艺黄金会员月卡", 30, []),
+        ("【账号直冲】爱奇艺黄金会员月卡", 30, []),
+        ("【帐号直冲】爱奇艺黄金会员月卡", 30, []),
+        ("【账户直充】爱奇艺黄金会员月卡", 30, []),
+        ("【账号自动】爱奇艺黄金会员月卡", 30, []),
+        ("【账号充值】爱奇艺黄金会员月卡", 30, []),
+        ("【充到账号】爱奇艺黄金会员月卡", 30, []),
+        ("【直充账号】爱奇艺黄金会员月卡", 30, []),
+        ("【填账号】爱奇艺黄金会员月卡", 30, []),
+        ("【充账号】爱奇艺黄金会员月卡", 30, []),
+        ("【充手机号】爱奇艺黄金会员月卡", 30, []),
+        ("【充手机号】爱奇艺黄金会员7天", None, ["nonstandard"]),
+    ],
+)
+def test_xmang_buyer_topups_keep_public_url(title, days, flags):
+    [(_, row)] = parse(goods(title))
+    assert row["credential"] is False
+    assert row["source_url"] == "https://xmang.cc/"
+    assert row["duration_days"] == days
+    assert row["risk_flags"] == flags
+    assert match("kbb_xmang", row)["key"] == "iqiyi"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "【成品号】爱奇艺会员",
+        "优酷会员SVIP共享号5-7天",
+        "爱奇艺黄金会员月卡账号",
+        "【账号直充】爱奇艺黄金会员月卡共享",
+        "【账号直充】爱奇艺黄金会员月卡卖号",
+    ],
+)
+def test_xmang_real_credentials_never_keep_public_url(title):
+    [(_, row)] = parse(goods(title))
+    assert row["credential"] is True
+    assert row["source_url"] is None
+
+
+
+def test_xmang_unmapped_shared_youku_is_credential_before_spu_filter():
+    item = goods("优酷SVIP共享号5-7天")
+    [listing] = listings("kkam", json.dumps({"goodsList": [item]}))
+    assert listing["credential"] is True
+    assert listing["url"] is None
+    assert parse(item) == []

@@ -120,8 +120,9 @@ def test_pipeline(enabled):
         x["lowest_cents"] is None for x in get("deals?section=high_risk")["items"]
     )
     assert get("admin/unmatched")["items"][0]["raw_title"] == "未收录"
-    assert get("admin/collector-runs")["items"][0]["matched_count"] == 4
-    assert get("spu/2")["quotes"][0]["spec_match"] == "nonstandard"
+    assert get("admin/collector-runs")["items"][0]["matched_count"] == 3
+    # Carpool titles are credential offers and must not appear under standard SPUs.
+    assert get("spu/2")["quotes"] == []
     assert get("search?q=ChatGPT")["items"][0]["key"] == "1"
     collect("aiprice")
     with engine.connect() as db:

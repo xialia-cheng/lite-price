@@ -19,6 +19,7 @@ from app.core.schema import (
     spu_daily_stats,
 )
 from app.normalize.policy import anchors, collection_source, market_rows
+from app.normalize.title_risk import has_credential_title
 from app.pricing import fx, kernel
 
 ZONE = ZoneInfo("Asia/Shanghai")
@@ -117,13 +118,12 @@ def snapshot(db, sid, t, revoked=()):
 def _stage(db, source, row, t, unchanged, pending, counts=None):
     verified = min(t, row.get("source_timestamp") or t)
     product = match(source.key, row)
-    title = norm(
-        row["title"]
-        + " "
-        + str(row.get("delivery", ""))
-        + " "
-        + str(row.get("product_key", ""))
+    title_fields = (
+        norm(row["title"]),
+        norm(str(row.get("delivery", ""))),
+        norm(str(row.get("product_key", ""))),
     )
+    title = "".join(title_fields)
     flags = set(row.get("risk_flags", []))
     terms = title + norm(str(row.get("coupon_note", "")))
     if "自付" in terms:
@@ -133,17 +133,9 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     credential = bool(
         row.get("credential")
         or "credential" in flags
+        or has_credential_title(title_fields[0])
         or any(
-            s in title
-            for s in (
-                "成品号",
-                "账号",
-                "帐号",
-                "共享",
-                "account",
-                "shared",
-                "credential",
-            )
+            has_credential_title(field, allow_topup=False) for field in title_fields[1:]
         )
         or product
         and product["risk_level"] == "high"
