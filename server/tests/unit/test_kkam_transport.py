@@ -15,6 +15,7 @@ from app.core.config import settings
 URL = "https://vip.kkam.cn/inside/getGoods"
 MIRROR = "https://tysqu.com/inside/getGoods"
 GOODS = Path("tests/fixtures/batch3/kkam_goods.json")
+NULL_PAGE = {"cutPage": {"AllCount": 0}, "goodsList": None}
 
 
 @pytest.fixture
@@ -49,6 +50,8 @@ def test_keywords_first_page_only_and_dedup(clock, monkeypatch):
         assert page == ("NowPage", "1") and size == ("EveryPage", "20")
         assert word[0] == "keyWord"
         seen.append((clock[0], word[1]))
+        if word[1] == "GPT":
+            return httpx.Response(200, json=NULL_PAGE)
         if word[1] in {"腾讯视频", "优酷"}:
             return httpx.Response(200, content=GOODS.read_bytes())
         return httpx.Response(
@@ -92,12 +95,13 @@ def test_keywords_first_page_only_and_dedup(clock, monkeypatch):
     assert {"term": "腾讯音乐", "count": 1} in quality["unmatched_top"]
 
 
-def test_all_empty_only_fails_after_final_keyword(clock):
+@pytest.mark.parametrize("page", [{"data": {"goodsList": []}}, NULL_PAGE])
+def test_all_empty_only_fails_after_final_keyword(clock, page):
     seen = []
 
     def send(request):
         seen.append(request)
-        return httpx.Response(200, json={"data": {"goodsList": []}})
+        return httpx.Response(200, json=page)
 
     with (
         httpx.Client(transport=httpx.MockTransport(send)) as client,
@@ -105,6 +109,18 @@ def test_all_empty_only_fails_after_final_keyword(clock):
     ):
         adapters.collect("kkam", [URL], client)
     assert len(seen) == 16
+
+
+@pytest.mark.parametrize("page", [{"cutPage": {"AllCount": 0}}, {"goodsList": {}}])
+def test_invalid_page_is_not_an_empty_search(clock, page):
+    def send(request):
+        return httpx.Response(200, json=page)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+        pytest.raises(PublicListingsUnavailable, match="json_no_list"),
+    ):
+        adapters.collect("kkam", [URL], client)
 
 
 def test_unmatched_terms_are_bounded_and_redacted(clock):

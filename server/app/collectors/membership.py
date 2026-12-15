@@ -357,6 +357,9 @@ def listings(template, text):
             break
         if template == "kkam" and "goodsList" in payload:
             payload = payload["goodsList"]
+            # KKAM uses null instead of [] for searches with no hits.
+            if payload is None:
+                return
             break
         payload = first(
             payload,
