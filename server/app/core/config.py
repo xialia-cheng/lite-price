@@ -1,7 +1,65 @@
+import re
+from ipaddress import ip_address
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def public_review_ip(host: str) -> bool:
+    addr = ip_address(host)
+    return (
+        addr.is_global
+        and not addr.is_multicast
+        and not addr.is_reserved
+        and not addr.is_unspecified
+        and not getattr(addr, "ipv4_mapped", None)
+        and not getattr(addr, "sixtofour", None)
+    )
+
+
+def valid_review_base(base: str) -> bool:
+    """No network at config/API startup. The worker pins a public IP per request."""
+    if (
+        not base.startswith("https://")
+        or not base.isascii()
+        or any(c.isspace() or not c.isprintable() or c in "?#%@\\" for c in base)
+    ):
+        return False
+    try:
+        url = urlsplit(base)
+        host = url.hostname
+        if (
+            not host
+            or len(host) > 253
+            or url.port == 0
+            or url.netloc.endswith(":")
+            or not re.fullmatch(r"(?:/[\w.~-]+)*/?", url.path)
+            or any(part in (".", "..") for part in url.path.split("/"))
+        ):
+            return False
+    except ValueError:
+        return False
+    try:
+        return public_review_ip(host)
+    except ValueError:
+        return bool(
+            re.fullmatch(
+                r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host
+            )
+            and not host.endswith(
+                (
+                    ".localhost",
+                    ".local",
+                    ".internal",
+                    ".lan",
+                    ".home",
+                    ".arpa",
+                    ".onion",
+                )
+            )
+        )
 
 
 class Settings(BaseSettings):
@@ -20,6 +78,12 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     admin_email: str = ""
     collector_enabled: bool = False
+    ai_review_enabled: bool = False
+    ai_api_base: str = Field(default="", repr=False)
+    ai_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
+    ai_model: str = ""
+    ai_review_batch_size: int = 20
+    ai_review_timeout_s: float = 15.0
     aiprice_lowest_url: str = "https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/kawang-lowest.json"
     aiprice_official_url: str = "https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/official-price.json"
     new_api_base: str = ""
@@ -80,6 +144,30 @@ class Settings(BaseSettings):
     backup_passphrase: SecretStr = SecretStr("")
     log_level: str = "INFO"
 
+    @field_validator(
+        "ai_review_enabled", "ai_review_batch_size", "ai_review_timeout_s", mode="wrap"
+    )
+    @classmethod
+    def parse_optional_review(cls, value, handler, info):
+        # Optional classifier mistakes must not take down the API or worker.
+        try:
+            return handler(value)
+        except ValidationError:
+            return False if info.field_name == "ai_review_enabled" else 0
+
+    def review_configured(self) -> bool:
+        key = self.ai_api_key.get_secret_value()
+        return (
+            self.ai_review_enabled
+            and 1 <= self.ai_review_batch_size <= 100
+            and 0 < self.ai_review_timeout_s <= 120
+            and bool(self.ai_model.strip())
+            and bool(key.strip())
+            and key.isascii()
+            and key.isprintable()
+            and valid_review_base(self.ai_api_base)
+        )
+
     @model_validator(mode="after")
     def validate_config(self):
         if len(self.jwt_secret.get_secret_value().encode()) < 32:
@@ -98,6 +186,8 @@ class Settings(BaseSettings):
             raise ValueError("Missing SMTP settings")
         if self.mail_provider == "resend" and not self.mail_api_key:
             raise ValueError("Missing MAIL_API_KEY")
+        if not self.review_configured():
+            self.ai_review_enabled = False
         return self
 
 

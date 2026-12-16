@@ -477,3 +477,15 @@ life_deals = Table(
     Column("published_at", Integer, nullable=False),
     Column("expires_at", Integer, nullable=False),
 )
+
+ai_review_cache = Table(
+    "ai_review_cache",
+    metadata,
+    Column("content_hash", Text, primary_key=True),
+    Column("verdict", Text, nullable=False),
+    CheckConstraint("verdict IN ('accept', 'reject', 'review')"),
+    Column("suggested_spu_key", Text),
+    Column("category", Text),
+    Column("reason", Text, nullable=False),
+    Column("reviewed_at", Integer, nullable=False),
+)

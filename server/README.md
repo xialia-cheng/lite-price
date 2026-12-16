@@ -29,7 +29,7 @@ uv run uvicorn app.main:app --no-access-log
 
 ## Batch 2 采集与核验
 
-升级前备份数据库，运行 alembic upgrade head 应到 0004。启动时写入品类、SPU、来源和人工库版本。SPU 数字 ID 及 key 在 Git 中固定，移除后归档，不得复用。调整 YAML 或 JSON 后重建镜像并重启两个进程。
+升级前备份数据库，运行 alembic upgrade head 应到 0005。启动时写入品类、SPU、来源和人工库版本。SPU 数字 ID 及 key 在 Git 中固定，移除后归档，不得复用。调整 YAML 或 JSON 后重建镜像并重启两个进程。
 
 默认 COLLECTOR_ENABLED=false。仅在核实公开访问权限和授权范围后启用。每个部署运行一个 worker。后台手动采集返回成功表示已排队，约 15 秒轮询一次，状态查看 /v1/admin/collector-runs。熔断后每天探活，恢复后回原计划。
 
@@ -98,3 +98,12 @@ Quova、KBB、KBB Mingyang、KBB 6CDK、KKAM Tysqu 已退役。对应旧环境�
 
 - 会员目录解析失败时，管理员可在采集记录的 error_summary 查看 html_no_cards、json_no_list、invalid_payload、no_matching_products 或 access_restricted。shape 仅保留开头 120 字符内的常见 HTML 标签名或 JSON 标点。受限页面不记录内容。sources.last_error 仍为短错误类型或 HTTP 状态。
 - AI价网的 freshness.quote_counts 统计本轮报价，不含官方锚点。matched 是归一化后的不同报价数，rankable 是经过信任与价格校验的可排榜数。其余字段按原因计数，未出现代表零。凭据或共享账号不会进入推荐。公开快照中的 GPT Plus 为 11.50 元，低于 104 元锚点的 30%，计入 below_anchor。Cursor 缺少 Pro 规格，计入 unmatched。两种人民币字段均按元转分，无需美元汇率。
+
+
+## Worker 异步 AI 审核（可选）
+
+默认关闭。迁移到唯一 head `0005` 后，按 `.env.example` 配置 `AI_REVIEW_ENABLED=true`、`AI_API_BASE`（公网 HTTPS API 根路径，通常以 `/v1` 结尾）、`AI_MODEL` 和 `AI_API_KEY`，重启 worker。兼容端点须支持 `POST /chat/completions` 和严格 JSON Schema。密钥仅在运行环境注入，不放入 URL、采集参数或版本库。
+
+- 单 worker 每分钟调度一次，最多一个并发批次；`AI_REVIEW_BATCH_SIZE` 默认 20，`AI_REVIEW_TIMEOUT_S` 默认 15 秒。仅审核启用来源的未匹配报价和最新至多 100 条有效生活线索。凭据类先经硬规则拦截；检测到联系方式、密钥等敏感模式的标题不外发。只发送规范化公开标题、来源类型、币种和内容哈希，以及分类与正常 SPU 白名单。不发送原始响应、链接、用户数据或价格。
+- 缓存键为规范化标题、来源类型、币种的 SHA-256。生活线索使用独立的 `life_deal` / `XXX`，已折成人民币分的报价默认按 CNY。可在 `ai_review_cache` 查看 `suggested_spu_key` 和 `category`；建议仅供维护者核验，绝不代替显式绑定，不改已匹配记录、官方定价或推荐。拒绝的未匹配报价转为 `rejected`；生活优惠查询只读本地，按当前标题过滤已拒绝记录，未审核不等待网络。
+- 配置缺失时不调度；超时、429 或结果不符合协议时沿用原规则，不缓存失败结果，冷却 5 分钟再尝试。审查操作写入 `audit_log` 的 `ai_review` 事件，仅含批次哈希、统计和回退标志，不含原文、密钥或请求地址。关闭开关后不再发起新审核，已确认的拒绝结果仍然生效。

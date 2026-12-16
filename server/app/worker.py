@@ -25,6 +25,7 @@ from app.core.schema import (
 )
 from app.core.security import now
 from app.normalize.pipeline import snapshot
+from app.normalize.review_worker import review_pending
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,10 @@ def register_jobs(scheduler):
     with transaction() as db:
         sync(db)
     scheduler.add_job(daily, "cron", hour=23, minute=55, max_instances=1)
+    if settings.review_configured():
+        scheduler.add_job(
+            review_pending, "interval", minutes=1, max_instances=1, coalesce=True
+        )
     if settings.collector_enabled:
         scheduler.add_job(dispatch, "interval", seconds=15, max_instances=1)
         for i, (key, urls) in enumerate(endpoints().items()):
@@ -100,6 +105,7 @@ def report_job_failure(event):
 if __name__ == "__main__":
     logging.basicConfig(level=settings.log_level, format="%(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     # APScheduler's default executor logs full exception traces, which can include
     # request URLs or DB parameters. Emit only the class from its error event.
     logging.getLogger("apscheduler.executors").setLevel(logging.CRITICAL)

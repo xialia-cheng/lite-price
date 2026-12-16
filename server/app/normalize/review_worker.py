@@ -1,0 +1,188 @@
+"""Optional, single-worker review. No price, source binding or SPU is ever written."""
+
+import json
+import logging
+from collections import Counter
+
+from sqlalchemy import insert, select, update
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+from app import life_deals
+from app.catalog.registry import meta, set_meta
+from app.core.config import settings
+from app.core.db import transaction
+from app.core.schema import ai_review_cache, audit_log, raw_offers, sources
+from app.core.security import now
+from app.normalize import ai_review
+from app.normalize.title_risk import has_credential_title
+
+logger = logging.getLogger(__name__)
+CURSOR = "ai_review:raw_cursor"
+COOLDOWN = "ai_review:retry_at"
+OFFSET = "ai_review:retry_offset"
+PAGE = 250
+
+
+def _unmatched():
+    r = raw_offers.c
+    return (
+        select(
+            r.id,
+            r.raw_title,
+            sources.c.type.label("source_type"),
+            r.raw_payload["currency"].as_string().label("currency"),
+        )
+        .join(sources)
+        .where(
+            r.normalize_status == "unmatched",
+            r.spu_id.is_(None),
+            sources.c.enabled == 1,
+        )
+    )
+
+
+def _raw_key(row):
+    # The current collector pipeline converts to CNY cents before staging.
+    currency = row.currency or "CNY"
+    if (
+        not isinstance(currency, str)
+        or len(currency) != 3
+        or not (currency.isascii() and currency.isalpha())
+    ):
+        return None
+    return ai_review.content_hash(row.raw_title, row.source_type, currency.upper())
+
+
+def _batch(db, t, cursor):
+    # Keyset paging advances past duplicate, already reviewed and unsafe titles.
+    # The life feed itself is bounded to 100 live headlines. Review it first as
+    # its lifetime is considerably shorter than that of an unmatched raw row.
+    raw = db.execute(
+        _unmatched()
+        .where(raw_offers.c.id > cursor)
+        .order_by(raw_offers.c.id)
+        .limit(PAGE)
+    ).all()
+    candidates = {}
+    raw_keys = {}
+    blocked = set()
+
+    def add(key, title, source_type, currency):
+        if key and ai_review.safe_title(title):
+            candidates[key] = dict(
+                id=key, title=title, source_type=source_type, currency=currency
+            )
+
+    for row in life_deals.active(db, t):
+        title = ai_review.normalize_title(row["title"])
+        if not has_credential_title(title, allow_topup=False):
+            add(life_deals.review_key(title), title, "life_deal", "XXX")
+    for row in raw:
+        title = ai_review.normalize_title(row.raw_title)
+        if has_credential_title(title):
+            blocked.add(row.id)
+            continue
+        key = _raw_key(row)
+        if key:
+            raw_keys[row.id] = key
+            add(key, title, row.source_type, (row.currency or "CNY").upper())
+
+    c = ai_review_cache.c
+    hits = dict(
+        db.execute(
+            select(c.content_hash, c.verdict).where(c.content_hash.in_(candidates))
+        ).all()
+    )
+    pending = [v for k, v in candidates.items() if k not in hits]
+    # Rotate past a malformed batch after cooldown, including short-lived
+    # headlines, rather than letting one bad response starve the entire queue.
+    offset = int(meta(db, OFFSET, 0)) % len(pending) if pending else 0
+    batch = (pending[offset:] + pending[:offset])[: settings.ai_review_batch_size]
+    # Stay on this page until all misses have been handled. Subsequent ticks
+    # take the next batch from the cache-filtered list, not the same prefix.
+    after = (
+        cursor if len(pending) > len(batch) else (raw[-1].id if len(raw) == PAGE else 0)
+    )
+    return batch, hits, raw_keys, blocked, after, offset
+
+
+def _reject(db, blocked, raw_keys, verdicts):
+    ids = blocked | {i for i, k in raw_keys.items() if verdicts.get(k) == "reject"}
+    if not ids:
+        return 0
+    # Collection/cleanup may have run during inference. Recheck the current
+    # identity and state under the short write lock, not just a reusable row ID.
+    valid = [
+        row.id
+        for row in db.execute(_unmatched().where(raw_offers.c.id.in_(ids)))
+        if has_credential_title(ai_review.normalize_title(row.raw_title))
+        or (row.id in raw_keys and raw_keys[row.id] == _raw_key(row))
+    ]
+    if valid:
+        db.execute(
+            update(raw_offers)
+            .where(raw_offers.c.id.in_(valid))
+            .values(normalize_status="rejected")
+        )
+    return len(valid)
+
+
+def _tick(transport):
+    t = now()
+    with transaction(False) as db:
+        if int(meta(db, COOLDOWN, 0)) > t:
+            return
+        cursor = int(meta(db, CURSOR, 0))
+        batch, hits, raw_keys, blocked, after, offset = _batch(db, t, cursor)
+
+    # APScheduler owns a background thread. Never hold *any* DB connection or
+    # lock across the outbound call. Failure never manufactures a cache hit.
+    results = ai_review.review_batch(batch, transport=transport) if batch else {}
+    if (
+        not batch
+        and not blocked
+        and after == cursor
+        and not any(hits.get(key) == "reject" for key in raw_keys.values())
+    ):
+        return
+    t = now()
+    with transaction() as db:
+        if batch and not results:
+            set_meta(db, COOLDOWN, t + 300)
+            set_meta(db, OFFSET, offset + len(batch))
+        elif batch and offset:
+            set_meta(db, OFFSET, 0)
+        if after != cursor:
+            set_meta(db, CURSOR, after)
+        if results:
+            db.execute(
+                sqlite_insert(ai_review_cache).on_conflict_do_nothing(),
+                [dict(content_hash=k, reviewed_at=t, **v) for k, v in results.items()],
+            )
+        verdicts = {**hits, **{k: v["verdict"] for k, v in results.items()}}
+        rejected = _reject(db, blocked, raw_keys, verdicts)
+        if batch or rejected:
+            # No raw data, provider text, URLs, exception messages or credentials.
+            detail = dict(
+                hashes=[item["id"] for item in batch],
+                verdicts=Counter(v["verdict"] for v in results.values()),
+                rejected_raw=rejected,
+                fallback=bool(batch and not results),
+            )
+            db.execute(
+                insert(audit_log).values(
+                    action="ai_review",
+                    ip="worker",
+                    created_at=t,
+                    detail=json.dumps(detail),
+                )
+            )
+
+
+def review_pending(*, transport=None):
+    """One bounded background batch. On failure leave the rules in control."""
+    try:
+        if settings.review_configured():
+            _tick(transport)
+    except Exception:  # noqa: BLE001 - never log provider or SQL exception text.
+        logger.warning("ai_review_unavailable")
