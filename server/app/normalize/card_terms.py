@@ -15,15 +15,26 @@ _PERIODS = {
 _TERM = re.compile(
     "|".join(f"(?P<{k}>{pattern})" for k, (_, pattern) in _PERIODS.items())
 )
-_DELIVERY = re.compile(r"^(?:账号直充|直充|卡密|cdk)|(?:账号直充|直充|卡密|cdk)$")
+_DELIVERY = re.compile(
+    r"^(?:账号直充|官方直充|极速直充|直充|卡密|cdk)|(?:账号直充|官方直充|极速直充|直充|卡密|cdk)$"
+)
+_SAFE_WRAPPER_PREFIX = re.compile(
+    r"^(?:【(?:账号直充|官方直充|极速直充|官充|直充|官方正品|自动发货|自动发卡|自动发码|链接兑换|秒充|卡密|现货)】)+"
+)
+_SAFE_WRAPPER_SUFFIX = re.compile(
+    r"(?:[-—丨|]*(?:充手机号|填手机号|直充手机号|接口直充|官方直充|账号直充|官方正品|自动发[货卡码]|秒充))+$"
+)
+_TERM_BRACKETS = re.compile(
+    r"[『【\[（(]("
+    + "|".join(f"(?:{pattern})" for _, pattern in _PERIODS.values())
+    + r")[』】\]）)]"
+)
 
 
 def period(compact):
-    matches = list(_TERM.finditer(compact))
-    # A single SKU cannot establish its period by listing multiple options.
-    if len(matches) == 1:
-        return matches[0].lastgroup
-    return None
+    groups = {m.lastgroup for m in _TERM.finditer(compact)}
+    # A single SKU cannot establish its period by listing multiple distinct options.
+    return next(iter(groups)) if len(groups) == 1 else None
 
 
 def card_duration(compact):
@@ -51,7 +62,9 @@ def exact_card_key(compact):
     unit = period(compact)
     if not unit:
         return None
-    bare = _DELIVERY.sub("", compact)
+    cleaned = _SAFE_WRAPPER_SUFFIX.sub("", _SAFE_WRAPPER_PREFIX.sub("", compact))
+    cleaned = _TERM_BRACKETS.sub(r"\1", cleaned)
+    bare = _DELIVERY.sub("", cleaned)
     plan = _TERM.sub("", bare)
     if not (bare.startswith(plan) or bare.endswith(plan)):
         return None

@@ -1,0 +1,46 @@
+{
+  "plans": [
+    {
+      "planCode": "vps-starter-1-2-20",
+      "pricings": [
+        {
+          "mode": "default",
+          "capacities": [
+            "renew"
+          ],
+          "interval": 1,
+          "intervalUnit": "month",
+          "price": 420000000
+        }
+      ]
+    },
+    {
+      "planCode": "vps-essential-2-4-80",
+      "pricings": [
+        {
+          "mode": "default",
+          "capacities": [
+            "renew"
+          ],
+          "interval": 1,
+          "intervalUnit": "month",
+          "price": 1470000000
+        }
+      ]
+    },
+    {
+      "planCode": "vps-comfort-4-8-160",
+      "pricings": [
+        {
+          "mode": "default",
+          "capacities": [
+            "renew"
+          ],
+          "interval": 1,
+          "intervalUnit": "month",
+          "price": 2730000000
+        }
+      ]
+    }
+  ]
+}

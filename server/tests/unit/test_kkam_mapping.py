@@ -41,7 +41,7 @@ def test_public_gpt_page_is_not_six_plus_offers():
 
 
 def test_unconfirmed_tier_cannot_be_promoted_by_month_or_delivery_words():
-    [(_, offer), (_, unbound)] = parse(
+    [(_, offer), (_, pro_offer)] = parse(
         item("chat GPT 单月直充"),
         item("chat GPT 生图积分 月卡"),
         item("chat GPT Pro 月卡"),
@@ -49,8 +49,12 @@ def test_unconfirmed_tier_cannot_be_promoted_by_month_or_delivery_words():
     )
     assert offer["product_key"] == "chatgpt-plus"
     assert offer["risk_flags"] == ["nonstandard"]
-    assert unbound["title"] == "chat GPT Pro 月卡"
-    assert unbound["product_key"] is None and match("kkam", unbound) is None
+    assert pro_offer["title"] == "chat GPT Pro 月卡"
+    assert (
+        pro_offer["product_key"] == "chatgpt-pro"
+        and match("kkam", pro_offer)["key"] == "chatgpt-pro"
+    )
+    assert not parse(item("百度网盘 企业版 月卡"))
 
 
 def test_synthetic_guest_rows_ignore_wholesale_and_stock_counters():
@@ -83,11 +87,11 @@ def test_all_standard_editions_have_bindings_and_monthly_matches():
         and p["spec"].get("duration_days") == 30
         and any(rule["source"] == key for rule in p["bindings"])
     ]
-    assert len(monthly) == 16
+    assert len(monthly) == 79
     assert set(EDITIONS) == {p["key"] for p in monthly}
     data = {"goodsList": [item(p["name"] + " 月卡", Gid=p["id"]) for p in monthly]}
     offers = [row for _, row in memberships(key, json.dumps(data), URL)]
-    assert [match(key, o)["id"] for o in offers] == list(range(1, 17))
+    assert [match(key, o)["id"] for o in offers] == [p["id"] for p in monthly]
     assert all(o["duration_days"] == 30 and not o["risk_flags"] for o in offers)
 
 

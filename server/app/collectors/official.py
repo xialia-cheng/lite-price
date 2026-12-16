@@ -33,6 +33,8 @@ STORE_APPS = {
         {
             "优酷视频连续包月VIP会员": "youku-recurring",
             "优酷VIP连续包月": "youku-recurring",
+            "月度VIP": "youku",
+            "SVIP会员连续包月": "youku-svip-recurring",
         },
     ),
     "bilibili": (
@@ -80,6 +82,86 @@ STORE_APPS = {
             "WPS超级会员连续包月": "wps-premium-recurring",
         },
     ),
+    "aliyun": (
+        "阿里云盘",
+        "阿里云盘/id1494661473",
+        {
+            "会员连续包月": "aliyun-vip-recurring",
+            "阿里云盘会员单月": "aliyun-vip",
+            "阿里云盘超级会员单月": "aliyun-svip",
+            "超级会员连续包月": "aliyun-svip-recurring",
+        },
+    ),
+    "xunlei": (
+        "迅雷",
+        "迅雷-高速传输-网盘-4k原画/id1503466530",
+        {
+            "白金会员连续包月(1个月)": "xunlei-vip-recurring",
+            "白金会员连续包月": "xunlei-vip-recurring",
+            "1个月白金会员": "xunlei-vip",
+            "1个月超级会员": "xunlei-svip",
+            "超级会员连续包月(1个月)": "xunlei-svip-recurring",
+        },
+    ),
+    "115": (
+        "115生活",
+        "115生活/id1446829613",
+        {
+            "月费VIP": "115-vip",
+            "连续包月VIP": "115-vip-recurring",
+            "年费VIP": "115-vip-annual",
+        },
+    ),
+    "kugou": (
+        "酷狗音乐",
+        "酷狗音乐-就是歌多/id472208016",
+        {
+            "豪华VIP-连续包月": "kugou-deluxe-vip-recurring",
+            "连续包月豪华VIP": "kugou-deluxe-vip-recurring",
+            "一个月豪华VIP¥18.00": "kugou-deluxe-vip",
+        },
+    ),
+    "kuwo": (
+        "酷我音乐",
+        "酷我音乐-好音质用酷我/id588673713",
+        {
+            "豪华VIP-连续包月": "kuwo-deluxe-vip-recurring",
+            "酷我音乐豪华VIP自动包月": "kuwo-deluxe-vip-recurring",
+        },
+    ),
+    "ximalaya": (
+        "喜马拉雅",
+        "喜马拉雅-听书社区-电台有声小说相声评书/id876336838",
+        {
+            "喜马拉雅会员连续包月": "ximalaya-vip-recurring",
+            "会员连续包月": "ximalaya-vip-recurring",
+            "1个月喜马拉雅VIP": "ximalaya-vip",
+        },
+    ),
+    "baidu_wenku": (
+        "百度文库",
+        "百度文库-全能ai内容获取及创作/id426340811",
+        {
+            "连续包月VIP": "baidu-wenku-vip-recurring",
+            "12个月VIP": "baidu-wenku-vip-annual",
+        },
+    ),
+    "weread": (
+        "微信读书",
+        "微信读书/id952059546",
+        {
+            "付费会员卡连续包月": "weread-vip-recurring",
+            "付费会员月卡 30天畅读全场出版书和有声内容,尊享付费会员专属特权。": "weread-vip",
+        },
+    ),
+    "zhihu": (
+        "知乎",
+        "知乎/id432274380",
+        {
+            "盐选会员月卡(1 个月)": "zhihu-yanxuan",
+            "盐选会员连续月卡(1 个月)": "zhihu-yanxuan-recurring",
+        },
+    ),
 }
 
 OFFICIAL_SITES = {
@@ -111,6 +193,23 @@ OFFICIAL_SITES = {
         "微软中国 Microsoft 365",
         "https://www.microsoft.com/zh-cn/microsoft-365/buy/compare-all-microsoft-365-products",
         "CN",
+    ),
+    "official_microsoft_us": Site(
+        "Microsoft 365 US",
+        "https://www.microsoft.com/en-us/microsoft-365/buy/compare-all-microsoft-365-products",
+        "US",
+    ),
+    "official_apple_music_cn": Site(
+        "Apple Music 中国区", "https://www.apple.com.cn/apple-music/", "CN"
+    ),
+    "official_apple_music_us": Site(
+        "Apple Music US", "https://www.apple.com/apple-music/", "US"
+    ),
+    "official_spotify_us": Site(
+        "Spotify Premium US", "https://www.spotify.com/us/premium/", "US"
+    ),
+    "official_netflix_us": Site(
+        "Netflix US", "https://help.netflix.com/en/node/24926", "US"
     ),
     **{
         f"official_ios_{key}": Site(
@@ -236,6 +335,58 @@ def _prices(key, text):
             yield from rows(
                 "Annual Price" + annual * 4, *(plan + "-annual" for plan in plans)
             )
+    elif key == "official_microsoft_us":
+        for label, product in (
+            ("Personal", "microsoft-365"),
+            ("Family", "microsoft-365-family"),
+        ):
+            yield from rows(
+                "Microsoft 365 "
+                + label
+                + r" \$"
+                + money
+                + r"(?:/month| \$[0-9]{1,4}(?:\.[0-9]{1,2})?/first month) \$"
+                + money
+                + r"(?:/year| \$[0-9]{1,4}(?:\.[0-9]{1,2})?/first year)",
+                product,
+                product + "-annual",
+            )
+    elif key == "official_apple_music_cn":
+        yield from rows(r"个人 [^。]{1,40}?随后每月收费 RMB\s*" + money, "apple-music")
+        yield from rows(
+            r"家庭 [^。]{1,40}?随后每月收费 RMB\s*" + money, "apple-music-family"
+        )
+    elif key == "official_apple_music_us":
+        yield from rows(
+            r"\bIndividual [^.\n]{1,50}?then \$" + money + r"\s*/\s*month\b",
+            "apple-music",
+        )
+        yield from rows(
+            r"\bFamily [^.\n]{1,50}?then \$" + money + r"\s*/\s*month\b",
+            "apple-music-family",
+        )
+    elif key == "official_spotify_us":
+        yield from rows(
+            r"Premium Individual [^$]{0,40}\$0 for [0-9]+ months? (?:then )?\$"
+            + money
+            + r"\s*(?:/\s*month|per month)\b",
+            "spotify-individual",
+        )
+        yield from rows(
+            r"Premium Individual \$" + money + r"\s*(?:/\s*month|per month)\b",
+            "spotify-individual",
+        )
+        yield from rows(
+            r"Premium Family \$" + money + r"\s*(?:/\s*month|per month)\b",
+            "spotify-family",
+        )
+    elif key == "official_netflix_us" and "Pricing (US Dollar)" in text:
+        yield from rows(
+            r"⟦ Standard : \$" + money + r"\s*/\s*month\b", "netflix-standard"
+        )
+        yield from rows(
+            r"⟦ Premium : \$" + money + r"\s*/\s*month\b", "netflix-premium"
+        )
 
 
 def parse(key, html):

@@ -1,5 +1,6 @@
 """Public catalogs only. Return typed records, never authenticated sessions."""
 
+import json
 import random
 import time
 from collections import Counter
@@ -780,15 +781,85 @@ def collect(key, urls, client, official_url="", *, quality=None, probe=False):
             )
         )
     if key == "steam":
-        params = {
+        rows = []
+        appids = list(catalogs.GAMES)
+        for i in range(0, len(appids), 50):
+            chunk = appids[i : i + 50]
+            q = {
+                **params,
+                "appids": ",".join(chunk),
+                "cc": "cn",
+                "filters": "price_overview",
+            }
+            rows.extend(catalogs.steam(adapter.read(urls[0], params=q), urls[0]))
+        return rows
+    if key == "gog":
+        q = {
             **params,
-            "appids": ",".join(catalogs.GAMES),
-            "cc": "cn",
-            "filters": "price_overview",
+            "ids": ",".join(catalogs.GOG_GAMES),
+            "countryCode": "CN",
+            "currency": "CNY",
         }
-        return list(catalogs.steam(adapter.read(urls[0], params=params), urls[0]))
+        return list(catalogs.gog(adapter.read(urls[0], params=q), urls[0]))
     if key == "porkbun":
         return list(catalogs.porkbun(adapter.read(urls[0], decimal_json=True)))
+    if key == "dnsimple":
+        return list(
+            catalogs.dnsimple(adapter.read(urls[0], params=params, text=True), urls[0])
+        )
+    if key == "namecom":
+        return list(
+            catalogs.namecom(adapter.read(urls[0], params=params, text=True), urls[0])
+        )
+    if key == "shadeform":
+        return list(
+            catalogs.shadeform(
+                adapter.read(urls[0], params=params, decimal_json=True), urls[0]
+            )
+        )
+    if key == "vast_ai":
+        q = {
+            **params,
+            "q": json.dumps(
+                {
+                    "verified": {"eq": True},
+                    "rentable": {"eq": True},
+                    "rented": {"eq": False},
+                    "num_gpus": {"eq": 1},
+                    "limit": 200,
+                }
+            ),
+        }
+        return list(
+            catalogs.vast_ai(
+                adapter.read(urls[0], params=q, decimal_json=True), urls[0]
+            )
+        )
+    if key == "vultr":
+        return list(
+            catalogs.vultr(
+                adapter.read(urls[0], params=params, decimal_json=True), urls[0]
+            )
+        )
+    if key == "linode":
+        return list(
+            catalogs.linode(
+                adapter.read(urls[0], params=params, decimal_json=True), urls[0]
+            )
+        )
+    if key == "aws_lightsail":
+        return list(
+            catalogs.aws_lightsail(
+                adapter.read(urls[0], params=params, decimal_json=True), urls[0]
+            )
+        )
+    if key == "ovh_vps":
+        q = {**params, "ovhSubsidiary": "US"}
+        return list(
+            catalogs.ovh_vps(
+                adapter.read(urls[0], params=q, decimal_json=True), urls[0]
+            )
+        )
     if key == "tokenprice":
         return list(catalogs.tokenprice(adapter.read(urls[0], text=True), quality))
     if key == "cheapshark":

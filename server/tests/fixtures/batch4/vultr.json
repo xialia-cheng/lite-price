@@ -1,0 +1,44 @@
+{
+  "plans": [
+    {
+      "id": "vc2-1c-1gb",
+      "type": "vc2",
+      "vcpu_count": 1,
+      "ram": 1024,
+      "disk": 25,
+      "monthly_cost": 5
+    },
+    {
+      "id": "vc2-1c-2gb",
+      "type": "vc2",
+      "vcpu_count": 1,
+      "ram": 2048,
+      "disk": 55,
+      "monthly_cost": 10
+    },
+    {
+      "id": "vc2-2c-4gb",
+      "type": "vc2",
+      "vcpu_count": 2,
+      "ram": 4096,
+      "disk": 80,
+      "monthly_cost": 20
+    },
+    {
+      "id": "vc2-6c-16gb",
+      "type": "vc2",
+      "vcpu_count": 6,
+      "ram": 16384,
+      "disk": 320,
+      "monthly_cost": 80
+    },
+    {
+      "id": "vc2-1c-0.5gb-free",
+      "type": "vc2",
+      "vcpu_count": 1,
+      "ram": 512,
+      "disk": 10,
+      "monthly_cost": 0
+    }
+  ]
+}

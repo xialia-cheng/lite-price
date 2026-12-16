@@ -87,3 +87,13 @@ CARD_HTML_SEARCHES='{"classic.example":{"template":"dujiao_classic","path":"/goo
 - `academicgate.org`、`catcard.uk` 的 `/api/products` 按游客 `price` 元价解析；`ikunlove.best` 的 `/api/shop/products` 按 `data.products` 的 `priceCents` 分价解析。两类均只接受明确 CNY 声明，`search` 关键词与返回标题不符时中止。无游客价、需登录、非 CNY、凭据或联系方式不采集。这里记录的是受支持的响应格式，不代表所有部署均实测可用。
 - 每站首轮只发 1 次非空关键词 GET（第 1 页、最多 20 项、最多 512 KiB）；有有效商品才进入次日正常调度。无效结构、空探测、403/404、重定向或超时记录 `probe_unavailable` 并静默禁用。普通同步、重启、关闭再开启总开关都不会清除此状态。首轮遇 429/5xx 不立即重试，按原熔断策略处理。转正后 AI 每轮最多 8 个词，国内会员最多 15 个词，整轮含重试最多 50 请求，每词含重试最多 4 次，按域名每日一轮且请求间隔至少 5 秒。
 - 采集成功与可比价并非同义。新站无来源显式绑定时先保留为未匹配候选，只有经过现有 AI 审核、价格与规格校验的真实游客报价才进入可比价池。
+
+## 大规模公开无密钥源与直绑扩充（2026-12-16）
+
+- 新增 9 个合法公开、无需登录密钥的 T1 数据源（匿名 `GET`、`follow_redirects=False`、`Accept-Encoding: identity`、单站间隔 >= 5s、单轮 <= 50 次请求），默认在 `config.py` 中启用（仍受总开关 `COLLECTOR_ENABLED` 控制，`.env` 设为空字符串可独立关闭）：
+  - **游戏**：`gog`（`https://api.gog.com/products/prices?countryCode=CN&currency=CNY`，按 `GOG_GAMES` 精确 1:1 映射 20 款国区人民币游戏，`delivery="GOG 国区"`）；`steam`（默认开启，按每批 50 个 `appid` 请求扩展至 100 款游戏）与 `cheapshark`（默认开启）。
+  - **GPU 算力**：`shadeform`（`https://api.shadeform.ai/v1/instances/types`，仅单卡正整数美分时价）与 `vast_ai`（`https://console.vast.ai/api/v0/bundles/`，仅 `verification=verified`、`rentable=true` 单卡、显存 <=8% 容差对齐，按最便宜前 3 个认证节点入库，`delivery="算力市场卡时"`），保留严格显存校验（`a100-40gb-hour` 与 `a100-80gb-hour` 严格隔离）。
+  - **域名**：`dnsimple`（`https://dnsimple.com/tlds` 标准 1 年注册与续费价，`delivery` 分别为 `"域名托管注册"` / `"域名托管续费"`）与 `namecom`（`https://www.name.com/pricing` 首页公开标准注册价，绝不把划线原价推断为续费价，`delivery="Name.com 注册"`）。`cfdomainpricing.com` 因需外部脚本或非结构化维护而不纳入 T1 排榜。
+  - **VPS 月付**：`vultr`（VC2 常规月付，含 1c1g 至 6c16g）、`linode`（nanode/standard 常规月付）、`aws_lightsail`（`us-east-1` 标准 Linux IPv4 套餐按 744h 月封顶计算）、`ovh_vps`（`ovhSubsidiary=US` 默认月续费价，独立 `delivery="OVHcloud 月付"` 分组避免与美系云厂商横向触发误杀）。
+- 目录 `spu_mapping.yaml` 扩至 435 个 SPU（保持既有 ID `1–605` 不变），为精确规格直绑的 `kkam` / `kbb_xmang` / 内置 62 个发卡站补齐显式绑定，模糊/短期/凭据类标题仍留 `unmatched` 或高风险隔离；Dujiao-Next/ACG 对“20/100/200/500美元套餐”标题额外施加 `price >= tier * 3` 人民币底线校验，严防美元数字直接当人民币入库。
+

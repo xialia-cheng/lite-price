@@ -19,15 +19,25 @@ def read(name):
 
 def test_mofcloud_fields_and_vram_guard():
     records = list(catalogs.compute(read("mofcloud.csv"), "https://raw.example/x.csv"))
-    # 40GB and 2-GPU rows never match the A100 80GB single-card SPU.
+    # 2-GPU rows stay excluded; 40GB matches a100-40gb-hour and never a100-80gb-hour.
     assert [r["merchant_key"] for _, r in records] == [
         "ExampleCloud:gpu.1x",
+        "ExampleCloud:gpu.40",
         "CnCloud:ecs.gn7e",
     ]
-    usd, cny = records[0][1], records[1][1]
-    assert (usd["currency"], usd["price_minor"]) == ("USD", Decimal("150.00"))
-    assert usd["source_url"] == "https://example.com/a100-80"
-    assert usd["stock_status"] == "in_stock"
+    usd80, usd40, cny = records[0][1], records[1][1], records[2][1]
+    assert (usd80["product_key"], usd80["currency"], usd80["price_minor"]) == (
+        "a100-80gb-hour",
+        "USD",
+        Decimal("150.00"),
+    )
+    assert (usd40["product_key"], usd40["currency"], usd40["price_minor"]) == (
+        "a100-40gb-hour",
+        "USD",
+        Decimal("90.00"),
+    )
+    assert usd80["source_url"] == "https://example.com/a100-80"
+    assert usd80["stock_status"] == "in_stock"
     # Native leg is used only when the USD leg is empty.
     assert (cny["currency"], cny["price_minor"]) == ("CNY", 1069)
 
@@ -36,13 +46,16 @@ def test_united_compute_offers_and_spot_variant():
     records = list(
         catalogs.compute(read("united_compute.json"), "https://raw.example/x.json")
     )
-    assert len(records) == 2
-    on_demand, spot = records[0][1], records[1][1]
+    assert len(records) == 3
+    on_demand, spot, a100_40 = records[0][1], records[1][1], records[2][1]
     assert on_demand["delivery"] == "gpu_hour"
     assert on_demand["price_minor"] == Decimal("125.00")
     assert on_demand["stock_status"] == "in_stock"
     assert spot["delivery"] == "gpu_hour_spot"
     assert spot["spec_match"] == "variant"
+    assert a100_40["product_key"] == "a100-40gb-hour"
+    assert a100_40["price_minor"] == Decimal("70.00")
+    assert a100_40["stock_status"] == "out_of_stock"
 
 
 def test_sinan_floor_and_relay_rows():

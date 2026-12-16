@@ -1,0 +1,68 @@
+{
+  "instance_types": [
+    {
+      "cloud": "lambdalabs",
+      "shade_instance_type": "gpu_1x_h100_pcie",
+      "hourly_price": 249,
+      "configuration": {
+        "gpu_type": "H100_PCIE",
+        "num_gpus": 1,
+        "vram_per_gpu_in_gb": 80
+      },
+      "availability": [
+        {
+          "region": "us-east-1",
+          "available": true
+        }
+      ]
+    },
+    {
+      "cloud": "nebius",
+      "shade_instance_type": "gpu_1x_a100_80g",
+      "hourly_price": 159,
+      "configuration": {
+        "gpu_type": "A100_80G",
+        "num_gpus": 1,
+        "vram_per_gpu_in_gb": 80
+      },
+      "availability": [
+        {
+          "region": "eu-north1",
+          "available": true
+        }
+      ]
+    },
+    {
+      "cloud": "imwt",
+      "shade_instance_type": "A6000x8",
+      "hourly_price": 424,
+      "configuration": {
+        "gpu_type": "A6000",
+        "num_gpus": 8,
+        "vram_per_gpu_in_gb": 48
+      },
+      "availability": [
+        {
+          "region": "us-west-1",
+          "available": true
+        }
+      ]
+    },
+    {
+      "cloud": "datacrunch",
+      "shade_instance_type": "rtx4090_1x",
+      "hourly_price": 59,
+      "configuration": {
+        "gpu_type": "RTX4090",
+        "num_gpus": 1,
+        "vram_per_gpu_in_gb": 24
+      },
+      "availability": [
+        {
+          "region": "fin-01",
+          "available": true
+        }
+      ]
+    }
+  ]
+}

@@ -173,10 +173,15 @@ def test_xmang_real_credentials_never_keep_public_url(title):
     assert row["source_url"] is None
 
 
-
 def test_xmang_unmapped_shared_youku_is_credential_before_spu_filter():
-    item = goods("优酷SVIP共享号5-7天")
-    [listing] = listings("kkam", json.dumps({"goodsList": [item]}))
+    mapped = goods("优酷SVIP共享号5-7天")
+    [listing] = listings("kkam", json.dumps({"goodsList": [mapped]}))
     assert listing["credential"] is True
     assert listing["url"] is None
-    assert parse(item) == []
+    [(_, row)] = parse(mapped)
+    assert row["credential"] is True and row["source_url"] is None
+    unmapped = goods("优酷少儿VIP共享号5-7天")
+    [unmapped_listing] = listings("kkam", json.dumps({"goodsList": [unmapped]}))
+    assert unmapped_listing["credential"] is True
+    assert unmapped_listing["url"] is None
+    assert parse(unmapped) == []

@@ -41,6 +41,14 @@ def match(source, row):
         # Use only canonical DIY product IDs. Preserve the merchant identity
         # on the raw row, quote, attribution and daily lock.
         source = "cccsup"
+    elif source in registry.ACG_FAKA_HOSTS:
+        source = "acg_faka"
+    elif (
+        source in registry.DUJIAO_NEXT_HOSTS
+        or source in registry.PUBLIC_PRODUCTS_HOSTS
+        or source in registry.IKUNLOVE_HOSTS
+    ):
+        source = "dujiao_next"
     title = norm(row["title"])
     matches = []
     for product in PRODUCTS:
@@ -140,7 +148,19 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     terms = title + norm(str(row.get("coupon_note", "")))
     if "自付" in terms:
         flags.update(("bait", "self_pay"))
-    if any(word in terms for word in ("首月", "限新", "新客专享", "新用户专享")):
+    if any(
+        word in terms
+        for word in (
+            "首月",
+            "限新",
+            "新客专享",
+            "新用户专享",
+            "一号一次",
+            "限购一次",
+            "限充一次",
+            "新号专享",
+        )
+    ):
         flags.update(("bait", "first_month"))
     credential = bool(
         row.get("credential")

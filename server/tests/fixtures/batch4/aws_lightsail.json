@@ -1,0 +1,48 @@
+{
+  "products": {
+    "SKU1": {
+      "attributes": {
+        "usagetype": "USE1-BundleUsage:1GB",
+        "groupDescription": "Number of Lightsail Instance hours"
+      }
+    },
+    "SKU2": {
+      "attributes": {
+        "usagetype": "USE1-BundleUsage:4GB",
+        "groupDescription": "Number of Lightsail Instance hours"
+      }
+    },
+    "SKU_WIN": {
+      "attributes": {
+        "usagetype": "USE1-BundleUsage:4GB_win",
+        "groupDescription": "Windows bundle hours"
+      }
+    }
+  },
+  "terms": {
+    "OnDemand": {
+      "SKU1": {
+        "SKU1.TERM": {
+          "priceDimensions": {
+            "DIM": {
+              "pricePerUnit": {
+                "USD": "0.0094000000"
+              }
+            }
+          }
+        }
+      },
+      "SKU2": {
+        "SKU2.TERM": {
+          "priceDimensions": {
+            "DIM": {
+              "pricePerUnit": {
+                "USD": "0.0322500000"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

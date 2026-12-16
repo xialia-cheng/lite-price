@@ -282,6 +282,18 @@ def relay_endpoints():
     return out
 
 
+_NEW_OPEN_PUBLIC = (
+    "gog",
+    "shadeform",
+    "vast_ai",
+    "dnsimple",
+    "namecom",
+    "vultr",
+    "linode",
+    "aws_lightsail",
+    "ovh_vps",
+)
+
 OPEN = {
     *OFFICIAL_SITES,
     "frankfurter",
@@ -295,6 +307,7 @@ OPEN = {
     "steam",
     "cheapshark",
     "porkbun",
+    *_NEW_OPEN_PUBLIC,
 }
 
 
@@ -315,7 +328,7 @@ def validate_url(key, url):
     ):
         raise ValueError("Expected public HTTPS URL without credentials")
     if (
-        key in {"porkbun", "tokenprice", *CUSTOM_RELAYS}
+        key in {"porkbun", "tokenprice", *CUSTOM_RELAYS, *_NEW_OPEN_PUBLIC}
         and url != Settings.model_fields[key + "_url"].default
     ):
         raise ValueError("Unexpected public pricing URL")
@@ -381,6 +394,7 @@ def endpoints(*, invalid=None):
                 "steam",
                 "cheapshark",
                 "porkbun",
+                *_NEW_OPEN_PUBLIC,
                 "otter",
                 "otter_github",
                 "tokenprice",
@@ -537,10 +551,19 @@ def sync(db, source_key=None):
         **{k: f"{name} · 公开优惠线索，非商品报价" for k, name in FEED_NAMES.items()},
         "steam": "Steam · 商店地区价",
         "cheapshark": "CheapShark · Steam 美元商店价",
+        "gog": "GOG · 国区人民币官方直购价",
+        "shadeform": "Shadeform · GPU 云市场单卡按量小时价",
+        "vast_ai": "Vast.ai · 已认证可租单卡市场实时小时价",
         "otter": "水獭 shuita.xyz · llms.txt 订阅参考底价（署名引用）",
         "otter_github": "水獭 GitHub 同步 · 仅校验",
         "tokenprice": "TokenPrice · https://tokenprice.cc/relay/gpt · 人民币/百万词元，仅校验",
         "porkbun": "Porkbun · 非溢价域名公开注册及续费年价（不含优惠码）",
+        "dnsimple": "DNSimple · 公开 TLD 列表标准注册及续费年价",
+        "namecom": "Name.com · 公开标准域名注册年价",
+        "vultr": "Vultr · 常规云主机官方月付价",
+        "linode": "Akamai Linode · 标准云主机官方月付价",
+        "aws_lightsail": "AWS Lightsail · Linux 套餐月上限价",
+        "ovh_vps": "OVHcloud US · VPS 官方月付续费价",
         "dujiao_next": "Dujiao-Next · 会员游客展示价",
         "acg_faka": "acg-faka · 会员游客展示价",
         **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},

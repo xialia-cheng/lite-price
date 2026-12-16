@@ -23,29 +23,162 @@ BASE_EDITIONS = {
     "baidu-svip": ("百度网盘超级会员", "百度网盘svip"),
     "bilibili": ("哔哩哔哩大会员", "b站大会员", "bilibili大会员"),
 }
-# Only KKAM has bindings for all 16 monthly subscriptions. Do not expand
-# Quova's official anchors or the other shops by inference.
+# Only KKAM/XMang/card catalogs have bindings for all standard monthly editions.
+# Do not expand BASE_EDITIONS (used by unextended DIY shops / AI review tests).
 EDITIONS = {
     **BASE_EDITIONS,
     "baidu-svip": (*BASE_EDITIONS["baidu-svip"], "百度网盘vip升级svip"),
     "chatgpt-plus": ("chatgptplus", "gptplus"),
+    "chatgpt-go": ("chatgptgo", "gptgo"),
+    "chatgpt-pro": ("chatgptpro",),
+    "chatgpt-pro-100": (
+        "chatgptpro100",
+        "gptpro100",
+        "chatgpt5x100美",
+        "chatgptpro5x100美",
+    ),
+    "chatgpt-pro-200": (
+        "chatgptpro200",
+        "gptpro200",
+        "chatgpt200美",
+        "chatgpt10x200美",
+        "chatgptpro10x200美",
+    ),
+    "chatgpt-pro-500": (
+        "chatgptpro500",
+        "gptpro500",
+        "chatgpt25x500美",
+        "chatgptpro25x500美",
+    ),
+    "chatgpt-team": ("chatgptteam", "gptteam", "chatgptbusiness"),
     "claude-pro": ("claudepro",),
+    "claude-max-5x": ("claudemax5x", "claudemax5倍"),
+    "claude-max-20x": ("claudemax20x", "claudemax20倍"),
+    "claude-ultra": ("claudeultra",),
+    "claude-team": ("claudeteam", "claude团队版"),
     "cursor-pro": ("cursorpro",),
-    "gemini-pro": ("geminipro", "googleaipro"),
+    "cursor-ultra": ("cursorultra",),
+    "gemini-pro": ("geminipro", "googleaipro", "geminiadvanced", "googleaiadvanced"),
+    "gemini-plus": ("geminiplus", "googleaiplus"),
+    "gemini-ultra": ("geminiultra", "googleaiultra"),
     "perplexity-pro": ("perplexitypro",),
+    "perplexity-max": ("perplexitymax",),
+    "supergrok": (
+        "supergrok",
+        "grokpremium",
+        "grokplus",
+        "grokpro",
+        "grok会员",
+        "xgrok",
+    ),
+    "grok-super": ("groksuper",),
+    "grok-ultra": ("grokultra",),
+    "x-premium": ("xpremium", "twitterblue"),
+    "github-copilot-pro": ("githubcopilotpro", "githubcopilot专业版"),
+    "github-copilot-pro-plus": (
+        "githubcopilotpro+",
+        "githubcopilotproplus",
+        "githubcopilot专业增强版",
+    ),
+    "github-copilot-max": ("githubcopilotmax", "githubcopilot旗舰版"),
+    "midjourney-basic": ("midjourneybasic", "midjourney基础版", "mjbasic", "mj基础版"),
+    "midjourney-standard": (
+        "midjourneystandard",
+        "midjourney标准版",
+        "mjstandard",
+        "mj标准版",
+    ),
+    "midjourney-pro": ("midjourneypro", "midjourney专业版", "mjpro", "mj专业版"),
+    "midjourney-mega": ("midjourneymega", "midjourney旗舰版", "mjmega", "mj旗舰版"),
+    "windsurf-pro": ("windsurfpro", "windsurf专业版"),
+    "notion-business": ("notionbusiness", "notion商业版"),
+    "notion-ai": ("notionai附加包", "notionaiaddon"),
     "quark-vip": ("夸克网盘会员", "夸克网盘vip", "夸克会员", "夸克vip"),
+    "quark-svip": ("夸克网盘超级会员", "夸克网盘svip", "夸克超级会员", "夸克svip"),
     "aliyun-vip": ("阿里云盘会员", "阿里云盘vip"),
-    "xunlei-vip": ("迅雷会员", "迅雷vip"),
+    "aliyun-svip": ("阿里云盘超级会员", "阿里云盘svip"),
+    "xunlei-vip": ("迅雷会员", "迅雷vip", "迅雷白金会员"),
+    "xunlei-svip": ("迅雷超级会员", "迅雷svip"),
+    "115-vip": ("115网盘vip", "115网盘会员", "115会员", "115vip"),
     "wps-pro": ("wps超级会员pro", "wpspro"),
+    "wps-premium": ("wps超级会员", "wpssupervip"),
     "notion-plus": ("notionplus",),
     "microsoft-365": ("microsoft365个人版", "微软365个人版", "office365个人版"),
+    "microsoft-365-family": ("microsoft365家庭版", "微软365家庭版", "office365家庭版"),
+    "baidu-wenku-vip": ("百度文库vip", "百度文库会员"),
+    "baidu-wenku-svip": ("百度文库超级会员", "百度文库svip"),
+    "jinshan-docs-vip": ("金山文档会员", "金山文档vip"),
+    "tencent-docs-vip": ("腾讯文档会员", "腾讯文档vip"),
     "tencent-video": (
         *BASE_EDITIONS["tencent-video"],
         "腾讯视频超级会员",
         "腾讯视频svip",
     ),
     "youku": ("优酷vip", "优酷会员"),
+    "youku-svip": ("优酷svip", "优酷超级会员", "优酷会员svip"),
+    "iqiyi-platinum": ("爱奇艺白金",),
+    "iqiyi-diamond": ("爱奇艺钻石", "爱奇艺星钻"),
+    "mango-tv-vip": ("芒果tvvip", "芒果tv会员"),
+    "mango-tv-all": ("芒果tv全屏",),
+    "bilibili-tv": ("哔哩哔哩电视大会员", "b站电视大会员"),
+    "bilibili-tv-joint": ("哔哩哔哩电视大会员联合", "b站电视联合会员"),
+    "qq-music-green-deluxe": (
+        "qq音乐绿钻豪华版",
+        "qq音乐豪华绿钻",
+        "qq音乐-qq豪华绿钻",
+        "qq音乐qq豪华绿钻",
+    ),
+    "qq-music-svip": ("qq音乐超级会员", "qq音乐svip"),
+    "netease-cloud-black-vip": (
+        "网易云音乐黑胶vip",
+        "网易云黑胶vip",
+        "网易云音乐黑胶会员",
+    ),
+    "netease-cloud-svip": ("网易云音乐黑胶svip", "网易云黑胶svip"),
+    "kugou-deluxe-vip": ("酷狗音乐豪华vip", "酷狗豪华vip"),
+    "kuwo-deluxe-vip": ("酷我音乐豪华vip", "酷我豪华vip"),
+    "ximalaya-vip": ("喜马拉雅vip", "喜马拉雅会员"),
+    "ximalaya-svip": ("喜马拉雅超级会员", "喜马拉雅svip"),
+    "apple-music": ("applemusic个人版", "苹果音乐个人版"),
+    "apple-music-family": ("applemusic家庭版", "苹果音乐家庭版"),
+    "spotify-individual": ("spotifypremium个人版", "spotify个人版"),
+    "spotify-family": ("spotifypremium家庭版", "spotify家庭版"),
+    "netflix-standard": ("netflix标准版", "网飞标准版"),
+    "netflix-premium": ("netflix高级版", "网飞高级版"),
+    "weread-vip": ("微信读书付费会员", "微信读书会员"),
+    "zhihu-yanxuan": ("知乎盐选会员", "知乎盐选"),
+    "meituan-vip": ("美团外卖会员", "美团外卖vip"),
+    "eleme-vip": ("饿了么超级吃货卡", "饿了么吃货卡"),
 }
+_EDITION_EXCLUDES = {
+    "iqiyi": ("白金", "星钻", "钻石"),
+    "youku": ("svip", "超级会员"),
+    "mango-tv-vip": ("全屏",),
+    "bilibili": ("电视", "tv"),
+    "bilibili-tv": ("联合",),
+    "qq-music-green-deluxe": ("超级会员", "svip"),
+    "netease-cloud-black-vip": ("svip",),
+    "quark-vip": ("超级会员", "svip"),
+    "aliyun-vip": ("超级会员", "svip"),
+    "xunlei-vip": ("超级会员", "svip"),
+    "baidu-wenku-vip": ("超级会员", "svip"),
+    "wps-premium": ("pro",),
+    "ximalaya-vip": ("超级会员", "svip"),
+    "chatgpt-pro": ("100", "200", "500", "5x", "10x", "25x", "5倍", "10倍", "25倍"),
+    "github-copilot-pro": ("pro+", "proplus", "增强版", "max"),
+    "perplexity-pro": ("max",),
+}
+
+
+def _match_editions(editions, compact):
+    return [
+        k
+        for k, words in editions.items()
+        if any(w in compact for w in words)
+        and not any(ex in compact for ex in _EDITION_EXCLUDES.get(k, ()))
+    ]
+
+
 KKAM_BARE_GPT = re.compile(r"chatgpt(?:会员|单月|1个?月|30天|月卡|直充|代充|卡密|cdk)*")
 KKAM_VARIANT = re.compile(
     r"[两二三四五六七八九十]+个?月|(?:包|[一二两三四五六七八九十0-9])(?:年|季|周)"
@@ -481,9 +614,23 @@ def annual_shopping_key(compact):
     return None
 
 
-def term_text(compact):
-    # A Max tier is not a multibuy. Do not remove other multipliers (e.g. 月卡×2).
-    return re.sub(r"claudemax(?:5|20)[x×倍]", "claudeplan", compact)
+def term_text(compact, product_key=None):
+    # A Max/Pro/Ultra tier multiplier is not a multibuy. Do not remove other multipliers (e.g. 月卡×2).
+    compact = re.sub(r"claudemax(?:5|20)[x×倍]", "claudeplan", compact)
+    compact = re.sub(r"geminiultra(?:5|20)[x×倍]", "geminiultraplan", compact)
+    if "chatgpt" in compact or "gpt" in compact:
+        compact = re.sub(
+            r"(?<![0-9])(?:5|10|25)[x×倍](?![0-9]|个?月|年|季|天|份|张)",
+            "gpttier",
+            compact,
+        )
+    if product_key in ("chatgpt-pro-100", "chatgpt-pro-200", "chatgpt-pro-500"):
+        compact = re.sub(
+            r"((?:chatgpt|gpt)(?:pro)?)(?:100|200|500)", r"\1tier", compact
+        )
+    if product_key in ("iqiyi-platinum", "iqiyi-diamond"):
+        compact = compact.replace("白金", "platinum").replace("钻石", "diamond")
+    return compact
 
 
 _REVIEW_NAMES = {
@@ -503,6 +650,7 @@ def review_editions(compact):
         key
         for key, aliases in _REVIEW_NAMES.items()
         if any(word in compact for word in (*aliases, *EDITIONS.get(key, ())))
+        and not any(ex in compact for ex in _EDITION_EXCLUDES.get(key, ()))
     }
 
 
@@ -517,9 +665,7 @@ def membership_rows(key, entries, url):
     for row in entries:
         title = row["title"]
         compact = "".join(unicodedata.normalize("NFKC", title).casefold().split())
-        products = [
-            k for k, words in editions.items() if any(w in compact for w in words)
-        ]
+        products = _match_editions(editions, compact)
         # Do not inherit the price binding of a shorter or different edition.
         # KKAM retains its existing observation-only auto-renewal policy.
         exact_key = exact_card_key(compact) if not official else None
@@ -563,13 +709,35 @@ def membership_rows(key, entries, url):
             )
         ):
             continue
-        terms = term_text(compact)
+        terms = term_text(compact, products[0] if products else None)
         monthly = (
             str(days) == "30"
             if days is not None
             else ONE_MONTH.search(terms) or (not official and "月付" in terms)
         ) and not OTHER_TERM.search(terms)
-        if not official and (bare_gpt or KKAM_VARIANT.search(terms)):
+        if (
+            not official
+            and (bare_gpt or KKAM_VARIANT.search(terms))
+            and not (
+                # Matched family/team/Pro+ editions must not be penalized solely by the keyword in their own SPU name.
+                products
+                and products[0]
+                in {
+                    "chatgpt-team",
+                    "claude-team",
+                    "microsoft-365-family",
+                    "apple-music-family",
+                    "spotify-family",
+                    "bilibili-tv-joint",
+                    "github-copilot-pro-plus",
+                }
+                and not re.search(
+                    r"[两二三四五六七八九十]+个?月|(?:包|[一二两三四五六七八九十0-9])(?:年|季|周)"
+                    r"|连包|续费包月|自动扣费|联名|企业版|尊享版|代下|解析|升级|补差",
+                    terms,
+                )
+            )
+        ):
             monthly = False
         duration = (
             365
