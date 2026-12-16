@@ -29,7 +29,9 @@ class MailSender:
                 httpx.post(
                     "https://api.resend.com/emails",
                     headers={
-                        "Authorization": "Bearer " + cfg.mail_api_key.get_secret_value()
+                        "Authorization": "Bearer "
+                        + cfg.mail_api_key.get_secret_value(),
+                        "User-Agent": "LitePrice/1.0",
                     },
                     json={
                         "from": cfg.mail_from,
