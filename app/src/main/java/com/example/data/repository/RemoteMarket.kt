@@ -14,12 +14,14 @@ import com.example.data.model.RiskLevel
 import com.example.data.model.SourceLatencyItem
 import com.example.data.model.StudentPerk
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,7 +78,7 @@ private class Recent<T : Any> {
 
     suspend fun get(force: Boolean = false, load: suspend () -> T): T = mutex.withLock {
         val current = value
-        if (!force && current != null && System.nanoTime() - at < 15_000_000_000L) return@withLock current
+        if (!force && current != null && System.nanoTime() - at < 120_000_000_000L) return@withLock current
         currentCoroutineContext().ensureActive()
         load().also {
             value = it
@@ -127,7 +129,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     private suspend fun detailRow(id: Long): DetailDto {
         val holder = synchronized(details) {
             details.getOrPut(id) { Recent() }.also {
-                if (details.size > 100) details.remove(details.keys.first())
+                if (details.size > 500) details.remove(details.keys.first())
             }
         }
         return holder.get {
@@ -142,15 +144,35 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     private suspend fun <T : Any> resolve(ids: List<Long>, map: (DetailDto) -> T?): List<T> = coroutineScope {
         // The deals feed has no source_url. Fetch only matching SPUs, in bounded groups, rather
         // than trusting a server aggregate that may include credential or null-URL offers.
-        ids.distinct().map { id ->
-                async {
+        val first429 = AtomicReference<ServiceError?>(null)
+        val results = ids.distinct().map { id ->
+            async {
+                try {
+                    map(detailRow(id))
+                } catch (e: ServiceError) {
+                    if (e.status == 404) return@async null
+                    if (e.status != 429) throw e
+
+                    // Retry once outside the request slot so other details can make progress.
+                    delay(400L + (id % 5) * 100L)
                     try {
                         map(detailRow(id))
-                    } catch (e: ServiceError) {
-                        if (e.status == 404) null else throw e
+                    } catch (retryErr: ServiceError) {
+                        when (retryErr.status) {
+                            404 -> null
+                            429 -> {
+                                first429.compareAndSet(null, retryErr)
+                                null
+                            }
+                            else -> throw retryErr
+                        }
                     }
                 }
+            }
         }.awaitAll().filterNotNull()
+        // A throttled page is not an empty catalog. Keep the original error for the retry UI.
+        if (results.isEmpty()) first429.get()?.let { throw it }
+        results
     }
 
     suspend fun offers(text: String, filter: OfferFilterState): List<OfferSummary> {
@@ -274,7 +296,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     enum class RefreshTarget { WATCHLIST, MARKET, STUDENT_PERKS }
 
     // Drop short-lived snapshots, not HTTP validators. The restarted subscriptions
-    // revalidate with the server (including 304s), even on a second pull within 15s.
+    // revalidate with the server (including 304s), even on a second pull within 120s.
     suspend fun refresh(target: RefreshTarget = RefreshTarget.WATCHLIST) {
         if (target == RefreshTarget.STUDENT_PERKS) {
             studentPerks.invalidate()

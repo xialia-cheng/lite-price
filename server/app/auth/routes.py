@@ -43,16 +43,19 @@ def count(db, table, *conditions):
     return db.scalar(select(func.count()).select_from(table).where(*conditions))
 
 
-def guard(request, key, scope, limit=120, seconds=60):
-    for kind, value in [("ip", ip(request)), ("account", key)]:
-        if not buckets.allow((scope, kind, value), limit, seconds):
+def guard(request, key, scope, limit=120, seconds=60, ip_limit: int | None = None):
+    for kind, value, capacity in (
+        ("ip", ip(request), ip_limit if ip_limit is not None else limit),
+        ("account", key, limit),
+    ):
+        if not buckets.allow((scope, kind, value), capacity, seconds):
             error("rate_limited", 429, seconds)
 
 
 def current(db, request, admin=False, *, check_rate=True):
     claims = decode(request.headers.get("authorization", ""))
     if check_rate:
-        guard(request, claims["sub"], "query")
+        guard(request, claims["sub"], "query", limit=600, ip_limit=3000)
     user = db.execute(select(users).where(users.c.id == claims["sub"])).first()
     if (
         not user

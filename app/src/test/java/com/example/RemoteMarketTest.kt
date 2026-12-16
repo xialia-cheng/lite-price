@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -576,6 +577,101 @@ class RemoteMarketTest {
         for (path in listOf("/v1/favorites", "/v1/deals", "/v1/deals?section=high_risk", "/v1/spu/7")) {
             assertEquals(2, counts[path])
         }
+    }
+
+    private fun detailMarket(ids: IntRange, respond: (id: Int) -> ApiResponse): RemoteMarket {
+        val items = ids.joinToString(",") { deal.replace("\"id\":7", "\"id\":$it") }
+        return RemoteMarket(LiteApi(root, ApiTransport { req ->
+            when (val path = req.url.removePrefix(root)) {
+                "/v1/favorites" -> ApiResponse(200, """{"items":[]}""")
+                "/v1/deals" -> ApiResponse(200, """{"items":[$items]}""")
+                else -> respond(path.removePrefix("/v1/spu/").toInt())
+            }
+        })) { now }
+    }
+
+    private fun detailResponse(id: Int) = ApiResponse(200, detail()
+        .replace("\"id\":7", "\"id\":$id")
+        .replace("\"spu_id\":7", "\"spu_id\":$id"))
+
+    @Test fun partialThrottlingKeepsSuccessfulAndRecoveredDetails() = runTest {
+        val calls = mutableMapOf<Int, Int>()
+        val market = detailMarket(1..5) { id ->
+            val attempt = calls.merge(id, 1, Int::plus)
+            when (id) {
+                1 -> detailResponse(id)
+                2 -> if (attempt == 1) ApiResponse(429) else detailResponse(id)
+                3 -> ApiResponse(429)
+                4 -> ApiResponse(404)
+                else -> if (attempt == 1) ApiResponse(429) else ApiResponse(404)
+            }
+        }
+        assertEquals(listOf("1", "2"), market.offers("", OfferFilterState()).map { it.spuId })
+        assertEquals(mapOf(1 to 1, 2 to 2, 3 to 2, 4 to 1, 5 to 2), calls)
+    }
+
+    @Test fun entirelyThrottledPageReportsOriginalErrorRatherThanEmptyResults() = runTest {
+        val calls = mutableMapOf<Int, Int>()
+        val market = detailMarket(3..5) { id ->
+            val attempt = calls.merge(id, 1, Int::plus)
+            // ID 5 retries first (400 ms). A different mapped message on other
+            // responses catches both losing the retry error and overwriting it later.
+            if (id == 5 && attempt == 2) ApiResponse(429)
+            else ApiResponse(429, """{"code":"invalid_invite"}""")
+        }
+        val error = runCatching { market.offers("", OfferFilterState()) }.exceptionOrNull()
+        assertTrue(error is ServiceError)
+        assertEquals(429, (error as ServiceError).status)
+        assertEquals("请求过于频繁，请稍后重试", error.message)
+        assertEquals(mapOf(3 to 2, 4 to 2, 5 to 2), calls)
+    }
+
+    @Test fun detailGoneOnRetryIsSkippedButOtherRetryErrorsPropagate() = runTest {
+        var attempts = 0
+        val gone = detailMarket(1..1) {
+            ApiResponse(if (++attempts == 1) 429 else 404)
+        }
+        assertTrue(gone.offers("", OfferFilterState()).isEmpty())
+        assertEquals(2, attempts)
+        attempts = 0
+        val unavailable = detailMarket(1..1) {
+            ApiResponse(if (++attempts == 1) 429 else 503)
+        }
+        val error = runCatching { unavailable.offers("", OfferFilterState()) }.exceptionOrNull()
+        assertEquals(503, (error as ServiceError).status)
+        assertEquals(2, attempts)
+    }
+
+    @Test fun cancellingDuringThrottlingDelayDoesNotSendARetry() = runTest {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var calls = 0
+        val market = detailMarket(1..1) {
+            calls++
+            started.complete(Unit)
+            ApiResponse(429)
+        }
+        val page = async { market.offers("", OfferFilterState()) }
+        started.await()
+        page.cancelAndJoin()
+        assertTrue(page.isCancelled)
+        assertEquals(1, calls)
+    }
+
+    @Test fun largeCatalogReusesDetailsUntilTargetedOrExplicitRefresh() = runTest {
+        val calls = mutableMapOf<Int, Int>()
+        val market = detailMarket(1..435) { id ->
+            calls.merge(id, 1, Int::plus)
+            detailResponse(id)
+        }
+        repeat(2) { assertEquals(435, market.offers("", OfferFilterState()).size) }
+        assertEquals(setOf(1), calls.values.toSet())
+        market.invalidateDetail("42")
+        market.offers("", OfferFilterState())
+        assertEquals(2, calls[42])
+        assertEquals(436, calls.values.sum())
+        market.refresh(RemoteMarket.RefreshTarget.MARKET)
+        market.offers("", OfferFilterState())
+        assertEquals(871, calls.values.sum())
     }
 
     @Test fun repositoryUsesRequestScopedPaginationAndOnlyFetchesMatchingDetails() = runBlocking {

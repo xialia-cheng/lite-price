@@ -376,6 +376,38 @@ def test_reset(client, monkeypatch):
     assert login(c, "newpassword").status_code == 200
 
 
+@pytest.fixture
+def query_accounts(client, monkeypatch):
+    # Freeze refills while exercising both boundaries through real ASGI requests.
+    monkeypatch.setattr("app.core.security.time.monotonic", lambda: 100.0)
+    headers = [client.admin]
+    with routes.transaction() as db:
+        for i in range(5):
+            user = routes.create_user(db, f"query{i}@example.com", "unused")
+            headers.append({"Authorization": "Bearer " + routes.token(user)})
+    return headers
+
+
+def test_query_account_limit(client, query_accounts):
+    first, other = query_accounts[:2]
+    for _ in range(600):
+        assert client.get(me, headers=first).status_code == 200
+    limited = client.get(me, headers=first)
+    assert limited.status_code == 429 and limited.headers["retry-after"] == "60"
+    assert limited.json()["code"] == "rate_limited"
+    assert client.get(me, headers=other).status_code == 200
+
+
+def test_query_shared_ip_limit(client, query_accounts):
+    for headers in query_accounts[:5]:
+        for _ in range(600):
+            assert client.get(me, headers=headers).status_code == 200
+    # This account has its whole allowance left; only the shared IP is exhausted.
+    limited = client.get(me, headers=query_accounts[5])
+    assert limited.status_code == 429 and limited.headers["retry-after"] == "60"
+    assert limited.json()["code"] == "rate_limited"
+
+
 def test_limits(client, monkeypatch):
     c = client
     names = [email, "other@example.com", "admin@example.com"]
