@@ -87,8 +87,9 @@ val OfferSummary.isNonStandardOrRisky: Boolean
     get() = isNonStandard || specBadge.contains("拼车") ||
         specBadge.contains("短质保") || riskLevel != RiskLevel.LOW || referenceOnly
 
+// Cards and the low-price shortcut require a real comparison, not a single-channel anchor.
 val OfferSummary.isNear30dLow: Boolean
-    get() = hasCurrentPrice && !isNonStandardOrRisky && history30dLowPrice != null &&
+    get() = hasCurrentPrice && inStockChannelCount >= 2 && !isNonStandardOrRisky && history30dLowPrice != null &&
         lowestInStockPrice <= history30dLowPrice * 1.05
 
 @Serializable

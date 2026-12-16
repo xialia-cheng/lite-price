@@ -7,6 +7,7 @@ import com.example.data.model.isNear30dLow
 import com.example.data.repository.FakePriceRepository
 import com.example.data.repository.FakeStudentPerkRepository
 import com.example.data.repository.filteredSummary
+import com.example.viewmodel.matching
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -88,11 +89,30 @@ class OfferConsistencyTest {
     @Test fun nearLowIncludesBoundaryAndExcludesRiskyOffers() = runBlocking {
         val base = offers().single { it.spuId == id }.copy(history30dLowPrice = 100.0, lowestInStockPrice = 105.0)
         assertTrue(base.isNear30dLow)
+        assertFalse(base.copy(inStockChannelCount = 1).isNear30dLow)
+        assertFalse(base.copy(inStockChannelCount = 0).isNear30dLow)
         assertFalse(base.copy(lowestInStockPrice = 105.01).isNear30dLow)
         assertFalse(base.copy(isNonStandard = true).isNear30dLow)
         assertFalse(base.copy(specBadge = "拼车体验").isNear30dLow)
         assertFalse(base.copy(specBadge = "短质保").isNear30dLow)
         assertFalse(base.copy(riskLevel = RiskLevel.MEDIUM).isNear30dLow)
+    }
+
+    @Test fun defaultFeedPrioritizesCoreCategoriesWithoutOverridingAnExplicitSort() = runBlocking {
+        val seed = offers().first()
+        val categories = listOf("域名", "影音", "游戏", "网盘会员", "AI订阅", "云算力", "办公", "会员订阅", "网盘", "影音")
+        val rows = categories.mapIndexed { index, category ->
+            seed.copy(spuId = "$index", category = category, lowestInStockPrice = index.toDouble())
+        }
+        assertEquals(
+            listOf("1", "3", "4", "6", "7", "8", "9", "0", "2", "5"),
+            rows.matching(OfferFilterState(), "").map { it.spuId },
+        )
+        for (mode in listOf(OfferSortMode.LOWEST_TOTAL_PRICE, OfferSortMode.LOWEST_DAILY_PRICE)) {
+            assertEquals(rows, rows.matching(OfferFilterState(sortMode = mode), ""))
+        }
+        assertEquals(listOf(rows[1], rows[6], rows[9]), rows.matching(OfferFilterState(category = "影音办公"), ""))
+        assertEquals(listOf(rows[3], rows[8]), rows.matching(OfferFilterState(category = "网盘"), ""))
     }
 
     @Test fun catalogCountTracksWholeDataset() = runBlocking {

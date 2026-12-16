@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,14 +57,8 @@ import java.util.Locale
 private val CardShape = RoundedCornerShape(14.dp)
 private val TagShape = RoundedCornerShape(6.dp)
 
-/**
- * 165Hz PriceCardItem preserving every offer business field:
- * - Brand icon, title, independent favorite Star IconButton, spec/delivery & low-price/carpool tags,
- *   total price, daily equivalent price, in-stock channel count, median price, 30d low, verified time.
- * - Press animation keeps State<Float> and reads .value strictly inside lambda graphicsLayer { ... },
- *   with clickable(interactionSource = interactionSource, indication = null).
- */
-@OptIn(ExperimentalLayoutApi::class)
+private val statusWords = listOf("待核验", "公开参考", "短质保", "拼车", "风险", "非标")
+
 @Composable
 fun PriceCardItem(
     offer: OfferSummary,
@@ -101,141 +96,59 @@ fun PriceCardItem(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            BrandBadge(offer.title, category = offer.category)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = offer.title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    letterSpacing = 0.sp,
+                    lineBreak = LineBreak.Heading,
+                ),
+                fontWeight = FontWeight.SemiBold,
+                color = AppThemeTokens.colors.primaryText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top,
+            )
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier
+                    .size(44.dp)
+                    .testTag("offer_star_${offer.spuId}"),
             ) {
-                BrandBadge(offer.title)
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    // Product Title + Independent Star IconButton
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = offer.title,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = AppThemeTokens.colors.primaryText,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        IconButton(
-                            onClick = onToggleFavorite,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("offer_star_${offer.spuId}"),
-                        ) {
-                            Icon(
-                                imageVector = if (offer.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                contentDescription = if (offer.isFavorite) "取消收藏" else "加入收藏",
-                                tint = if (offer.isFavorite) GoogleYellow else AppThemeTokens.colors.secondaryText,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
+                Icon(
+                    imageVector = if (offer.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    contentDescription = if (offer.isFavorite) "取消收藏" else "加入收藏",
+                    tint = if (offer.isFavorite) GoogleYellow else AppThemeTokens.colors.secondaryText,
+                    modifier = Modifier.size(18.dp),
+                )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Right Total Price + Daily Equivalent Price
             Column(horizontalAlignment = Alignment.End) {
                 PriceNumberText(
                     text = if (offer.hasCurrentPrice) String.format(Locale.US, "¥%.2f", offer.lowestInStockPrice) else "—",
-                    fontSize = 21.sp,
+                    fontSize = 20.sp,
                     color = AppThemeTokens.colors.primaryText,
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                PriceNumberText(
-                    text = if (offer.hasDailyPrice) String.format(Locale.US, "日均 ¥%.2f", offer.dailyEquivalentPrice) else "日均 —",
-                    fontSize = 12.sp,
-                    color = AppThemeTokens.colors.secondaryText,
-                    boldWeight = FontWeight.Medium,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            val specBg = when {
-                offer.specBadge.contains("短质保") -> GoogleRed.copy(alpha = 0.18f)
-                offer.isNonStandardOrRisky -> GoogleYellow.copy(alpha = 0.18f)
-                else -> AppThemeTokens.colors.neutralBg
-            }
-            val specFg = when {
-                offer.specBadge.contains("短质保") -> AppThemeTokens.colors.redText
-                offer.isNonStandardOrRisky -> AppThemeTokens.colors.amberText
-                else -> AppThemeTokens.colors.secondaryText
-            }
-            CardTagBadge(
-                text = offer.specBadge,
-                backgroundColor = specBg,
-                contentColor = specFg,
-            )
-
-            if (offer.hasCurrentPrice) {
-                offer.quoteLabel?.let { label ->
-                    CardTagBadge(
-                        text = label,
-                        backgroundColor = AppThemeTokens.colors.iconBadgeBg,
-                        contentColor = AppThemeTokens.colors.iconBadgeTint,
+                if (offer.hasDailyPrice) {
+                    Spacer(Modifier.height(2.dp))
+                    PriceNumberText(
+                        text = String.format(Locale.US, "日均 ¥%.2f", offer.dailyEquivalentPrice),
+                        fontSize = 12.sp,
+                        color = AppThemeTokens.colors.secondaryText,
+                        boldWeight = FontWeight.Medium,
                     )
                 }
-                offer.deliveryType
-                    ?.takeIf { delivery ->
-                        delivery.isNotBlank() &&
-                            !(delivery == "待核验" && (offer.quoteLabel == "官方基准" || offer.specBadge.contains("待核验")))
-                    }
-                    ?.let { delivery ->
-                        CardTagBadge(
-                            text = delivery,
-                            backgroundColor = AppThemeTokens.colors.neutralBg,
-                            contentColor = AppThemeTokens.colors.secondaryText,
-                        )
-                    }
-            }
-            val warningLabel = when {
-                !offer.isNonStandardOrRisky -> null
-                offer.riskLevel == RiskLevel.HIGH -> "高风险"
-                offer.referenceOnly && offer.specBadge.contains("公开参考") -> null
-                offer.referenceOnly -> "参考报价"
-                else -> "非标/中风险"
-            }
-            if (warningLabel != null) {
-                CardTagBadge(
-                    text = warningLabel,
-                    backgroundColor = GoogleRed.copy(alpha = 0.18f),
-                    contentColor = AppThemeTokens.colors.redText,
-                    leadingIcon = Icons.Rounded.WarningAmber,
-                )
-            } else if (!offer.isNonStandardOrRisky && offer.isNear30dLow) {
-                CardTagBadge(
-                    text = "接近30天低价",
-                    backgroundColor = GoogleGreen.copy(alpha = 0.18f),
-                    contentColor = AppThemeTokens.colors.greenText,
-                )
             }
         }
+
+        OfferBadges(offer)
         Spacer(Modifier.height(8.dp))
 
-        // Bottom Metadata Strip: Channels · Median · 30d Low · Verified Time
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -245,18 +158,7 @@ fun PriceCardItem(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = if (!offer.hasCurrentPrice) "不参与最低价推荐" else {
-                    val low = offer.history30dLowPrice?.let { String.format(Locale.US, "¥%.2f", it) } ?: "—"
-                    String.format(Locale.US, "在售 %d 渠道 · 中位 ¥%.2f · 30天低 %s",
-                        offer.inStockChannelCount, offer.medianPrice, low)
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = AppThemeTokens.colors.secondaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            OfferStats(offer, Modifier.weight(1f))
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = if (offer.hasCurrentPrice) "${verifiedAge(offer.verifiedMinutesAgo.toLong())}核验" else "仅观察",
@@ -275,6 +177,88 @@ fun PriceCardItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+// Keep the amount on the same line as its label when a narrow card needs two rows.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OfferStats(offer: OfferSummary, modifier: Modifier) {
+    val stats = when {
+        !offer.hasCurrentPrice -> listOf("不参与最低价推荐")
+        offer.inStockChannelCount <= 1 -> listOf(if (offer.quoteLabel == "官方基准") "官方基准" else "1 渠道在售")
+        else -> {
+            val low = offer.history30dLowPrice?.let { String.format(Locale.US, "¥%.2f", it) } ?: "—"
+            listOf(
+                "在售 ${offer.inStockChannelCount} 渠道",
+                String.format(Locale.US, "中位 ¥%.2f", offer.medianPrice),
+                "30天低 $low",
+            )
+        }
+    }
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        stats.forEach { stat ->
+            Text(
+                text = stat,
+                style = MaterialTheme.typography.labelSmall,
+                color = AppThemeTokens.colors.secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OfferBadges(offer: OfferSummary) {
+    val label = offer.quoteLabel?.takeIf { offer.hasCurrentPrice && it.isNotBlank() }
+    val delivery = offer.deliveryType?.takeIf {
+        offer.hasCurrentPrice && it.isNotBlank() &&
+            !(it == "待核验" && (label == "官方基准" || offer.specBadge.contains("待核验")))
+    }
+    val redundantCategory = offer.specBadge == offer.category &&
+        (label != null || delivery != null) && statusWords.none(offer.specBadge::contains)
+    val showSpec = offer.specBadge.isNotBlank() && !redundantCategory
+    // A single official channel is already identified by the summary strip.
+    val badge = label?.takeUnless { it == "官方基准" && offer.inStockChannelCount <= 1 }
+    val warning = when {
+        !offer.isNonStandardOrRisky -> null
+        offer.riskLevel == RiskLevel.HIGH -> "高风险"
+        offer.referenceOnly && offer.specBadge.contains("公开参考") -> null
+        offer.referenceOnly -> "参考报价"
+        else -> "非标/中风险"
+    }
+    if (!showSpec && badge == null && delivery == null && warning == null && !offer.isNear30dLow) return
+
+    val colors = AppThemeTokens.colors
+    Spacer(Modifier.height(6.dp))
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (showSpec) {
+            val (background, foreground) = when {
+                offer.specBadge.contains("短质保") -> GoogleRed.copy(alpha = 0.18f) to colors.redText
+                offer.isNonStandardOrRisky -> GoogleYellow.copy(alpha = 0.18f) to colors.amberText
+                else -> colors.neutralBg to colors.secondaryText
+            }
+            CardTagBadge(offer.specBadge, background, foreground)
+        }
+        if (badge != null) CardTagBadge(badge, colors.iconBadgeBg, colors.iconBadgeTint)
+        if (delivery != null && !(showSpec && delivery in offer.specBadge.split('·'))) {
+            CardTagBadge(delivery, colors.neutralBg, colors.secondaryText)
+        }
+        if (warning != null) {
+            CardTagBadge(warning, GoogleRed.copy(alpha = 0.18f), colors.redText, Icons.Rounded.WarningAmber)
+        } else if (offer.isNear30dLow) {
+            CardTagBadge("接近30天低价", GoogleGreen.copy(alpha = 0.18f), colors.greenText)
         }
     }
 }
