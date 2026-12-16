@@ -8,7 +8,9 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, insert, select, update
 
+from app.catalog import registry
 from app.catalog.registry import PRODUCTS, upsert
+from app.core.config import settings
 from app.core.schema import (
     official_prices,
     price_history,
@@ -18,6 +20,7 @@ from app.core.schema import (
     spu,
     spu_daily_stats,
 )
+from app.normalize.guest_evidence import REVIEW_FLAG, eligible
 from app.normalize.policy import anchors, collection_source, market_rows
 from app.normalize.title_risk import has_credential_title
 from app.pricing import fx, kernel
@@ -30,6 +33,9 @@ def norm(text):
 
 
 def match(source, row):
+    # Same canonical product keys, not duplicate per-host YAML bindings.
+    if source in registry.HTML_CARD_HOSTS:
+        source = "kkam"
     title = norm(row["title"])
     matches = []
     for product in PRODUCTS:
@@ -125,6 +131,7 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     )
     title = "".join(title_fields)
     flags = set(row.get("risk_flags", []))
+    flags.discard(REVIEW_FLAG)  # provenance marker reserved to the worker
     terms = title + norm(str(row.get("coupon_note", "")))
     if "自付" in terms:
         flags.update(("bait", "self_pay"))
@@ -161,8 +168,23 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
             "shipping_cents",
         )
     }
+    # Keep the minimum public evidence locally. Pre-upgrade rows lack that
+    # evidence and cannot be promoted from a title and a number alone.
+    candidate = not product and not credential and not flags and eligible(source, row)
+    if candidate:
+        raw.update(
+            source_url=row["source_url"],
+            merchant_key=row["merchant_key"],
+            duration_days=30,
+            currency="CNY",
+            verified_at=verified,
+        )
+    if isinstance(row.get("currency"), str) and len(row["currency"]) == 3:
+        raw["currency"] = row["currency"]
     truncated = len(json.dumps(raw).encode()) > 16384
-    if not unchanged:
+    # An unchanged feed is still a fresh observation; reuse the cached verdict
+    # on the next worker tick without extending TTL from the inference clock.
+    if not unchanged or (candidate and settings.review_configured()):
         db.execute(
             insert(raw_offers).values(
                 source_id=source.id,
@@ -372,7 +394,14 @@ def _settle(db, product, t, pending):
     for q in candidates:
         key = (q.source_id, q.merchant_key, q.spec_fingerprint)
         old = pending.get(key, q)
-        peers = [r.total_cents for r in groups[group(q)] if r.id != q.id]
+        # A suggested classification is never evidence against a rule-bound
+        # offer (including a previously admitted T1 official observation).
+        peers = [
+            r.total_cents
+            for r in groups[group(q)]
+            if r.id != q.id
+            and (REVIEW_FLAG not in r.risk_flags or REVIEW_FLAG in q.risk_flags)
+        ]
         flags = kernel.price_flags(q.total_cents, anchor_for(q), peers)
         if flags:
             baseline = q.baseline_cents
@@ -422,9 +451,32 @@ def _settle(db, product, t, pending):
     return bool(revoked)
 
 
+def _supersede(db, source, t, unchanged, rows):
+    # An explicit match, changed inventory or changed edition must take
+    # precedence even if it has a different SPU or delivery fingerprint.
+    if source.key not in registry.GUEST_SOURCES or unchanged:
+        return
+    merchants = {row["merchant_key"] for row in rows if row.get("merchant_key")}
+    if merchants:
+        db.execute(
+            update(quotes)
+            .where(
+                quotes.c.source_id == source.id,
+                quotes.c.trust_tier == "T2",
+                quotes.c.price_type == "guest_display",
+                quotes.c.merchant_key.in_(merchants),
+                quotes.c.risk_flags[0].as_string() == REVIEW_FLAG,
+                quotes.c.verified_at <= t,
+                quotes.c.ttl_expires_at > t,
+            )
+            .values(ttl_expires_at=t, source_url=None, updated_at=t)
+        )
+
+
 def normalize(db, source, row, t, unchanged=False):
     """Normalize a single offer, including the same guards used by bulk ingest."""
     source = collection_source(db, source)
+    _supersede(db, source, t, unchanged, [row])
     pending = defaultdict(dict)
     sid = _stage(db, source, row, t, unchanged, pending)
     if sid is not None:
@@ -436,6 +488,7 @@ def normalize(db, source, row, t, unchanged=False):
 def ingest(db, source, records, t, unchanged=False, *, counts=None):
     if any(kind == "quote" for kind, _ in records):
         source = collection_source(db, source)
+        _supersede(db, source, t, unchanged, (r for k, r in records if k == "quote"))
     pending = defaultdict(dict)
     touched = {}
     anchor_keys = set()
@@ -478,14 +531,17 @@ def ingest(db, source, records, t, unchanged=False, *, counts=None):
             db.execute(
                 insert(relay_quotes).values(
                     {
-                        **row,
+                        **{k: v for k, v in row.items() if k != "fx_expires_at"},
                         "source_id": source.id,
                         "site_name": source.name,
                         "trust_tier": source.trust_tier,
                         "price_type": source.price_type,
                         "rankable": kernel.trusted(source) and row["rankable"],
                         "collected_at": t,
-                        "ttl_expires_at": t + kernel.TTL_SECONDS["relay"],
+                        "ttl_expires_at": min(
+                            t + kernel.TTL_SECONDS["relay"],
+                            row.get("fx_expires_at", t + kernel.TTL_SECONDS["relay"]),
+                        ),
                     }
                 )
             )

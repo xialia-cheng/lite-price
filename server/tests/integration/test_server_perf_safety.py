@@ -49,7 +49,18 @@ def test_catalog_sql_budgets(client):
     try:
         get("/v1/deals", 4)
         get(f"/v1/spu/{products[0]}", 5)
-        assert len(get("/v1/favorites/changes", 4)["items"]) == len(products)
+        # The catalog now spans multiple default pages. Keep the same SQL
+        # budget on each page and verify that no favorite is lost or repeated.
+        ids = []
+        cursor = None
+        for start in range(0, len(products), 50):
+            suffix = f"?cursor={cursor}" if cursor else ""
+            page = get("/v1/favorites/changes" + suffix, 4)
+            assert len(page["items"]) == min(50, len(products) - start)
+            ids.extend(item["id"] for item in page["items"])
+            cursor = page["next_cursor"]
+            assert bool(cursor) == (start + 50 < len(products))
+        assert len(set(ids)) == len(products)
     finally:
         event.remove(engine, "before_cursor_execute", count)
 

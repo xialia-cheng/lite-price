@@ -10,7 +10,7 @@
 - **第二梯队静态核验通过，默认关**：分别设置 `QY91_URL` / `QY91_SIGN_KEY`、`XMFAKA_URL` / `XMFAKA_SIGN_KEY`、`YICHUANG_URL` / `YICHUANG_SIGN_KEY`、`QCQCQ_URL` / `QCQCQ_SIGN_KEY`，只在 Azure 游客验收通过后开启。URL 格式见 .env.example。
 - **Massive Sources 新默认**：`PORKBUN_URL=https://api.porkbun.com/api/json/v3/pricing/get`、`TOKENPRICE_URL=https://tokenprice.cc/md/relay/gpt.md`、`XIANBAO_URL=https://new.xianbao.fun/api/v1/meta`（也可用该站 `https://new.xianbao.fun/feed.php`）、`V2EX_FREE_URL=https://www.v2ex.com/feed/free.xml`。无需站点密钥；设为空可停用。旧、不兼容的非空 URL 不会被调度，来源状态为 degraded，并只记录脱敏告警。
 - **新发卡模板默认关**：确认具体站点匿名 CNY 报价、规格和库存后，分别设置 `DUJIAO_NEXT_URL` / `DUJIAO_NEXT_CURRENCY=CNY`、`ACG_FAKA_URL` / `ACG_FAKA_CURRENCY=CNY`。当前没有替运营者选定或验证任何具体店铺。
-- **其他显式配置**：`NEW_API_BASE`、`SUB2API_PRICING_URL`、`OTTER_GITHUB_URL`。
+- **中转源配置**：`NEW_API_BASES`、`SUB2API_BASES` 可用逗号分隔覆盖默认站点，留空关闭相应默认列表；兼容旧的 `NEW_API_BASE` 与 `SUB2API_PRICING_URL`。Zivv、OneHop 分别由 `ZIVV_URL`、`ONEHOP_URL` 控制，美元报价需要有效汇率。水獭另用 `OTTER_GITHUB_URL`。
 - **已退役**：`kbb`、`kbb_mingyang`、`kbb_6cdk`、`kkam_tysqu`、`quova`。不调度、不展示来源面板、不删历史来源行或外键。
 
 Sinan 是模型锚点与 relay 参考源，不再绑定 A100 商品 SPU。它每小时运行，避免 3 小时 relay TTL 被每日一次的调度拖出空窗。水獭、AI API Price 和 Real API Pricing 是参考层，不占最低推荐价。
@@ -38,10 +38,10 @@ Azure 验收：逐站先用一个非空关键词验证游客第一页、CNY 单�
 
 ## 公开价格扩展
 
-- [Porkbun](https://porkbun.com/products/domains)：仅取 .com、.net、.org、.xyz、.dev 标准注册及续费价，按 5 × 2 个独立 SPU 比较，不使用优惠码、转入价或特定域名查询。美元年价须有未过期的 Frankfurter 汇率。
+- [Porkbun](https://porkbun.com/products/domains)：仅取 .com、.net、.org、.xyz、.dev、.io、.me、.app 标准注册及续费价，按 8 × 2 个独立 SPU 比较，不使用优惠码、转入价或特定域名查询。美元年价须有未过期的 Frankfurter 汇率。
 - TokenPrice 只读 GPT 人民币/百万词元表，保留北京时间与六列数据供管理端核验。仅官方输入列作 T4 对照，计算美元离散度前必须先有有效汇率，不进推荐、订阅或中转报价。
 - 单卡小时租用新增 H100 80GB、L40S 48GB、T4 16GB、L4 24GB、A10 24GB 与 RTX 4090 24GB；不匹配缺显存的卡型，Spot 与按需价隔离。
-- Steam 国区 12 个标准版 AppID 一次批量查询；CheapShark 逐 ID 查询美区参考价，每个 ID 最多 4 次尝试，总计不超过 48 次。各站按上海日历日一次、同域请求间隔至少 5 秒。
+- Steam 国区 52 个标准版 AppID 一次批量查询；CheapShark 按 DealRating 批量读取 Steam 商店前 60 条美区参考价，每条按 steamAppID 匹配，不保证每日都命中。两个来源各自含重试最多 4 次。各站按上海日历日一次、同域请求间隔至少 5 秒。
 
 ## 首批 20 个 SPU 的绑定巡检
 
@@ -56,5 +56,19 @@ Azure 验收：逐站先用一个非空关键词验证游客第一页、CNY 单�
 
 - GPU 和 Steam 扩充仍按硬件规格、公开库存与地区分币种；Porkbun 只用公开非溢价年度报价，注册与续费分别绑定，不把首年价当续费价。
 - 生活优惠只入 `life_deals`，展示公开标题与原站链接，不进任何比价榜。线报酷只走 meta / feed / search 或 RSS，V2EX 只取 free 节点 Atom；不访问 shenghuo 或帖子中的外链。静态订阅基准独立展示来源、核对时间和币种，不入实时榜单。
-- 新来源沿用同站至少 5 秒、每轮至多 50 次（含重试）、每日一轮的规则；保留已有 Sinan 每小时例外。新发卡模板仅非空关键词首页，封禁或路径错误直接停止；429 / 5xx 有界退避，保留传统 KKAM / 星芒芒对 429 的立即熔断。
+- 新来源沿用同站至少 5 秒、每轮至多 50 次（含重试）、每日一轮的规则；Sinan 与本次扩充的 22 个中转源采用 B 档每小时刷新，报价按 3 小时 TTL 或更早的汇率到期时间失效；站点独立失败降级。新发卡模板仅非空关键词首页，封禁或路径错误直接停止；429 / 5xx 有界退避，保留传统 KKAM / 星芒芒对 429 的立即熔断。
 - 本轮验证限本地、公开匿名端点与 GitHub CI，未访问 Azure、未更改线上配置或部署。
+
+## 独角数卡 Classic / Kami 公开 HTML 搜索
+
+`app/catalog/registry.py` 中的 `HTML_CARD_HOSTS` 固定了 22 个候选站的主机名与独立来源标识；它们不是 22 个已验证在线的搜索接口。默认 `CARD_HTML_SEARCHES={}`，仅在确认站点支持**服务端按关键词过滤的匿名 HTML 首页**且单价为人民币元后启用。按域名增删配置项，重启 API 和 worker 后生效。停用不删历史外键。无需 Cookie、密钥或 `COLLECTOR_PARAMS`。
+
+以下仅为配置结构，不代表任何站点的真实路径，示例域名不在白名单内：
+
+```dotenv
+CARD_HTML_SEARCHES='{"classic.example":{"template":"dujiao_classic","path":"/goods/search","keyword":"q","currency":"CNY"},"kami.example":{"template":"kami_web","path":"/products","keyword":"keyword","currency":"CNY"}}'
+```
+
+- `path` 仅限公开搜索/商品列表路径，不接受完整 URL、查询串、根路径、订单搜索；`keyword` 为站点已核实的搜索字段（q、s、keyword、keywords、search、query、name）。只发带非空词与 `page=1` 的 GET。每站每日一轮，最多 21 词，每词含重试最多 4 请求，单轮预算 50。剩余不足 4 次时不再发下一词，已取得的结果标为 partial 并统计跳过词数；间隔至少 5 秒。HTTP 429/5xx 有界退避，403、重定向、验证码或非预期 HTML 直接停止，不探测其他路径。
+- Classic 识别公开的 `/buy/{数字ID}` 商品锚点；Kami 识别 `/products/{slug}`、`/item/{id}` 等同站商品卡。只保留明确游客价格，库存不明时不推断有货，拒绝跨站、附带查询串或片段的链接。共享账号等凭据类条目不进入本轮报价；非月卡不作为月卡比价。
+- 不能把前端本地筛选用作服务端搜索。例如 [Classic 分支的首页控制器](https://github.com/Miks221/dujiaoka_e/blob/master/app/Http/Controllers/Home/HomeController.php) 取出整组商品，[Hyper 模板](https://github.com/Miks221/dujiaoka_e/blob/master/resources/views/hyper/static_pages/home.blade.php) 在浏览器内筛选。只有这种首页的站点应保持停用。测试仅使用脱敏模拟页面，不代表对应站点已上线。

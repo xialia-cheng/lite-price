@@ -52,6 +52,7 @@ def content(name):
 
 def test_round_snapshot_risk_etag_and_daily_limit(client, clock, monkeypatch):
     requests = []
+    queries = []
 
     def reply(req):
         requests.append((clock[0], req.url.path))
@@ -66,7 +67,12 @@ def test_round_snapshot_risk_etag_and_daily_limit(client, clock, monkeypatch):
             assert dict(req.url.params) == {"cate": "haodan", "limit": "20"}
             return content("feed.json")
         if req.url.path == "/api/v1/search":
-            assert dict(req.url.params) == {"q": "优惠券", "page": "1", "limit": "20"}
+            queries.append(req.url.params["q"])
+            assert dict(req.url.params) == {
+                "q": queries[-1],
+                "page": "1",
+                "limit": "20",
+            }
             return content("search.json")
         if str(req.url) == life_deals.ATOM:
             return content("free.xml")
@@ -79,13 +85,23 @@ def test_round_snapshot_risk_etag_and_daily_limit(client, clock, monkeypatch):
     assert requests == [
         (0.0, "/api/v1/meta"),
         (5.0, "/api/v1/feed"),
-        (10.0, "/api/v1/search"),
+        *((10.0 + 5 * i, "/api/v1/search") for i in range(8)),
     ]
+    assert set(queries) == {
+        "优惠券",
+        "外卖",
+        "话费",
+        "云盘",
+        "会员",
+        "VPS",
+        "京东",
+        "淘宝",
+    }
     monkeypatch.setattr(settings, "xianbao_url", life_deals.RSS)
     jobs.run("xianbao", transport)  # switching to RSS cannot bypass the same-day lease
     jobs.run("v2ex_free", transport)
     jobs.run("v2ex_free", transport)
-    assert len(requests) == 4
+    assert len(requests) == 11
     assert (
         client.post(
             "/v1/admin/collectors/xianbao/run", headers=client.admin
@@ -246,3 +262,28 @@ def test_no_entity_expansion():
     data = b'<!DOCTYPE rss [ <!ENTITY test "expanded"> ]><rss><channel>&test;</channel></rss>'
     with pytest.raises(ValueError, match="declarations"):
         list(life_deals._xml_rows("xianbao", data))
+
+
+def test_full_feed_retry_budget_and_empty_search(clock):
+    seen = []
+
+    def respond(req):
+        seen.append(clock[0])
+        if len(seen) % 4:
+            return httpx.Response(429 if len(seen) % 2 else 503)
+        if req.url.path == "/api/v1/meta":
+            return httpx.Response(
+                200, json={"code": 0, "data": {"abilities": {"feed": {}, "search": {}}}}
+            )
+        if req.url.path == "/api/v1/feed":
+            return content("feed.json")
+        assert req.url.path == "/api/v1/search" and req.url.params["q"]
+        if req.url.params["q"] == "淘宝":
+            return content("search.json")
+        return httpx.Response(200, json={"code": 0, "data": {"items": []}})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        rows = adapters.collect("xianbao", [life_deals.API + "meta"], http)
+    assert any(row["id"] == "xianbao:37" for _, row in rows)
+    assert len(seen) == 40
+    assert all(b - a >= 5 - 1e-8 for a, b in pairwise(seen))

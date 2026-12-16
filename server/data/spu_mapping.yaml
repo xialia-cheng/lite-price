@@ -596,6 +596,170 @@ spus:
   spec: {gpu: RTX 4090 24GB, unit: gpu_hour}
   bindings:
   - {source: united_compute, product_key: rtx4090-24gb-hour}
+# Monthly candidates require an exact review of a real listing. No guessed source bindings.
+- id: 301
+  key: chatgpt-pro
+  name: ChatGPT Pro
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 302
+  key: github-copilot-pro
+  name: GitHub Copilot Pro
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 303
+  key: midjourney-basic
+  name: Midjourney Basic
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 304
+  key: perplexity-max
+  name: Perplexity Max
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 305
+  key: qq-music-green-deluxe
+  name: QQ音乐绿钻豪华版
+  review_aliases: [qq音乐豪华绿钻]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 306
+  key: netease-cloud-black-vip
+  name: 网易云音乐黑胶VIP
+  review_aliases: [网易云黑胶vip, 网易云音乐黑胶会员]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 307
+  key: kugou-deluxe-vip
+  name: 酷狗音乐豪华VIP
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 308
+  key: kuwo-deluxe-vip
+  name: 酷我音乐豪华VIP
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 309
+  key: mango-tv-vip
+  name: 芒果TV VIP
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 310
+  key: 115-vip
+  name: 115网盘VIP
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 311
+  key: quark-svip
+  name: 夸克网盘超级会员
+  review_aliases: [夸克网盘svip, 夸克svip]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 312
+  key: baidu-wenku-vip
+  name: 百度文库VIP
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 313
+  key: jinshan-docs-vip
+  name: 金山文档会员
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 314
+  key: vps-vultr-vc2-1c-1gb
+  name: Vultr vc2-1c-1gb
+  category_key: vps
+  risk_level: normal
+  spec: {duration_days: 30, vcpu: 1, ram_gb: 1, disk_gb: 25}
+  bindings: []
+- id: 315
+  key: vps-linode-nanode-1gb
+  name: Linode Nanode 1GB
+  category_key: vps
+  risk_level: normal
+  spec: {duration_days: 30, vcpu: 1, ram_gb: 1, disk_gb: 25}
+  bindings: []
+- id: 316
+  key: vps-digitalocean-basic-regular-1gb
+  name: DigitalOcean Basic Regular 1GB
+  category_key: vps
+  risk_level: normal
+  spec: {duration_days: 30, vcpu: 1, ram_gb: 1, disk_gb: 25}
+  bindings: []
+- id: 317
+  key: domain-io-registration
+  name: ".io 普通域名新注册（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: io, operation: registration, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-io-registration}
+- id: 318
+  key: domain-io-renewal
+  name: ".io 普通域名续费（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: io, operation: renewal, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-io-renewal}
+- id: 319
+  key: domain-me-registration
+  name: ".me 普通域名新注册（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: me, operation: registration, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-me-registration}
+- id: 320
+  key: domain-me-renewal
+  name: ".me 普通域名续费（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: me, operation: renewal, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-me-renewal}
+- id: 321
+  key: domain-app-registration
+  name: ".app 普通域名新注册（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: app, operation: registration, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-app-registration}
+- id: 322
+  key: domain-app-renewal
+  name: ".app 普通域名续费（1年）"
+  category_key: domains
+  risk_level: normal
+  spec: {tld: app, operation: renewal, years: 1}
+  bindings:
+  - {source: porkbun, product_key: domain-app-renewal}
 - id: 31
   key: steam-413150
   name: 星露谷物语（Steam 标准版）
@@ -695,6 +859,366 @@ spus:
   bindings:
   - {source: steam, product_key: steam-1966720}
   - {source: cheapshark, product_key: steam-1966720}
+- id: 201
+  key: steam-292030
+  name: 巫师 3：狂猎（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 292030, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-292030}
+  - {source: cheapshark, product_key: steam-292030}
+- id: 202
+  key: steam-1174180
+  name: 荒野大镖客：救赎 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1174180, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1174180}
+  - {source: cheapshark, product_key: steam-1174180}
+- id: 203
+  key: steam-220200
+  name: 坎巴拉太空计划（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 220200, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-220200}
+  - {source: cheapshark, product_key: steam-220200}
+- id: 204
+  key: steam-582010
+  name: 怪物猎人：世界（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 582010, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-582010}
+  - {source: cheapshark, product_key: steam-582010}
+- id: 205
+  key: steam-1446780
+  name: 怪物猎人：崛起（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1446780, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1446780}
+  - {source: cheapshark, product_key: steam-1446780}
+- id: 206
+  key: steam-2246340
+  name: 怪物猎人：荒野（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 2246340, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-2246340}
+  - {source: cheapshark, product_key: steam-2246340}
+- id: 207
+  key: steam-814380
+  name: 只狼：影逝二度（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 814380, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-814380}
+  - {source: cheapshark, product_key: steam-814380}
+- id: 208
+  key: steam-374320
+  name: 黑暗之魂 3（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 374320, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-374320}
+  - {source: cheapshark, product_key: steam-374320}
+- id: 209
+  key: steam-570940
+  name: 黑暗之魂：重制版（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 570940, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-570940}
+  - {source: cheapshark, product_key: steam-570940}
+- id: 210
+  key: steam-860510
+  name: 小小梦魇 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 860510, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-860510}
+  - {source: cheapshark, product_key: steam-860510}
+- id: 211
+  key: steam-1426210
+  name: 双人成行（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1426210, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1426210}
+  - {source: cheapshark, product_key: steam-1426210}
+- id: 212
+  key: steam-945360
+  name: Among Us（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 945360, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-945360}
+  - {source: cheapshark, product_key: steam-945360}
+- id: 213
+  key: steam-322330
+  name: 饥荒联机版（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 322330, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-322330}
+  - {source: cheapshark, product_key: steam-322330}
+- id: 214
+  key: steam-892970
+  name: 英灵神殿（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 892970, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-892970}
+  - {source: cheapshark, product_key: steam-892970}
+- id: 215
+  key: steam-264710
+  name: 深海迷航（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 264710, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-264710}
+  - {source: cheapshark, product_key: steam-264710}
+- id: 216
+  key: steam-2646460
+  name: 灵魂面甲（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 2646460, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-2646460}
+  - {source: cheapshark, product_key: steam-2646460}
+- id: 217
+  key: steam-108600
+  name: 僵尸毁灭工程（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 108600, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-108600}
+  - {source: cheapshark, product_key: steam-108600}
+- id: 218
+  key: steam-427520
+  name: 异星工厂（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 427520, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-427520}
+  - {source: cheapshark, product_key: steam-427520}
+- id: 219
+  key: steam-294100
+  name: 环世界（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 294100, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-294100}
+  - {source: cheapshark, product_key: steam-294100}
+- id: 220
+  key: steam-457140
+  name: 缺氧（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 457140, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-457140}
+  - {source: cheapshark, product_key: steam-457140}
+- id: 221
+  key: steam-255710
+  name: 城市：天际线（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 255710, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-255710}
+  - {source: cheapshark, product_key: steam-255710}
+- id: 222
+  key: steam-289070
+  name: 文明 6（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 289070, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-289070}
+  - {source: cheapshark, product_key: steam-289070}
+- id: 223
+  key: steam-281990
+  name: 群星（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 281990, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-281990}
+  - {source: cheapshark, product_key: steam-281990}
+- id: 224
+  key: steam-1158310
+  name: 十字军之王 3（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1158310, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1158310}
+  - {source: cheapshark, product_key: steam-1158310}
+- id: 225
+  key: steam-394360
+  name: 钢铁雄心 4（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 394360, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-394360}
+  - {source: cheapshark, product_key: steam-394360}
+- id: 226
+  key: steam-400
+  name: 传送门（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 400, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-400}
+  - {source: cheapshark, product_key: steam-400}
+- id: 227
+  key: steam-550
+  name: 求生之路 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 550, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-550}
+  - {source: cheapshark, product_key: steam-550}
+- id: 228
+  key: steam-220
+  name: 半衰期 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 220, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-220}
+  - {source: cheapshark, product_key: steam-220}
+- id: 229
+  key: steam-4000
+  name: Garry's Mod（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 4000, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-4000}
+  - {source: cheapshark, product_key: steam-4000}
+- id: 230
+  key: steam-250900
+  name: 以撒的结合：重生（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 250900, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-250900}
+  - {source: cheapshark, product_key: steam-250900}
+- id: 231
+  key: steam-504230
+  name: 蔚蓝（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 504230, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-504230}
+  - {source: cheapshark, product_key: steam-504230}
+- id: 232
+  key: steam-391540
+  name: Undertale（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 391540, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-391540}
+  - {source: cheapshark, product_key: steam-391540}
+- id: 233
+  key: steam-1794680
+  name: 吸血鬼幸存者（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1794680, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1794680}
+  - {source: cheapshark, product_key: steam-1794680}
+- id: 234
+  key: steam-2379780
+  name: 小丑牌（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 2379780, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-2379780}
+  - {source: cheapshark, product_key: steam-2379780}
+- id: 235
+  key: steam-1817070
+  name: 漫威蜘蛛侠：重制版（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1817070, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1817070}
+  - {source: cheapshark, product_key: steam-1817070}
+- id: 236
+  key: steam-1593500
+  name: 战神（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1593500, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1593500}
+  - {source: cheapshark, product_key: steam-1593500}
+- id: 237
+  key: steam-1366540
+  name: 戴森球计划（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1366540, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1366540}
+  - {source: cheapshark, product_key: steam-1366540}
+- id: 238
+  key: steam-1888930
+  name: 最后生还者 第一部（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1888930, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1888930}
+  - {source: cheapshark, product_key: steam-1888930}
+- id: 239
+  key: steam-526870
+  name: 幸福工厂（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 526870, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-526870}
+  - {source: cheapshark, product_key: steam-526870}
+- id: 240
+  key: steam-1623730
+  name: 幻兽帕鲁（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec: {steam_appid: 1623730, platform: steam}
+  bindings:
+  - {source: steam, product_key: steam-1623730}
+  - {source: cheapshark, product_key: steam-1623730}
 - id: 51
   key: domain-com-registration
   name: ".com 普通域名新注册（1年）"

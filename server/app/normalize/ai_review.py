@@ -218,8 +218,15 @@ def review_batch(candidates, *, transport=None):
             "advertisement, expired or risk and null suggested_spu_key/category. "
             "Otherwise accept (ok) or review (uncertain). Only suggest an exact SPU and "
             "its matching category, or use null. Never infer a price or invent keys. "
-            "Catalog (key:category): "
-            + json.dumps(products)
+            "Catalog (key: [category, name, spec]): "
+            + json.dumps(
+                {
+                    p["key"]: [p["category_key"], p["name"], p["spec"]]
+                    for p in PRODUCTS
+                    if p["key"] in products
+                },
+                ensure_ascii=False,
+            )
             + "; allowed categories: "
             + json.dumps(categories)
         )

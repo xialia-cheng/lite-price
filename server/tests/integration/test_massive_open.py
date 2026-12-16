@@ -239,7 +239,7 @@ def test_sized_compute_only_and_steam_cn_batch():
 
 def test_expanded_deals_fit_every_retry_in_budget(monkeypatch):
     assert {"steam", "cheapshark", "tokenprice", "porkbun"} <= jobs.DAILY_SOURCES
-    assert 1 < len(catalogs.GAMES) <= 50 // 4
+    assert len(catalogs.GAMES) >= 52
     started = []
     delays = []
     original = adapters.Adapter
@@ -262,5 +262,60 @@ def test_expanded_deals_fit_every_retry_in_budget(monkeypatch):
         adapters.collect(
             "cheapshark", ["https://www.cheapshark.com/api/1.0/deals"], client
         )
-    assert len(started) == 4 * len(catalogs.GAMES)
+    assert len(started) == 4  # one page even when every retry is needed
     assert all(b - a >= 5 - 1e-8 for a, b in pairwise(started))
+
+
+def test_cheapshark_bulk_normalization_and_store_isolation(client, monkeypatch):
+    from app.normalize.pipeline import match
+
+    for appid, product in catalogs.GAMES.items():
+        assert product["key"] == "steam-" + appid
+        for source in ("cheapshark", "steam"):
+            assert (
+                match(source, {"title": "", "product_key": product["key"]}) == product
+            )
+
+    monkeypatch.setattr(settings, "collector_enabled", True)
+    monkeypatch.setattr(
+        settings, "cheapshark_url", "https://www.cheapshark.com/api/1.0/deals"
+    )
+    monkeypatch.setattr(adapters.Adapter, "last", {})
+    monkeypatch.setattr(jobs, "now", lambda: TODAY)
+    page = [
+        {"storeID": "1", "steamAppID": "620", "salePrice": "1.99", "dealID": "portal"},
+        {"storeID": 1, "steamAppID": 292030, "salePrice": "7.50", "dealID": "witcher"},
+        {"storeID": "1", "steamAppID": "999999900", "salePrice": "2.50"},
+        {"storeID": 2, "steamAppID": 620, "salePrice": "0.01"},
+        {"storeID": 1, "steamAppID": 620, "salePrice": "invalid"},
+        {"storeID": "1", "steamAppID": None, "salePrice": "4.99"},
+        None,
+    ]
+    quality = {}
+    rows = list(catalogs.cheapshark(page, settings.cheapshark_url, quality=quality))
+    assert quality == {"fetched": 3}
+    assert [(r["product_key"], r["price_minor"]) for _, r in rows] == [
+        ("steam-620", 199),
+        ("steam-292030", 750),
+    ]
+    assert all(r["currency"] == "USD" and r["spec_match"] == "variant" for _, r in rows)
+
+    # Today's public top list may have no overlap with the selected games.
+    calls = []
+
+    def respond(req):
+        calls.append(req.url)
+        return httpx.Response(200, json=[page[2]])
+
+    transport = httpx.MockTransport(respond)
+    jobs.run("cheapshark", transport)
+    jobs.run("cheapshark", transport)
+    assert len(calls) == 1
+    with engine.connect() as db:
+        run = db.execute(select(collector_runs)).one()
+        assert (run.status, run.fetched_count, run.matched_count) == ("partial", 1, 0)
+        assert (
+            db.scalar(select(sources.c.health).where(sources.c.key == "cheapshark"))
+            == "healthy"
+        )
+        assert not db.execute(select(quotes)).all()

@@ -77,7 +77,9 @@ def test_all_standard_editions_have_bindings_and_monthly_matches():
     monthly = [
         p
         for p in PRODUCTS
-        if p["risk_level"] == "normal" and p["spec"].get("duration_days") == 30
+        if p["risk_level"] == "normal"
+        and p["spec"].get("duration_days") == 30
+        and any(rule["source"] == key for rule in p["bindings"])
     ]
     assert len(monthly) == 16
     assert set(EDITIONS) == {p["key"] for p in monthly}

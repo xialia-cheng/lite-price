@@ -89,10 +89,7 @@ def run(key, filename=None, *, status="ok"):
         return httpx.Response(200, content=file.read_bytes())
 
     jobs.run(key, httpx.MockTransport(send))
-    if key == "cheapshark":
-        assert [req.url.params["steamAppID"] for req in seen] == list(GAMES)
-    else:
-        assert len(seen) == 1
+    assert len(seen) == 1
     with engine.connect() as db:
         result = db.execute(
             select(collector_runs)
@@ -136,7 +133,9 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
     worker.register_jobs(scheduler)
     tasks = {job.args[0]: job for job in scheduler.get_jobs() if job.func == jobs.run}
     assert len(tasks) > 7
-    hourly_keys = {"new_api", "sub2api", "sinan"}
+    hourly_keys = {"new_api", "sub2api", "sinan", "onehop", "zivv"} | {
+        k for k in tasks if k.startswith(("new_api_", "sub2api_"))
+    }
     assert hourly_keys <= set(tasks)
     for i, (key, urls) in enumerate(endpoints().items()):
         if not urls:
@@ -272,10 +271,17 @@ def test_compute_and_game_whitelists(feeds, monkeypatch):
     assert steam.url.params["appids"].split(",") == list(GAMES)
     assert steam.url.params["cc"] == "cn"
     assert steam.url.params["filters"] == "price_overview"
-    # Simulate the 5s/domain wait rather than blocking the suite for ~1 minute.
-    monkeypatch.setattr(adapters.Adapter, "_wait_for_domain", lambda *_: None)
+    monkeypatch.setattr(
+        settings,
+        "collector_params",
+        {"cheapshark": {"steamAppID": "620", "pageNumber": "7"}},
+    )
     us, _ = run("cheapshark")
-    assert us.url.params["storeID"] == "1"
+    assert dict(us.url.params) == {
+        "storeID": "1",
+        "pageSize": "60",
+        "sortBy": "DealRating",
+    }
     with engine.connect() as db:
         prices = {r.merchant_key: r for r in db.execute(select(quotes))}
         assert prices["ExampleCloud:gpu.1x"].total_cents == 1069
