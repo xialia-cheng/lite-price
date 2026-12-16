@@ -83,6 +83,7 @@ import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
 import com.example.ui.screens.compare.PriceCardItem
 import com.example.ui.screens.compare.RelayCalculatorCard
+import com.example.ui.screens.compare.RelayQuickFilterRow
 import com.example.ui.screens.compare.RelaySiteCard
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
@@ -391,12 +392,28 @@ fun RelayQuickScreen(
             )
         }
 
-        items(
-            items = uiState.relaySites,
-            key = { it.siteId },
-            contentType = { "relay_card" },
-        ) { site ->
-            RelaySiteCard(site = site)
+        item(key = "quick_relay_filters", contentType = "relay_quick_filters") {
+            RelayQuickFilterRow(
+                selected = uiState.relayQuickFilter,
+                onSelect = compareViewModel::selectRelayQuickFilter,
+            )
+        }
+
+        if (uiState.relaySites.isEmpty()) {
+            item(key = "quick_relays_empty", contentType = "empty") {
+                EmptyStateCard(
+                    title = "暂无符合条件的中转站",
+                    subtitle = "尝试切换其他快捷筛选条件",
+                )
+            }
+        } else {
+            items(
+                items = uiState.relaySites,
+                key = { it.siteId },
+                contentType = { "relay_card" },
+            ) { site ->
+                RelaySiteCard(site = site)
+            }
         }
     }
 }

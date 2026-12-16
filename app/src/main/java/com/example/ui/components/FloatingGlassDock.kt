@@ -1,10 +1,8 @@
 package com.example.ui.components
 
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -16,6 +14,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,13 +35,24 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -53,6 +63,10 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 
 @Composable
 fun FloatingGlassDock(
@@ -89,15 +103,12 @@ fun FloatingGlassDock(
     val activeCount = activeTabs.size.coerceAtLeast(1)
     val matchedIndex = activeTabs.indexOfFirst { it.route == currentRoute }
     val selectedIndex = if (matchedIndex >= 0) matchedIndex else 0
-    val palette = activeTabs.getOrNull(matchedIndex)?.let { tokens[it.accent] } ?: tokens.blue
-    val highlight by animateColorAsState(
-        palette.tint.copy(alpha = if (tokens.isDark) 0.17f else 0.12f),
-        label = "dockHighlight",
-    )
-    val hasActiveHighlight = matchedIndex >= 0
     val density = LocalDensity.current
     val liftPx = with(density) { (-2).dp.toPx() }
-
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val latestSelectedIndex by rememberUpdatedState(selectedIndex)
+    val latestOnSelectTab by rememberUpdatedState(onSelectTab)
 
     Box(
         modifier = modifier
@@ -121,12 +132,48 @@ fun FloatingGlassDock(
                     },
                 )
                 .glassBorder(cornerRadius = 33.dp)
-                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
                 .padding(4.dp),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val tabWidthDp = maxWidth / activeCount
                 val tabWidthPx = constraints.maxWidth / activeCount.toFloat()
+                val maxOffsetPx = ((activeCount - 1).coerceAtLeast(0)) * tabWidthPx
+
+                var dragOffsetPx by remember(activeTabs, tabWidthPx) { mutableStateOf<Float?>(null) }
+                val indicatorOffsetPx = remember { Animatable(selectedIndex * tabWidthPx) }
+                var initializedWidth by remember { mutableStateOf(false) }
+
+                LaunchedEffect(selectedIndex, tabWidthPx, activeCount) {
+                    if (dragOffsetPx == null) {
+                        val target = (selectedIndex * tabWidthPx).coerceIn(0f, maxOffsetPx)
+                        if (!initializedWidth || tabWidthPx <= 0f) {
+                            indicatorOffsetPx.snapTo(target)
+                            if (tabWidthPx > 0f) initializedWidth = true
+                        } else {
+                            indicatorOffsetPx.animateTo(
+                                targetValue = target,
+                                animationSpec = spring(
+                                    dampingRatio = 0.85f,
+                                    stiffness = 900f,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                val currentDrag = dragOffsetPx
+                val visualIndex = if (currentDrag != null && tabWidthPx > 0f) {
+                    (currentDrag / tabWidthPx).roundToInt().coerceIn(0, activeCount - 1)
+                } else {
+                    matchedIndex
+                }
+                val visualActiveTab = activeTabs.getOrNull(visualIndex)
+                val palette = visualActiveTab?.let { tokens[it.accent] } ?: tokens.blue
+                val highlight by animateColorAsState(
+                    palette.tint.copy(alpha = if (tokens.isDark) 0.17f else 0.12f),
+                    label = "dockHighlight",
+                )
+                val hasActiveHighlight = visualIndex >= 0
 
                 val pillWidthDpState by animateDpAsState(
                     targetValue = tabWidthDp,
@@ -136,60 +183,130 @@ fun FloatingGlassDock(
                     ),
                     label = "dockPillWidthDp",
                 )
-                val offsetPxState = animateFloatAsState(
-                    targetValue = selectedIndex * tabWidthPx,
-                    animationSpec = spring(
-                        dampingRatio = 0.85f,
-                        stiffness = 900f,
-                    ),
-                    label = "dockSliderOffsetPx",
-                )
 
-                // Elastic sliding indicator
-                if (hasActiveHighlight) {
-                    Box(
-                        modifier = Modifier
-                            .width(pillWidthDpState)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                translationX = offsetPxState.value
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("floating_glass_dock")
+                        .pointerInput(activeTabs, tabWidthPx) {
+                            if (activeCount <= 1 || tabWidthPx <= 0f) return@pointerInput
+                            val velocityTracker = VelocityTracker()
+                            var startIndex = latestSelectedIndex
+                            var lastCrossedIndex = startIndex
+                            var totalDragPx = 0f
+
+                            fun settle(commitFlick: Boolean) {
+                                val releaseOffset = dragOffsetPx ?: return
+                                val velocityX = velocityTracker.calculateVelocity().x
+                                val nearest = (releaseOffset / tabWidthPx).roundToInt().coerceIn(0, activeCount - 1)
+                                val targetIndex = if (
+                                    commitFlick &&
+                                    nearest == startIndex &&
+                                    abs(velocityX) >= 350f &&
+                                    abs(totalDragPx) >= tabWidthPx * 0.12f
+                                ) {
+                                    (startIndex + if (velocityX > 0f) 1 else -1).coerceIn(0, activeCount - 1)
+                                } else {
+                                    nearest
+                                }
+                                val targetOffset = (targetIndex * tabWidthPx).coerceIn(0f, maxOffsetPx)
+                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                    indicatorOffsetPx.snapTo(releaseOffset)
+                                    dragOffsetPx = null
+                                    indicatorOffsetPx.animateTo(
+                                        targetValue = targetOffset,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.85f,
+                                            stiffness = 900f,
+                                        ),
+                                    )
+                                }
+                                if (targetIndex != latestSelectedIndex) {
+                                    activeTabs.getOrNull(targetIndex)?.let(latestOnSelectTab)
+                                }
                             }
-                            .clip(CircleShape)
-                            .background(highlight),
-                    )
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    allCandidateTabs.forEach { tab ->
-                        val isEnabled = tab.isFixed || tab.route in enabledRoutes
-                        val isSelected = isEnabled && currentRoute == tab.route
-
-                        if (tab.isFixed) {
-                            DockTabItem(
-                                tab = tab,
-                                isSelected = isSelected,
-                                isEnabled = true,
-                                width = pillWidthDpState,
-                                liftPx = liftPx,
-                                onClick = { onSelectTab(tab) },
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        indicatorOffsetPx.stop()
+                                    }
+                                    startIndex = latestSelectedIndex
+                                    lastCrossedIndex = startIndex
+                                    totalDragPx = 0f
+                                    velocityTracker.resetTracking()
+                                    dragOffsetPx = (startIndex * tabWidthPx).coerceIn(0f, maxOffsetPx)
+                                },
+                                onDragEnd = { settle(commitFlick = true) },
+                                onDragCancel = { settle(commitFlick = false) },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    totalDragPx += dragAmount
+                                    val nextOffset = ((dragOffsetPx ?: (startIndex * tabWidthPx)) + dragAmount)
+                                        .coerceIn(0f, maxOffsetPx)
+                                    dragOffsetPx = nextOffset
+                                    val crossed = (nextOffset / tabWidthPx).roundToInt().coerceIn(0, activeCount - 1)
+                                    if (crossed != lastCrossedIndex) {
+                                        lastCrossedIndex = crossed
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
                             )
-                        } else {
-                            AnimatedVisibility(
-                                visible = isEnabled,
-                                enter = fadeIn() + expandHorizontally() + scaleIn(initialScale = 0.75f),
-                                exit = fadeOut() + shrinkHorizontally() + scaleOut(targetScale = 0.75f),
-                            ) {
+                        },
+                ) {
+                    // Elastic sliding indicator
+                    if (hasActiveHighlight) {
+                        Box(
+                            modifier = Modifier
+                                .width(pillWidthDpState)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    translationX = dragOffsetPx ?: indicatorOffsetPx.value
+                                }
+                                .clip(CircleShape)
+                                .background(highlight),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        allCandidateTabs.forEach { tab ->
+                            val isEnabled = tab.isFixed || tab.route in enabledRoutes
+                            val isSelected = isEnabled && (
+                                if (currentDrag != null) {
+                                    visualActiveTab?.route == tab.route
+                                } else {
+                                    currentRoute == tab.route
+                                }
+                            )
+
+                            if (tab.isFixed) {
                                 DockTabItem(
                                     tab = tab,
                                     isSelected = isSelected,
-                                    isEnabled = isEnabled,
+                                    isEnabled = true,
                                     width = pillWidthDpState,
                                     liftPx = liftPx,
                                     onClick = { onSelectTab(tab) },
                                 )
+                            } else {
+                                AnimatedVisibility(
+                                    visible = isEnabled,
+                                    enter = fadeIn() + expandHorizontally() + scaleIn(initialScale = 0.75f),
+                                    exit = fadeOut() + shrinkHorizontally() + scaleOut(targetScale = 0.75f),
+                                ) {
+                                    DockTabItem(
+                                        tab = tab,
+                                        isSelected = isSelected,
+                                        isEnabled = isEnabled,
+                                        width = pillWidthDpState,
+                                        liftPx = liftPx,
+                                        onClick = { onSelectTab(tab) },
+                                    )
+                                }
                             }
                         }
                     }

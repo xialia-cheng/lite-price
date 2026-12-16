@@ -2,6 +2,7 @@ spus:
 - id: 1
   key: chatgpt-plus
   name: ChatGPT Plus
+  review_aliases: [gptplus, chatgptplus会员, gptplus会员]
   category_key: subscription
   risk_level: normal
   spec:
@@ -33,6 +34,7 @@ spus:
 - id: 2
   key: claude-pro
   name: Claude Pro
+  review_aliases: [claudepro会员, claude专业版, 克劳德pro]
   category_key: subscription
   risk_level: normal
   spec:
@@ -62,6 +64,7 @@ spus:
 - id: 3
   key: cursor-pro
   name: Cursor Pro
+  review_aliases: [cursorpro会员, cursor专业版]
   category_key: subscription
   risk_level: normal
   spec:
@@ -89,6 +92,7 @@ spus:
 - id: 4
   key: gemini-pro
   name: Google AI Pro
+  review_aliases: [geminipro, geminiadvanced, googleaiadvanced, googleoneai, gemini会员, gemini高级版]
   category_key: subscription
   risk_level: normal
   spec:
@@ -118,6 +122,7 @@ spus:
 - id: 5
   key: perplexity-pro
   name: Perplexity Pro
+  review_aliases: [perplexitypro会员, perplexity专业版, pplxpro]
   category_key: subscription
   risk_level: normal
   spec:
@@ -297,6 +302,7 @@ spus:
 - id: 11
   key: notion-plus
   name: Notion Plus
+  review_aliases: [notionplus会员, notion进阶版, notion个人进阶版]
   category_key: office
   risk_level: normal
   spec:
@@ -600,6 +606,7 @@ spus:
 - id: 301
   key: chatgpt-pro
   name: ChatGPT Pro
+  review_aliases: [gptpro, chatgptpro会员, gptpro会员]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -614,6 +621,7 @@ spus:
 - id: 303
   key: midjourney-basic
   name: Midjourney Basic
+  review_aliases: [midjourney基础版, mjbasic, mj基础版]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -621,6 +629,7 @@ spus:
 - id: 304
   key: perplexity-max
   name: Perplexity Max
+  review_aliases: [pplxmax]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -765,6 +774,7 @@ spus:
 - id: 323
   key: chatgpt-team
   name: ChatGPT Team
+  review_aliases: [gptteam]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -772,7 +782,7 @@ spus:
 - id: 324
   key: claude-max-5x
   name: Claude Max 5x
-  review_aliases: [claudemax5倍]
+  review_aliases: [claudemax5倍, claude5x]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any, multiplier: 5}
@@ -781,7 +791,7 @@ spus:
 - id: 325
   key: claude-max-20x
   name: Claude Max 20x
-  review_aliases: [claudemax20倍]
+  review_aliases: [claudemax20倍, claude20x]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any, multiplier: 20}
@@ -789,6 +799,7 @@ spus:
 - id: 326
   key: supergrok
   name: SuperGrok
+  review_aliases: [grokplus, grokpro, grok会员, xgrok]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -807,6 +818,54 @@ spus:
   category_key: member
   risk_level: normal
   spec: {duration_days: 365, delivery: any}
+  bindings: []
+- id: 329
+  key: chatgpt-go
+  name: ChatGPT Go
+  review_aliases: [gptgo, chatgptgo会员, gptgo会员]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 330
+  key: gemini-ultra
+  name: Google AI Ultra
+  review_aliases: [geminiultra, googleaiultra, geminiultra会员]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 331
+  key: cursor-ultra
+  name: Cursor Ultra
+  review_aliases: [cursorultra, cursorultra会员]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 332
+  key: midjourney-standard
+  name: Midjourney Standard
+  review_aliases: [midjourney标准版, mjstandard, mj标准版]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 333
+  key: midjourney-pro
+  name: Midjourney Pro
+  review_aliases: [midjourney专业版, mjpro, mj专业版]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 334
+  key: midjourney-mega
+  name: Midjourney Mega
+  review_aliases: [mjmega, midjourney旗舰版]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
   bindings: []
 - id: 31
   key: steam-413150

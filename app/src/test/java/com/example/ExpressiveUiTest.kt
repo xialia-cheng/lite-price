@@ -1,5 +1,7 @@
 package com.example
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,19 +31,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.EligibilityStatus
 import com.example.data.model.OfferFilterState
+import com.example.data.model.RelaySite
 import com.example.data.model.RiskLevel
 import com.example.data.repository.FakePriceRepository
 import com.example.data.repository.FakeStudentPerkRepository
 import com.example.data.repository.PriceRepository
-import com.example.ui.screens.compare.PriceCardItem
-import com.example.ui.screens.compare.compactAttribution
-import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.BrandBadge
@@ -52,17 +55,26 @@ import com.example.ui.components.GoogleRed
 import com.example.ui.components.GoogleYellow
 import com.example.ui.components.PriceAtlasChart
 import com.example.ui.components.ambientOrbSpecs
+import com.example.ui.screens.compare.CompareScreen
+import com.example.ui.screens.compare.PriceCardItem
+import com.example.ui.screens.compare.compactAttribution
 import com.example.ui.screens.detail.OfferDetailScreen
+import com.example.ui.screens.detail.filterDetailQuotes
+import com.example.ui.screens.detail.formatQuoteCopyText
 import com.example.ui.screens.home.HomeHubScreen
 import com.example.ui.screens.perks.StudentPerksScreen
 import com.example.ui.screens.quick.LowPriceQuickScreen
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AppTheme
+import com.example.viewmodel.CompareViewModel
 import com.example.viewmodel.OfferDetailViewModel
 import com.example.viewmodel.QuickTabViewModel
+import com.example.viewmodel.RelayQuickFilter
 import com.example.viewmodel.StudentPerksViewModel
+import com.example.viewmodel.matchingRelays
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -387,6 +399,10 @@ class ExpressiveUiTest {
             "AI价网 · fk.ybkjs.top",
             compactAttribution("AI价网 · https://aiprice.club/ · CC BY 4.0（筛选与价格换算） (aiprice.club) · fk.ybkjs.top · AI 订阅游客展示价 (fk.ybkjs.top)"),
         )
+        assertEquals(
+            "AI价网 · vip.kkam.cn · Steam",
+            compactAttribution("AI价网 · CC BY 4.0 (aiprice.club) · vip.kkam.cn · 会员游客展示价 (vip.kkam.cn) · Steam · 商店地区价 (store.steampowered.com)"),
+        )
     }
 
     @Test fun priceCardDeduplicatesOfficialAndReferenceBadgesAndShowsCompactAttribution() {
@@ -441,5 +457,114 @@ class ExpressiveUiTest {
         compose.waitForIdle()
         compose.onNodeWithText("仅作风险观察").assertIsDisplayed()
         compose.onNodeWithText("高风险").assertIsDisplayed()
+    }
+
+    @Test fun floatingGlassDockHorizontalDragSwitchesTabs() {
+        val selectedRoute = mutableStateOf("tab_home")
+        val tabs = listOf(
+            BottomNavTab("tab_home", "主页", Icons.Rounded.Home, "dock_home", Accent.BLUE, isFixed = true),
+            BottomNavTab("tab_compare", "比价", Icons.Rounded.CompareArrows, "dock_compare", Accent.RED, isFixed = true),
+            BottomNavTab("tab_profile", "我的", Icons.Rounded.Person, "dock_profile", Accent.GREEN, isFixed = true),
+        )
+        compose.setContent {
+            AppTheme(darkTheme = false) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloatingGlassDock(
+                        allCandidateTabs = tabs,
+                        enabledRoutes = setOf("tab_home", "tab_compare", "tab_profile"),
+                        currentRoute = selectedRoute.value,
+                        onSelectTab = { selectedRoute.value = it.route },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        val dock = compose.onNodeWithTag("floating_glass_dock")
+        dock.performTouchInput {
+            swipeRight(startX = centerX * 0.25f, endX = centerX * 1.15f, durationMillis = 120)
+        }
+        compose.runOnIdle { assertEquals("tab_compare", selectedRoute.value) }
+
+        dock.performTouchInput {
+            swipeRight(startX = centerX, endX = right - 10f, durationMillis = 120)
+        }
+        compose.runOnIdle { assertEquals("tab_profile", selectedRoute.value) }
+
+        dock.performTouchInput {
+            swipeLeft(startX = right - 10f, endX = centerX, durationMillis = 120)
+        }
+        compose.runOnIdle { assertEquals("tab_compare", selectedRoute.value) }
+    }
+
+    @Test fun relaySearchAndQuickFiltersFilterAndSortSites() {
+        val sampleSites = listOf(
+            RelaySite("relay-a", "Alpha Relay", isAvailable = false, uptimePercent = 95.0, listedDays = 10, rechargeRate = 1.5, minGroupRatio = 1.0, effectiveRatio = 1.5, isDefaultRateUnverified = true, hasInvalidModelRatio375 = false, supportedModelCount = 200, updatedMinutesAgo = 5, isSponsoredOrSelfOperated = false),
+            RelaySite("relay-b", "Beta Hub", isAvailable = true, uptimePercent = 99.5, listedDays = 60, rechargeRate = 2.0, minGroupRatio = 1.0, effectiveRatio = 2.0, isDefaultRateUnverified = false, hasInvalidModelRatio375 = false, supportedModelCount = 90, updatedMinutesAgo = 5, isSponsoredOrSelfOperated = false),
+            RelaySite("relay-c", "Gamma API", isAvailable = true, uptimePercent = 99.8, listedDays = 120, rechargeRate = 2.5, minGroupRatio = 1.0, effectiveRatio = 2.5, isDefaultRateUnverified = false, hasInvalidModelRatio375 = false, supportedModelCount = 150, updatedMinutesAgo = 5, isSponsoredOrSelfOperated = false),
+        )
+        assertEquals(listOf("relay-b"), sampleSites.matchingRelays("relay-b", RelayQuickFilter.ALL).map { it.siteId })
+        assertEquals(listOf("relay-b", "relay-c"), sampleSites.matchingRelays("", RelayQuickFilter.AVAILABLE_ONLY).map { it.siteId })
+        assertEquals(listOf("relay-b", "relay-c"), sampleSites.matchingRelays("", RelayQuickFilter.VERIFIED_ONLY).map { it.siteId })
+        assertEquals(listOf("relay-a", "relay-c", "relay-b"), sampleSites.matchingRelays("", RelayQuickFilter.MOST_MODELS).map { it.siteId })
+
+        val model = CompareViewModel(FakePriceRepository())
+        compose.setContent {
+            AppTheme(darkTheme = false) {
+                CompareScreen(viewModel = model, onOfferClick = {})
+            }
+        }
+        compose.onNodeWithTag("compare_subtab_1").performClick()
+        compose.waitForIdle()
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasTestTag("relay_quick_filter_MOST_MODELS"))
+        compose.onNodeWithTag("relay_quick_filter_MOST_MODELS").performScrollTo().performClick()
+        compose.waitForIdle()
+        list.performScrollToNode(hasTestTag("relay_card_relay-stardust"))
+        compose.onNodeWithTag("relay_card_relay-stardust").assertIsDisplayed()
+
+        list.performScrollToNode(hasTestTag("compare_search_input"))
+        compose.onNodeWithTag("compare_search_input").performTextInput("Aurora")
+        compose.waitForIdle()
+        list.performScrollToNode(hasTestTag("relay_card_relay-aurora"))
+        compose.onNodeWithTag("relay_card_relay-aurora").assertIsDisplayed()
+        compose.onNodeWithTag("relay_card_relay-stardust").assertDoesNotExist()
+    }
+
+    @Test fun detailDeliveryFilterAndCopyChannelWorkSafely() {
+        val repo = FakePriceRepository()
+        val sampleDetail = runBlocking { repo.observeOfferDetail("spu-chatgpt-plus-1m").first()!! }
+        assertEquals(listOf("q-gpt-1", "q-gpt-3"), filterDetailQuotes(sampleDetail.quotes, "直充").map { it.quoteId })
+        assertEquals(listOf("q-gpt-5"), filterDetailQuotes(sampleDetail.quotes, "卡密").map { it.quoteId })
+        val firstQuote = sampleDetail.quotes.first()
+        assertEquals("链动小铺官方直充 https://example.com/channels/liandong-gpt", formatQuoteCopyText(firstQuote))
+        assertEquals("unsafe", formatQuoteCopyText(firstQuote.copy(channelName = "unsafe", sourceUrl = "http://bad.example/x")))
+
+        val model = OfferDetailViewModel("spu-chatgpt-plus-1m", repo)
+        compose.setContent {
+            AppTheme(darkTheme = false) {
+                OfferDetailScreen(viewModel = model, onBack = {})
+            }
+        }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasTestTag("detail_delivery_卡密"))
+        compose.onNodeWithTag("detail_delivery_卡密").performClick()
+        compose.waitForIdle()
+        list.performScrollToNode(hasTestTag("quote_card_q-gpt-5"))
+        compose.onNodeWithTag("quote_card_q-gpt-5").assertIsDisplayed()
+        compose.onNodeWithTag("quote_card_q-gpt-1").assertDoesNotExist()
+
+        list.performScrollToNode(hasTestTag("detail_delivery_全部"))
+        compose.onNodeWithTag("detail_delivery_全部").performClick()
+        list.performScrollToNode(hasTestTag("quote_copy_q-gpt-1"))
+        compose.onNodeWithTag("quote_copy_q-gpt-1").performClick()
+        compose.waitForIdle()
+
+        val clipboard = ApplicationProvider.getApplicationContext<Context>()
+            .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals(
+            "链动小铺官方直充 https://example.com/channels/liandong-gpt",
+            clipboard.primaryClip?.getItemAt(0)?.text?.toString(),
+        )
+        compose.onNodeWithText("已复制「链动小铺官方直充」渠道与链接").assertIsDisplayed()
     }
 }

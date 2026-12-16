@@ -313,17 +313,29 @@ private fun CardTagBadge(
     }
 }
 
-private val ATTRIBUTION_SOURCE_SPLIT = Regex("""(?<=\([A-Za-z0-9._-]+\))\s*·\s*""")
+private val ATTRIBUTION_SOURCE_SEP = Regex("""\([A-Za-z0-9._-]+\)(\s*·\s*)""")
 private val ATTRIBUTION_HOST_SUFFIX = Regex("""\s*\(([A-Za-z0-9.-]+)\)\s*$""")
 private val ATTRIBUTION_EMAIL_PARENS = Regex("""[（(][^）)]*@[^）)]*[）)]""")
 private val ATTRIBUTION_EMAIL = Regex("""\b[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}\b""")
 private val ATTRIBUTION_URL = Regex("""https?://\S+""")
 private val ATTRIBUTION_LICENSE = Regex("""(?i)\b(?:CC\s*BY|MIT|Apache|GPL|BSD)\b""")
 
+private fun splitAttributionSources(text: String): List<String> {
+    val parts = mutableListOf<String>()
+    var start = 0
+    for (match in ATTRIBUTION_SOURCE_SEP.findAll(text)) {
+        val sep = match.groups[1] ?: continue
+        parts.add(text.substring(start, sep.range.first))
+        start = sep.range.last + 1
+    }
+    parts.add(text.substring(start))
+    return parts
+}
+
 internal fun compactAttribution(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""
-    val sources = trimmed.split(ATTRIBUTION_SOURCE_SPLIT).mapNotNull { entry ->
+    val sources = splitAttributionSources(trimmed).mapNotNull { entry ->
         val entryTrimmed = entry.trim()
         if (entryTrimmed.isEmpty()) return@mapNotNull null
         val hostMatch = ATTRIBUTION_HOST_SUFFIX.find(entryTrimmed)

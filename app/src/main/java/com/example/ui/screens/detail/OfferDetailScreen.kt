@@ -2,9 +2,13 @@
 
 package com.example.ui.screens.detail
 
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +26,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -60,8 +67,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +85,9 @@ import com.example.data.model.RiskLevel
 import com.example.data.model.StockStatus
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.ElectricBluePillButton
+import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorRetryCard
+import com.example.ui.components.ExpressiveFilterChip
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.PriceAtlasChart
@@ -83,8 +95,10 @@ import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
 import com.example.ui.screens.compare.verifiedAge
 import com.example.ui.components.ThemedGlassSnackbarHost
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.OfferDetailViewModel
+import java.net.URI
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -96,6 +110,8 @@ fun OfferDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = AppThemeTokens.colors
     val uriHandler = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(uiState.snackbarMessage) {
@@ -112,6 +128,22 @@ fun OfferDetailScreen(
             coroutineScope.launch {
                 snackbarHostState.showSnackbar("已尝试打开「$label」原站链接：$url")
             }
+        }
+    }
+
+    fun copyChannelSafe(quote: QuoteItem) {
+        val copyText = formatQuoteCopyText(quote)
+        clipboard.setText(AnnotatedString(copyText))
+        val tip = if (copyText.contains("https://")) {
+            "已复制「${quote.channelName}」渠道与链接"
+        } else {
+            "已复制渠道名「${quote.channelName}」"
+        }
+        if (Build.VERSION.SDK_INT < 33) {
+            Toast.makeText(context, tip, Toast.LENGTH_SHORT).show()
+        }
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar(tip)
         }
     }
 
@@ -211,6 +243,7 @@ fun OfferDetailScreen(
                                 detail = uiState.detail!!,
                                 history = uiState.history,
                                 onOpenChannel = ::openExternalSafe,
+                                onCopyChannel = ::copyChannelSafe,
                             )
                         }
                     }
@@ -225,10 +258,15 @@ private fun OfferDetailContent(
     detail: OfferDetail,
     history: PriceHistorySeries?,
     onOpenChannel: (String, String) -> Unit,
+    onCopyChannel: (QuoteItem) -> Unit,
 ) {
     val tokens = AppThemeTokens.colors
     val sortedQuotes = remember(detail.quotes) {
         detail.quotes.sortedWith(DetailQuoteOrder)
+    }
+    var selectedDelivery by rememberSaveable(detail.summary.spuId) { mutableStateOf("全部") }
+    val filteredQuotes = remember(sortedQuotes, selectedDelivery) {
+        filterDetailQuotes(sortedQuotes, selectedDelivery)
     }
     val lowestInStockQuote = sortedQuotes.firstOrNull { it.canRecommend }
         ?.takeIf { detail.summary.hasCurrentPrice && detail.summary.riskLevel != RiskLevel.HIGH }
@@ -351,20 +389,52 @@ private fun OfferDetailContent(
                     color = tokens.primaryText,
                 )
                 Text(
-                    text = "共 ${sortedQuotes.size} 条",
+                    text = "共 ${filteredQuotes.size} 条",
                     style = MaterialTheme.typography.labelMedium,
                     color = tokens.secondaryText,
                 )
             }
         }
 
-        // Connected Vertical Dashed Timeline Quote Cards
-        itemsIndexed(sortedQuotes, key = { _, q -> q.quoteId }) { index, quote ->
-            QuoteTimelineRow(
-                quote = quote,
-                isLast = index == sortedQuotes.lastIndex,
-                onOpen = { onOpenChannel(quote.sourceUrl, quote.channelName) },
-            )
+        item(key = "quotes_delivery_filter") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DETAIL_DELIVERY_FILTERS.forEach { option ->
+                    ExpressiveFilterChip(
+                        label = option,
+                        selected = selectedDelivery == option,
+                        accent = Accent.BLUE,
+                        onClick = { selectedDelivery = option },
+                        testTag = "detail_delivery_$option",
+                    )
+                }
+            }
+        }
+
+        if (filteredQuotes.isEmpty() && sortedQuotes.isNotEmpty()) {
+            item(key = "quotes_filtered_empty") {
+                EmptyStateCard(
+                    title = "暂无该交付方式报价",
+                    subtitle = "点击下方按钮可重新查看全部 ${sortedQuotes.size} 条渠道报价",
+                    actionLabel = "查看全部渠道",
+                    onAction = { selectedDelivery = "全部" },
+                )
+            }
+        } else {
+            // Connected Vertical Dashed Timeline Quote Cards
+            itemsIndexed(filteredQuotes, key = { _, q -> q.quoteId }) { index, quote ->
+                QuoteTimelineRow(
+                    quote = quote,
+                    isLast = index == filteredQuotes.lastIndex,
+                    onOpen = { onOpenChannel(quote.sourceUrl, quote.channelName) },
+                    onCopy = { onCopyChannel(quote) },
+                )
+            }
         }
 
         // Physical Isolation: Collapsed Gray High-Risk Credential Observation Bar at the Bottom
@@ -431,12 +501,13 @@ private fun OfferDetailContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun QuoteTimelineRow(
     quote: QuoteItem,
     isLast: Boolean,
     onOpen: () -> Unit,
+    onCopy: () -> Unit,
 ) {
     val tokens = AppThemeTokens.colors
     val isActionable = quote.canOpen
@@ -493,13 +564,35 @@ private fun QuoteTimelineRow(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = quote.channelName,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = tokens.primaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .testTag("quote_copy_${quote.quoteId}")
+                            .combinedClickable(
+                                onClickLabel = "复制渠道与链接",
+                                onClick = onCopy,
+                                onLongClickLabel = "复制渠道与链接",
+                                onLongClick = onCopy,
+                            )
+                            .padding(vertical = 2.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = quote.channelName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = tokens.primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "复制渠道与链接",
+                            tint = tokens.secondaryText,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                     // Trust Field 1: Base price + fee breakdown
                     Text(
                         text = String.format(
@@ -609,6 +702,23 @@ private fun QuoteTimelineRow(
 }
 
 private val QuoteTimelineDash by lazy { PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) }
+private val DETAIL_DELIVERY_FILTERS = listOf("全部", "直充", "卡密")
+
+internal fun filterDetailQuotes(quotes: List<QuoteItem>, deliveryFilter: String): List<QuoteItem> = when (deliveryFilter) {
+    "直充" -> quotes.filter { it.deliveryType.contains("直充") }
+    "卡密" -> quotes.filter { it.deliveryType.contains("卡密") }
+    else -> quotes
+}
+
+internal fun formatQuoteCopyText(quote: QuoteItem): String {
+    val safeUrl = quote.sourceUrl.trim().takeIf { url ->
+        runCatching {
+            val uri = URI(url)
+            uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.rawUserInfo == null
+        }.getOrDefault(false)
+    }
+    return if (safeUrl != null) "${quote.channelName} $safeUrl" else quote.channelName
+}
 
 internal val DetailQuoteOrder = compareBy<QuoteItem> { !it.canRecommend }
     .thenBy { it.stockStatus != StockStatus.IN_STOCK }

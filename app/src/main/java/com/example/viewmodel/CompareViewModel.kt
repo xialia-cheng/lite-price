@@ -27,6 +27,13 @@ enum class RelayCalcMode {
     REVERSE_TARGET_RATIO,
 }
 
+enum class RelayQuickFilter(val label: String) {
+    ALL("全部"),
+    AVAILABLE_ONLY("仅看可用"),
+    VERIFIED_ONLY("已核验倍率"),
+    MOST_MODELS("模型数优先"),
+}
+
 data class ModelTokenEstimate(
     val modelName: String,
     val inputRmbPerMillion: Double,
@@ -36,6 +43,8 @@ data class ModelTokenEstimate(
 data class CompareUiState(
     val selectedTabIndex: Int = 0,
     val searchQuery: String = "",
+    val relaySearchQuery: String = "",
+    val relayQuickFilter: RelayQuickFilter = RelayQuickFilter.ALL,
     val filter: OfferFilterState = OfferFilterState(),
     val isFilterDrawerExpanded: Boolean = false,
     val onlyFeaturedRelays: Boolean = true,
@@ -102,6 +111,32 @@ internal fun List<OfferSummary>.matching(category: String, query: String): List<
     }
 }
 
+internal fun List<RelaySite>.matchingRelays(
+    query: String,
+    quickFilter: RelayQuickFilter,
+): List<RelaySite> {
+    val term = query.compactSearch()
+    val filtered = filter { site ->
+        val matchesQuery = term.isEmpty() ||
+            site.name.compactSearch().contains(term) ||
+            site.siteId.compactSearch().contains(term)
+        val matchesQuickFilter = when (quickFilter) {
+            RelayQuickFilter.ALL, RelayQuickFilter.MOST_MODELS -> true
+            RelayQuickFilter.AVAILABLE_ONLY -> site.isAvailable
+            RelayQuickFilter.VERIFIED_ONLY -> !site.isDefaultRateUnverified
+        }
+        matchesQuery && matchesQuickFilter
+    }
+    return if (quickFilter == RelayQuickFilter.MOST_MODELS) {
+        filtered.sortedWith(
+            compareByDescending<RelaySite> { it.supportedModelCount ?: -1 }
+                .thenBy { it.effectiveRatio },
+        )
+    } else {
+        filtered
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class CompareViewModel(
     private val priceRepository: PriceRepository,
@@ -109,6 +144,7 @@ class CompareViewModel(
 
     val isDemo: Boolean get() = priceRepository.isDemo
     private var candidates = emptyList<OfferSummary>()
+    private var rawRelaySites = emptyList<RelaySite>()
     private var riskFeed = false
 
     private fun visibleOffers(category: String, query: String): List<OfferSummary> =
@@ -178,9 +214,10 @@ class CompareViewModel(
                 .flatMapLatest { featured -> priceRepository.observeRelaySites(onlyFeatured = featured).results() }
                 .collect { result ->
                     awaitingRelays = false
+                    result.getOrNull()?.let { rawRelaySites = it }
                     _uiState.update {
                         it.copy(
-                            relaySites = result.getOrNull() ?: it.relaySites,
+                            relaySites = rawRelaySites.matchingRelays(it.relaySearchQuery, it.relayQuickFilter),
                             isRefreshing = it.isRefreshing && awaitingOffers,
                             relayError = result.exceptionOrNull()?.let { err -> err.message ?: "加载中转站倍率榜失败，请重试" },
                         )
@@ -201,6 +238,34 @@ class CompareViewModel(
 
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query, offers = visibleOffers(it.filter.category, query)) }
+    }
+
+    fun updateRelaySearchQuery(query: String) {
+        _uiState.update {
+            it.copy(
+                relaySearchQuery = query,
+                relaySites = rawRelaySites.matchingRelays(query, it.relayQuickFilter),
+            )
+        }
+    }
+
+    fun selectRelayQuickFilter(quickFilter: RelayQuickFilter) {
+        _uiState.update {
+            it.copy(
+                relayQuickFilter = quickFilter,
+                relaySites = rawRelaySites.matchingRelays(it.relaySearchQuery, quickFilter),
+            )
+        }
+    }
+
+    fun resetRelayFilters() {
+        _uiState.update {
+            it.copy(
+                relaySearchQuery = "",
+                relayQuickFilter = RelayQuickFilter.ALL,
+                relaySites = rawRelaySites.matchingRelays("", RelayQuickFilter.ALL),
+            )
+        }
     }
 
     fun toggleFilterDrawer() {
