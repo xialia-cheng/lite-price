@@ -50,6 +50,8 @@ messages = {
     "forbidden": "没有权限",
     "not_found": "资源不存在",
     "rate_limited": "请求过于频繁",
+    "invalid_register_code": "注册验证码无效",
+    "register_code_expired": "注册验证码已过期",
     "invalid_reset_code": "验证码无效",
     "reset_code_expired": "验证码已过期",
     "invalid_request": "请求参数错误",

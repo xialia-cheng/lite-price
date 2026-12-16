@@ -284,6 +284,8 @@ class Error(BaseModel):
         "forbidden",
         "not_found",
         "rate_limited",
+        "invalid_register_code",
+        "register_code_expired",
         "invalid_reset_code",
         "reset_code_expired",
         "invalid_request",

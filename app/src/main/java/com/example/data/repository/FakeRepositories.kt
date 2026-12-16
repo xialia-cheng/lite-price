@@ -64,30 +64,47 @@ class FakeAuthRepository : AuthRepository {
         account
     }
 
+    private var pendingRegisterEmail: String? = null
+
+    private fun validateInvite(email: String, inviteCode: String) {
+        require(email.contains("@") && email.contains(".")) { "请输入有效的邮箱地址" }
+        require(inviteCode.trim().uppercase() in validInviteCodes) { "邀请码无效或已过期" }
+    }
+
+    override suspend fun requestRegisterCode(email: String, inviteCode: String): Result<String> {
+        delay(350)
+        return runCatching {
+            validateInvite(email, inviteCode)
+            pendingRegisterEmail = email.trim()
+            "演示验证码：$DEMO_REGISTER_CODE，不会发送真实邮件"
+        }
+    }
+
     override suspend fun registerWithInviteCode(
         email: String,
         password: String,
         inviteCode: String,
-    ): Result<UserAccount> = runCatching {
+        verificationCode: String,
+    ): Result<UserAccount> {
         delay(450)
-        val trimmedEmail = email.trim()
-        val trimmedCode = inviteCode.trim().uppercase()
-        require(trimmedEmail.contains("@") && trimmedEmail.contains(".")) { "请输入有效的邮箱地址" }
-        require(password.length >= 8) { "注册密码需不少于 8 位字符" }
-        require(trimmedCode.isNotEmpty()) { "私人内测制必须填写邀请码" }
-        if (trimmedCode.length < 6) {
-            throw IllegalArgumentException("邀请码格式无效或已达到原子扣减上限")
+        return runCatching {
+            val trimmedEmail = email.trim()
+            validateInvite(trimmedEmail, inviteCode)
+            require(password.length >= 8) { "注册密码需不少于 8 位字符" }
+            require(trimmedEmail.equals(pendingRegisterEmail, ignoreCase = true)) { "请先获取邮箱验证码" }
+            require(verificationCode.trim() == DEMO_REGISTER_CODE) { "验证码无效，请核对后重试" }
+            pendingRegisterEmail = null
+            validInviteCodes.remove(inviteCode.trim().uppercase())
+            storedPassword = password
+            val account = UserAccount(
+                email = trimmedEmail,
+                role = "user",
+                sessionDaysRemaining = 30,
+                tokenIssuedAt = "2026-12-13 08:45",
+            )
+            _currentUser.value = account
+            account
         }
-        validInviteCodes.remove(trimmedCode)
-        storedPassword = password
-        val account = UserAccount(
-            email = trimmedEmail,
-            role = "user",
-            sessionDaysRemaining = 30,
-            tokenIssuedAt = "2026-12-13 08:45",
-        )
-        _currentUser.value = account
-        account
     }
 
     override suspend fun sendResetCode(email: String): Result<String> = runCatching {
@@ -139,6 +156,7 @@ class FakeAuthRepository : AuthRepository {
     }
 
     companion object {
+        private const val DEMO_REGISTER_CODE = "123456"
         const val ANTI_ENUMERATION_RESET_NOTICE =
             "若该邮箱已注册，6 位验证码已发送至您的邮箱，10 分钟内有效，每日限 5 次，输错 5 次作废"
     }

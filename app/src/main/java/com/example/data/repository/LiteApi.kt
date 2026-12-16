@@ -109,8 +109,8 @@ private fun apiFailure(response: ApiResponse, code: String?): ServiceError {
         "invalid_invite" -> "邀请码无效或已过期"
         "email_taken" -> "邮箱已注册"
         "invalid_credentials" -> "邮箱或密码错误"
-        "invalid_reset_code" -> "验证码无效，请核对后重试"
-        "reset_code_expired" -> "验证码已过期，请重新获取"
+        "invalid_reset_code", "invalid_register_code" -> "验证码无效，请核对后重试"
+        "reset_code_expired", "register_code_expired" -> "验证码已过期，请重新获取"
         else -> when (response.status) {
             400 -> "请求参数错误，请核对输入"
             401 -> "登录已失效，请重新登录"

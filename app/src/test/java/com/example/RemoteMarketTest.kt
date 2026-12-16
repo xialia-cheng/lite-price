@@ -50,6 +50,51 @@ class RemoteMarketTest {
     private fun loginJson(jwt: String) =
         """{"token":"$jwt","user":{"email":"user@example.org","role":"user","id":"tester"}}"""
 
+    @Test fun registrationSendsOnlyTheRequiredFieldsAndLoginRemainsUnchanged() = runBlocking {
+        val requests = mutableListOf<ApiRequest>()
+        val transport = ApiTransport { request ->
+            requests += request
+            if (request.url.endsWith("/register-code")) ApiResponse(200, """{"ok":true}""")
+            else ApiResponse(200, loginJson(token(now)))
+        }
+        var stored: String? = null
+        val auth = SessionRepository(root, { stored }, { stored = it }, transport) { now }
+        val email = " user@example.org "
+        auth.requestRegisterCode(email, " Ab-C123 ").getOrThrow()
+        assertNull(stored)
+        assertNull(auth.currentUser.value)
+        auth.registerWithInviteCode(email, "password", " Ab-C123 ", " 001234 ").getOrThrow()
+        assertEquals(email.trim(), auth.currentUser.value?.email)
+        auth.login(email, "password").getOrThrow()
+
+        assertEquals(
+            listOf("/v1/auth/register-code", "/v1/auth/register", "/v1/auth/login"),
+            requests.map { it.url.removePrefix(root) },
+        )
+        assertTrue(requests.all { it.method == "POST" && "Authorization" !in it.headers })
+        val expected = listOf(
+            """{"email":"user@example.org","invite_code":"Ab-C123"}""",
+            """{"email":"user@example.org","password":"password","invite_code":"Ab-C123","verification_code":"001234"}""",
+            """{"email":"user@example.org","password":"password"}""",
+        )
+        expected.zip(requests).forEach { (body, request) ->
+            assertEquals(apiJson.parseToJsonElement(body), apiJson.parseToJsonElement(requireNotNull(request.body)))
+        }
+    }
+
+    @Test fun registrationOtpErrorsAreActionableAndDoNotCreateSessions() = runBlocking {
+        for ((code, message) in mapOf(
+            "invalid_register_code" to "验证码无效，请核对后重试",
+            "register_code_expired" to "验证码已过期，请重新获取",
+        )) {
+            val remote = ApiTransport { ApiResponse(400, """{"code":"$code"}""") }
+            val auth = SessionRepository(root, { null }, { error("unexpected write") }, remote)
+            val result = auth.registerWithInviteCode("user@example.org", "password", "Ab-C123", "123456")
+            assertEquals(message, result.exceptionOrNull()?.message)
+            assertNull(auth.currentUser.value)
+        }
+    }
+
     @Test fun centsBecomeYuanWithoutFabricatingMissingPricesOrVerifiedPerks() {
         val summary = apiJson.decodeFromString<DetailDto>(detail()).display(now, false)
         assertEquals(9.87, summary.summary.lowestInStockPrice, 0.000001)

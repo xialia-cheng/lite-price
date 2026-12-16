@@ -64,6 +64,21 @@ reset_codes = Table(
     Index("ix_reset_codes_email_created_at", *["email", "created_at"]),
     Index("ix_reset_codes_ip_created_at", *["ip", "created_at"]),
 )
+register_codes = Table(
+    "register_codes",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("email", Text, nullable=False),
+    Column("code_hash", Text, nullable=False),
+    Column("expires_at", Integer, nullable=False),
+    Column("attempts", Integer, nullable=False, server_default="0"),
+    Column("used", Integer, nullable=False, server_default="0"),
+    CheckConstraint("used IN (0,1)"),
+    Column("created_at", Integer, nullable=False),
+    Column("ip", Text, nullable=False),
+    Index("ix_register_codes_email_created_at", *["email", "created_at"]),
+    Index("ix_register_codes_ip_created_at", *["ip", "created_at"]),
+)
 login_attempts = Table(
     "login_attempts",
     metadata,

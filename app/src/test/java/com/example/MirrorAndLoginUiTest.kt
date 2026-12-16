@@ -18,6 +18,7 @@ import com.example.data.repository.AuthRepository
 import com.example.data.repository.FakeAuthRepository
 import com.example.data.repository.UpdateSettings
 import com.example.ui.screens.auth.LoginScreen
+import com.example.ui.screens.auth.RegisterScreen
 import com.example.ui.screens.profile.UpdatePreferences
 import com.example.ui.theme.AppTheme
 import com.example.viewmodel.AuthViewModel
@@ -70,6 +71,23 @@ class MirrorAndLoginUiTest {
         compose.onNodeWithTag("mirror_0").performClick()
         compose.onNodeWithTag("mirror_0").assertIsSelected()
         assertEquals("", settings.value.mirror)
+    }
+
+    @Test fun sendingARegistrationCodeRequiresBothEmailAndInvite() {
+        val viewModel = AuthViewModel(object : AuthRepository by FakeAuthRepository() {
+            override val isDemo = false
+        })
+        compose.setContent {
+            AppTheme(darkTheme = false) { RegisterScreen(viewModel, {}, {}) }
+        }
+        val send = compose.onNodeWithTag("register_send_code_button")
+        send.assertIsNotEnabled()
+        compose.onNodeWithTag("register_email_input").performTextReplacement("user@example.org")
+        send.assertIsNotEnabled()
+        compose.onNodeWithTag("register_invite_code_input").performTextReplacement("INV-2026-ALPHA")
+        send.assertIsEnabled()
+        compose.onNodeWithTag("register_verification_code_input").performTextReplacement("001234")
+        compose.onNodeWithTag("register_submit_button").assertExists()
     }
 
     @Test fun remoteLoginHasServerConfigurationButNoPreviewSkip() {

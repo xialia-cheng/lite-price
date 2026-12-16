@@ -17,9 +17,13 @@ class Login(Email):
     password: str = Field(max_length=256)
 
 
-class Register(Email):
-    password: Password
+class RegisterCode(Email):
     invite_code: str = Field(max_length=128)
+
+
+class Register(RegisterCode):
+    password: Password
+    verification_code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 class Confirm(Email):
