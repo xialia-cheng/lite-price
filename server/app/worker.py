@@ -21,6 +21,7 @@ from app.core.schema import (
     raw_offers,
     relay_quotes,
     reset_codes,
+    sources,
     spu,
 )
 from app.core.security import now
@@ -76,6 +77,11 @@ def register_jobs(scheduler):
     scheduler.add_job(heartbeat, "interval", minutes=1)
     with transaction() as db:
         sync(db)
+        retired = set(
+            db.scalars(
+                select(sources.c.key).where(sources.c.last_error == "probe_unavailable")
+            )
+        )
     scheduler.add_job(daily, "cron", hour=23, minute=55, max_instances=1)
     if settings.review_configured():
         scheduler.add_job(
@@ -84,7 +90,7 @@ def register_jobs(scheduler):
     if settings.collector_enabled:
         scheduler.add_job(dispatch, "interval", seconds=15, max_instances=1)
         for i, (key, urls) in enumerate(endpoints().items()):
-            if urls:
+            if urls and key not in retired:
                 scheduler.add_job(
                     run,
                     "cron",

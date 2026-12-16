@@ -61,9 +61,9 @@ uv run uvicorn app.main:app --no-access-log
 | 水獭、TokenPrice | OTTER_URL、OTTER_GITHUB_URL、TOKENPRICE_URL；每日各一轮，仅作 T4 参考。TokenPrice 只读 GPT Markdown 中人民币/百万词元表，按北京时间判断新鲜度；不访问文中链接。 |
 | 会员游客价 | KBB_XMANG_URL、KKAM_URL 分别只接受 xmang.cc、vip.kkam.cn。按站点每日一轮（上海自然日，含管理员触发），同站请求间隔至少 5 秒，含重试最多 50 次。403/429 不重试，当次熔断，最早 24 小时后探活。 |
 
-KKAM 使用 `KKAM_URL=https://vip.kkam.cn/inside/getGoods`，也可填写该站 HTTPS 根地址。仅向上述目录发送 `application/x-www-form-urlencoded` 查询，固定 `NowPage=1&EveryPage=20&keyWord=关键词`，不读取 `COLLECTOR_PARAMS` 的额外字段。16 个关键词各取首页，空列表继续，按 Gid（缺失时 GoodsNo）去重，含重试最多 25 次。只使用公开售价 SalePrice，不采信 StockPrice。管理端采集记录的 `freshness` 包含 `fetched`（去重后的有效商品条目数）、`matched`（入库匹配数）及 `unmatched_top`（最多 10 个预先允许的未匹配标题词，不记录原始标题）。
+KKAM 使用 `KKAM_URL=https://vip.kkam.cn/inside/getGoods`，也可填写该站 HTTPS 根地址。仅向上述目录发送 `application/x-www-form-urlencoded` 查询，固定 `NowPage=1&EveryPage=20&keyWord=关键词`，不读取 `COLLECTOR_PARAMS` 的额外字段。15 个日常关键词各取首页，空列表继续，按 Gid（缺失时 GoodsNo）去重，含重试最多 25 次。只使用公开售价 SalePrice，不采信 StockPrice。管理端采集记录的 `freshness` 包含 `fetched`（去重后的有效商品条目数）、`matched`（入库匹配数）及 `unmatched_top`（最多 10 个预先允许的未匹配标题词，不记录原始标题）。
 
-星芒芒使用 `KBB_XMANG_URL=https://xmang.cc/inside/getGoods`，复用 KKAM 的免登表单格式、首屏搜索和合并去重。关键词限定为百度网盘、夸克、阿里云盘、迅雷、WPS、哔哩哔哩、爱奇艺、腾讯视频和优酷，不发 GPT 等 AI 搜索词。升级补差、短期卡和共享号不参与普通月卡排名。
+星芒芒使用 `KBB_XMANG_URL=https://xmang.cc/inside/getGoods`，复用 KKAM 的免登表单格式、首屏搜索和合并去重。关键词限定为百度网盘、夸克、阿里云盘、迅雷、WPS、哔哩哔哩、爱奇艺、腾讯视频、优酷、芒果、QQ音乐、网易云、365、京东和 88VIP，不发 GPT 等 AI 搜索词。KKAM 与 DIY 使用同组日常词，AI 专项使用 GPT、Claude、Gemini、Grok、Cursor、Perplexity、Midjourney、Notion 8 词。开始下一次搜索前预留完整的重试预算。升级补差、短期卡和共享号不参与普通月卡排名。
 
 DIY 的 CCCSUP、Dayu、WYHAO68、Yike 默认 URL 为各自 HTTPS 域名的 `/front/goods/goods_list`。各站独立配置 `*_SIGN_KEY`，缺失时不发请求并熔断；旧配置里的空 URL 会覆盖默认值，需要启用时改为新地址或删除空值。用空 URL 关闭不需要的站点。仅固定非空关键词、首页 GET；429/5xx 有界退避，403 不重试。见 [协议核对记录](diy-protocol.md)。
 
@@ -77,7 +77,7 @@ DIY 的 CCCSUP、Dayu、WYHAO68、Yike 默认 URL 为各自 HTTPS 域名的 `/fr
 
 登录后调用 `GET /v1/life-deals`，响应为 `{items: [...]}`，按发布时间（Unix 秒）降序排列。支持私有 ETag / 304；查询只读本地库，不触发外部请求。来源为 T4 参考线索，不写入商品报价、不参与推荐。访问链接只指向来源站内文章或讨论，优惠是否仍有效以原文为准。
 
-- `XIANBAO_URL=https://new.xianbao.fun/api/v1/meta` 使用[线报酷公开 API](https://new.xianbao.fun/docs/api)，核验能力表后读取好单频道首屏和「优惠券、外卖、话费、云盘、会员、VPS、京东、淘宝」各自的搜索第一页，每次最多 20 条。同站间隔至少 5 秒，含重试最多 40 次。无 `/shenghuo` 和正文抓取。要改用 RSS 2.0，将同一变量设置为 `https://new.xianbao.fun/feed.php`，两种模式共用当日额度。
+- `XIANBAO_URL=https://new.xianbao.fun/api/v1/meta` 使用[线报酷公开 API](https://new.xianbao.fun/docs/api)，核验能力表后读取好单频道首屏和「外卖、话费、充值、网盘、视频会员、京东、淘宝、优惠券、云盘、VPS、会员」各自的搜索第一页，每次最多 20 条。同站间隔至少 5 秒，含重试最多 50 次，剩余预算不足完整重试时跳过末尾的泛词。无 `/shenghuo` 和正文抓取。要改用 RSS 2.0，将同一变量设置为 `https://new.xianbao.fun/feed.php`，两种模式共用当日额度。
 - `V2EX_FREE_URL=https://www.v2ex.com/feed/free.xml` 使用 [V2EX 免费赠送节点的 Atom 订阅](https://www.v2ex.com/feed/free.xml)。
 
 启用总开关后默认使用上述 API 与 Atom；不需要的地址留空。每站上海自然日限一轮，包含手动和失败尝试。沿用统一 5 秒间隔、50 次请求上限与限流退避，不接收额外采集参数。首次无数据返回空数组。仅保存一周内、通过风险过滤的标题、原文地址和发布时间，成功后整体替换本源快照；失败保留未过期记录，最迟采集后 48 小时停止展示。停用来源不再展示。
@@ -104,7 +104,7 @@ Quova、KBB、KBB Mingyang、KBB 6CDK、KKAM Tysqu 已退役。对应旧环境�
 
 默认关闭。迁移到唯一 head `0005` 后，按 `.env.example` 配置 `AI_REVIEW_ENABLED=true`、`AI_API_BASE`（公网 HTTPS API 根路径，通常以 `/v1` 结尾）、`AI_MODEL` 和 `AI_API_KEY`，重启 worker。兼容端点须支持 `POST /chat/completions` 和严格 JSON Schema。密钥仅在运行环境注入，不放入 URL、采集参数或版本库。
 
-- 单 worker 每分钟调度一次，最多一个并发批次；`AI_REVIEW_BATCH_SIZE` 默认 20，`AI_REVIEW_TIMEOUT_S` 默认 15 秒。仅审核启用来源的未匹配报价和最新至多 100 条有效生活线索。凭据类先经硬规则拦截；检测到联系方式、密钥等敏感模式的标题不外发。只发送规范化公开标题、来源类型、币种和内容哈希，以及分类与正常 SPU 白名单。不发送原始响应、链接、用户数据或价格。
+- 单 worker 每分钟调度一次，每轮串行最多 4 批，整轮网络预算 45 秒；`AI_REVIEW_BATCH_SIZE` 默认 20，`AI_REVIEW_TIMEOUT_S` 默认 15 秒。仅审核启用来源的未匹配报价和最新至多 100 条有效生活线索。凭据类先经硬规则拦截；检测到联系方式、密钥等敏感模式的标题不外发。只发送规范化公开标题、来源类型、币种和内容哈希，以及分类与正常 SPU 白名单。不发送原始响应、链接、用户数据或价格。
 - 缓存键为规范化标题、来源类型、币种的 SHA-256。生活线索使用独立的 `life_deal` / `XXX`，已折成人民币分的报价默认按 CNY。可在 `ai_review_cache` 查看 `suggested_spu_key` 和 `category`。拒绝的未匹配报价转为 `rejected`；生活优惠查询只读本地，按当前标题过滤已拒绝记录，未审核不等待网络。
-- 启用审核后，只有缓存为 `accept` 且仍未绑定的正常月付商品，才可按本地在售证据自动写入 `T2 / guest_display`（标志 `ai_reviewed`）。同域公开链接、币种、规格、来源与库存均由本地核验；模型不能提供价格、链接或店铺。优先取有效 T1 锚点，否则取其他在售可比价的中位数，标价和到手价均须落在基准的 40%–160%（含端点），无基准时标价至少 100 分。既有同规格异常低价过滤仍生效。旧记录缺少公开链接或规格凭证时等待重新采集，不补造、不覆盖已绑定或官方价格。
-- 配置缺失时不调度；超时、429 或结果不符合协议时沿用原规则，不缓存失败结果，冷却 5 分钟再尝试。审查操作写入 `audit_log` 的 `ai_review` 事件，仅含批次哈希、统计、归并后的本地记录 ID / SPU ID 和回退标志，不含原文、密钥或请求地址。关闭开关后不再发起新审核或转化，已确认的拒绝结果仍然生效，已写入的报价按原采集时效过期。
+- 启用审核后，只有缓存为 `accept` 且仍未绑定的正常月付商品（Claude Max 5x/20x 分开，SuperGrok 不含 Heavy）或明确标示整年权益的京东 PLUS、淘宝 88VIP，才可按本地在售证据自动写入 `T2 / guest_display`（标志 `ai_reviewed`）。同域公开链接、币种、规格、来源与库存均由本地核验；模型不能提供价格、链接或店铺。优先取有效 T1 锚点，否则取其他在售可比价的中位数，标价和到手价均须落在基准的 40%–160%（含端点），无基准时标价至少 100 分。既有同规格异常低价过滤仍生效。旧记录缺少公开链接或规格凭证时等待重新采集，不补造、不覆盖已绑定或官方价格。
+- 配置缺失时不调度；每条结果独立校验，缺失、重复 ID 或不合规的结果不入缓存，不牵连其他条目，同一轮不重复外发。仅超时、429 或整批没有有效结果时回退规则并冷却 5 分钟，保留已提交批次。审查操作写入 `audit_log` 的 `ai_review` 事件，仅含批次哈希、统计、归并后的本地记录 ID / SPU ID 和回退标志，不含原文、密钥或请求地址。关闭开关后不再发起新审核或转化，已确认的拒绝结果仍然生效，已写入的报价按原采集时效过期。

@@ -175,7 +175,7 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
         raw.update(
             source_url=row["source_url"],
             merchant_key=row["merchant_key"],
-            duration_days=30,
+            duration_days=row.get("duration_days") or 30,
             currency="CNY",
             verified_at=verified,
         )

@@ -35,6 +35,9 @@ import com.example.viewmodel.StudentPerksViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,6 +51,42 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "w320dp-h720dp")
 class MarketRefreshUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun localSearchAndCategoryChangesReuseOneSubscription() {
+        val demo = FakePriceRepository()
+        val seed = runBlocking { demo.observeOffers("", OfferFilterState()).first().first() }
+        val rows = listOf(
+            seed.copy(spuId = "ai", title = "Chat GPT Pro", category = "AI订阅", deliveryType = "直充", quoteLabel = "AI 归并"),
+            seed.copy(spuId = "media", title = "音乐月卡", category = "影音"),
+            seed.copy(spuId = "office", title = "WPS 年卡", category = "办公"),
+        )
+        var calls = 0
+        val prices = object : PriceRepository by demo {
+            override fun observeOffers(query: String, filter: OfferFilterState): Flow<List<OfferSummary>> {
+                calls++
+                assertEquals("", query)
+                return flowOf(rows)
+            }
+        }
+        val model = CompareViewModel(prices)
+        compose.setContent { AppTheme(darkTheme = false) { CompareScreen(model, {}) } }
+        compose.onNodeWithText("AI 归并").assertIsDisplayed()
+        compose.runOnIdle {
+            model.updateSearchQuery("chatgpt")
+            assertEquals("ai", model.uiState.value.offers.single().spuId)
+            model.selectCategory("影音")
+            assertTrue(model.uiState.value.offers.isEmpty())
+            model.updateSearchQuery("")
+            assertEquals("media", model.uiState.value.offers.single().spuId)
+            model.selectCategory("办公")
+            assertEquals("office", model.uiState.value.offers.single().spuId)
+            model.selectCategory("影音办公")
+            assertEquals(2, model.uiState.value.offers.size)
+            model.resetAllFilters()
+            assertEquals(3, model.uiState.value.offers.size)
+        }
+        compose.runOnIdle { assertEquals(1, calls) }
+    }
 
     @Test fun pullOnEachScreenRestartsTheRightStreamAndKeepsFilters() {
         var marketPulls = 0

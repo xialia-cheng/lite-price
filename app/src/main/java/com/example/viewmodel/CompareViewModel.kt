@@ -1,9 +1,5 @@
 package com.example.viewmodel
 
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -20,7 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -84,14 +80,40 @@ data class CompareUiState(
         }
 }
 
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+private fun String.compactSearch() = filterNot { it.isWhitespace() }.lowercase()
+
+// The normal feed is already hydrated. Searching or switching its categories must not
+// restart a remote subscription, even after the repository's short cache expires.
+internal fun List<OfferSummary>.matching(category: String, query: String): List<OfferSummary> {
+    val term = query.compactSearch()
+    return filter { offer ->
+        val inCategory = when (category) {
+            "全部", "风险观察" -> true // The risk feed is loaded separately.
+            "★ 收藏" -> offer.isFavorite
+            "网盘" -> offer.category == "网盘" || offer.category == "网盘会员"
+            "影音办公" -> offer.category == "影音" || offer.category == "办公" // Home shortcut
+            else -> offer.category == category
+        }
+        inCategory && (term.isEmpty() ||
+            offer.title.compactSearch().contains(term) ||
+            offer.category.compactSearch().contains(term) ||
+            offer.specBadge.compactSearch().contains(term) ||
+            offer.deliveryType?.compactSearch()?.contains(term) == true)
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class CompareViewModel(
     private val priceRepository: PriceRepository,
 ) : ViewModel() {
 
     val isDemo: Boolean get() = priceRepository.isDemo
-    private val queryFlow = MutableStateFlow("")
-    private val settledQuery = queryFlow.debounce(200).stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    private var candidates = emptyList<OfferSummary>()
+    private var riskFeed = false
+
+    private fun visibleOffers(category: String, query: String): List<OfferSummary> =
+        if ((category == "风险观察") == riskFeed) candidates.matching(category, query) else emptyList()
+
     private val filterFlow = MutableStateFlow(OfferFilterState())
     private val featuredOnlyFlow = MutableStateFlow(true)
     private val retryTrigger = MutableStateFlow(0)
@@ -131,13 +153,19 @@ class CompareViewModel(
         var awaitingOffers = true
         var awaitingRelays = true
         launch {
-            combine(settledQuery, filterFlow) { query, filter -> query to filter }
-                .flatMapLatest { (query, filter) -> priceRepository.observeOffers(query, filter).results() }
-                .collect { result ->
+            filterFlow.map { filter ->
+                if (filter.category == "风险观察") filter else filter.copy(category = "全部")
+            }.distinctUntilChanged()
+                .flatMapLatest { filter ->
+                    priceRepository.observeOffers("", filter).results().map { filter to it }
+                }
+                .collect { (sourceFilter, result) ->
                     awaitingOffers = false
+                    riskFeed = sourceFilter.category == "风险观察"
+                    candidates = result.getOrNull().orEmpty()
                     _uiState.update {
                         it.copy(
-                            offers = result.getOrNull() ?: it.offers,
+                            offers = visibleOffers(it.filter.category, it.searchQuery),
                             isLoading = false,
                             isRefreshing = it.isRefreshing && awaitingRelays,
                             errorMessage = result.exceptionOrNull()?.let { err -> err.message ?: "加载比价列表失败，请重试" },
@@ -172,8 +200,7 @@ class CompareViewModel(
     }
 
     fun updateSearchQuery(query: String) {
-        queryFlow.value = query
-        _uiState.update { it.copy(searchQuery = query) }
+        _uiState.update { it.copy(searchQuery = query, offers = visibleOffers(it.filter.category, query)) }
     }
 
     fun toggleFilterDrawer() {
@@ -206,8 +233,8 @@ class CompareViewModel(
     }
 
     fun updateFilter(filter: OfferFilterState) {
+        _uiState.update { it.copy(filter = filter, offers = visibleOffers(filter.category, it.searchQuery)) }
         filterFlow.value = filter
-        _uiState.update { it.copy(filter = filter) }
     }
 
     fun resetDrawerFilters() {
@@ -216,15 +243,8 @@ class CompareViewModel(
     }
 
     fun resetAllFilters() {
-        queryFlow.value = ""
-        val clean = OfferFilterState()
-        filterFlow.value = clean
-        _uiState.update {
-            it.copy(
-                searchQuery = "",
-                filter = clean,
-            )
-        }
+        updateSearchQuery("")
+        updateFilter(OfferFilterState())
     }
 
     fun toggleFavorite(spuId: String) {

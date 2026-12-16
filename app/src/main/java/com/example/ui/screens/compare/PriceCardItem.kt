@@ -190,6 +190,22 @@ fun PriceCardItem(
                 contentColor = specFg,
             )
 
+            if (offer.hasCurrentPrice) {
+                offer.quoteLabel?.let { label ->
+                    CardTagBadge(
+                        text = label,
+                        backgroundColor = AppThemeTokens.colors.iconBadgeBg,
+                        contentColor = AppThemeTokens.colors.iconBadgeTint,
+                    )
+                }
+                offer.deliveryType?.takeIf { it.isNotBlank() }?.let { delivery ->
+                    CardTagBadge(
+                        text = delivery,
+                        backgroundColor = AppThemeTokens.colors.neutralBg,
+                        contentColor = AppThemeTokens.colors.secondaryText,
+                    )
+                }
+            }
             if (offer.isNonStandardOrRisky) {
                 CardTagBadge(
                     text = when {
@@ -287,7 +303,8 @@ private fun CardTagBadge(
     }
 }
 
-private fun verifiedAge(minutes: Long): String = when {
+internal fun verifiedAge(minutes: Long): String = when {
+    minutes <= 0 -> "刚刚"
     minutes >= 1440 -> "${minutes / 1440}天前"
     minutes >= 60 -> "${minutes / 60}小时前"
     else -> "${minutes.coerceAtLeast(0)}分钟前"

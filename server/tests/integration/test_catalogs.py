@@ -585,7 +585,7 @@ def test_kkam_post_ingest_and_daily_limit(feeds, monkeypatch):
 
     jobs.run("kkam", httpx.MockTransport(send))
     jobs.run("kkam", httpx.MockTransport(lambda request: pytest.fail("daily quota")))
-    assert 16 <= len(seen) <= 25
+    assert len(seen) == len(adapters.XMANG_KEYWORDS) <= 15
     assert len({word for word, _ in seen}) == len(seen)
     assert all(b[1] - a[1] >= 5 for a, b in pairwise(seen))
     with engine.connect() as db:
@@ -727,6 +727,7 @@ def test_open_data_sources_end_to_end(feeds):
         assert {q.merchant_key for q in reference} == {
             "chatgpt-plus",
             "claude-pro",
+            "claude-max-5x",
         }
         assert all(q.price_type == "reference" for q in reference)
         assert all(q.source_url is None for q in reference)

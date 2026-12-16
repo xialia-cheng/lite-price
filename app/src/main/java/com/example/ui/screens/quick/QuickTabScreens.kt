@@ -2,7 +2,11 @@
 
 package com.example.ui.screens.quick
 
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -29,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
@@ -45,10 +51,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +72,7 @@ import com.example.data.model.SourceLatencyItem
 import com.example.ui.components.BrandBadge
 import com.example.ui.components.CapsuleTone
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.ExpressiveFilterChip
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.GoogleBlue
 import com.example.ui.components.GoogleGreen
@@ -72,6 +84,7 @@ import com.example.ui.components.StatusCapsule
 import com.example.ui.screens.compare.PriceCardItem
 import com.example.ui.screens.compare.RelayCalculatorCard
 import com.example.ui.screens.compare.RelaySiteCard
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.CompareViewModel
 import com.example.viewmodel.QuickTabViewModel
@@ -717,16 +730,28 @@ private fun SourceLatencyCard(item: SourceLatencyItem) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LifeDealsQuickScreen(
     viewModel: QuickTabViewModel,
     onBack: (() -> Unit)? = null,
 ) {
     val state by viewModel.lifeDeals.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var selectedSource by rememberSaveable { mutableStateOf<String?>(null) }
+    val sources = remember(state.items) { state.items.map { it.source }.distinct().sorted() }
+    val activeSource = selectedSource?.takeIf { it in sources }
+    LaunchedEffect(sources, state.loading, state.error) {
+        if (!state.loading && state.error == null && activeSource == null) selectedSource = null
+    }
+    val visibleDeals = remember(state.items, activeSource) {
+        if (activeSource == null) state.items else state.items.filter { it.source == activeSource }
+    }
     QuickTabScaffold(
         title = "生活优惠",
-        subtitle = "活动条件和有效期以原站为准",
-        badgeText = "共 ${state.items.size} 项",
+        subtitle = "点按或长按标题复制 · 活动以原站为准",
+        badgeText = "共 ${visibleDeals.size} 项",
         onBack = onBack,
         trailingAction = {
             IconButton(enabled = !state.loading, onClick = viewModel::refreshLifeDeals) {
@@ -746,7 +771,25 @@ fun LifeDealsQuickScreen(
                 )
             }
         }
-        items(state.items, key = { "life:${it.id}" }) { deal ->
+        if (sources.isNotEmpty()) {
+            item(key = "life_sources") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "all") {
+                        ExpressiveFilterChip(
+                            label = "全部", selected = activeSource == null, accent = Accent.BLUE,
+                            onClick = { selectedSource = null }, testTag = "life_source_all",
+                        )
+                    }
+                    items(sources, key = { "source:$it" }) { source ->
+                        ExpressiveFilterChip(
+                            label = source, selected = source == activeSource, accent = Accent.BLUE,
+                            onClick = { selectedSource = source }, testTag = "life_source_$source",
+                        )
+                    }
+                }
+            }
+        }
+        items(visibleDeals, key = { "life:${it.id}" }) { deal ->
             FinancialCard(contentPadding = PaddingValues(14.dp)) {
                 Text(
                     text = listOfNotNull(deal.source, deal.publishedAt).joinToString(" · "),
@@ -754,7 +797,31 @@ fun LifeDealsQuickScreen(
                     color = AppThemeTokens.colors.secondaryText,
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(deal.title, style = MaterialTheme.typography.titleMedium, color = AppThemeTokens.colors.primaryText)
+                val copyTitle: () -> Unit = {
+                    clipboard.setText(AnnotatedString(deal.title))
+                    if (Build.VERSION.SDK_INT < 33) {
+                        Toast.makeText(context, "已复制标题", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .testTag("life_copy_${deal.id}")
+                        .combinedClickable(
+                            onClickLabel = "复制标题", onClick = copyTitle,
+                            onLongClickLabel = "复制标题", onLongClick = copyTitle,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = deal.title, modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium, color = AppThemeTokens.colors.primaryText,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy, contentDescription = null,
+                        tint = AppThemeTokens.colors.secondaryText, modifier = Modifier.size(18.dp),
+                    )
+                }
                 SourceLink(deal.sourceUrl)
             }
         }

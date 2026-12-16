@@ -41,7 +41,7 @@ def test_public_gpt_page_is_not_six_plus_offers():
 
 
 def test_unconfirmed_tier_cannot_be_promoted_by_month_or_delivery_words():
-    [(_, offer)] = parse(
+    [(_, offer), (_, unbound)] = parse(
         item("chat GPT 单月直充"),
         item("chat GPT 生图积分 月卡"),
         item("chat GPT Pro 月卡"),
@@ -49,6 +49,8 @@ def test_unconfirmed_tier_cannot_be_promoted_by_month_or_delivery_words():
     )
     assert offer["product_key"] == "chatgpt-plus"
     assert offer["risk_flags"] == ["nonstandard"]
+    assert unbound["title"] == "chat GPT Pro 月卡"
+    assert unbound["product_key"] is None and match("kkam", unbound) is None
 
 
 def test_synthetic_guest_rows_ignore_wholesale_and_stock_counters():

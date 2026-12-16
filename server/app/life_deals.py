@@ -17,8 +17,20 @@ API = "https://new.xianbao.fun/api/v1/"
 RSS = "https://new.xianbao.fun/feed.php"
 ATOM = "https://www.v2ex.com/feed/free.xml"
 LIFE_URLS = {"xianbao": {API + "meta", RSS}, "v2ex_free": {ATOM}}
-# Meta + feed + eight first pages: 10 calls, at most 40 with retries.
-SEARCH_TERMS = ("优惠券", "外卖", "话费", "云盘", "会员", "VPS", "京东", "淘宝")
+# Keep the general membership fallback last; dedicated daily terms take priority.
+SEARCH_TERMS = (
+    "外卖",
+    "话费",
+    "充值",
+    "网盘",
+    "视频会员",
+    "京东",
+    "淘宝",
+    "优惠券",
+    "云盘",
+    "VPS",
+    "会员",
+)
 DAY = 86400
 # Only canonical discussion/article pages. No ads, embedded links or redirects.
 LINKS = {
@@ -79,6 +91,10 @@ def _api_rows(adapter):
         ("feed", {"cate": "haodan", "limit": 20}),
         *(("search", {"q": term, "page": 1, "limit": 20}) for term in SEARCH_TERMS),
     ):
+        # 13 normal calls. Even if every read retries three times, stop
+        # before the optional last term instead of exhausting the 50-call cap.
+        if adapter.remaining < adapter.attempts_per_read:
+            break
         items = _data(adapter.read(API + path, params=params)).get("items")
         if not isinstance(items, list):
             raise TypeError("Invalid public feed list")

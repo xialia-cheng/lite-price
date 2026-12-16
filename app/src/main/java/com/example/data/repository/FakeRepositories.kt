@@ -163,7 +163,8 @@ internal fun OfferDetail.filteredSummary(filter: OfferFilterState): OfferSummary
 
     val stocked = matches.filter { it.stockStatus == StockStatus.IN_STOCK }
     // With onlyInStock enabled, matches can never contain an unavailable quote.
-    val prices = stocked.ifEmpty { matches }.map { it.totalPrice }.sorted()
+    val considered = stocked.ifEmpty { matches }
+    val prices = considered.map { it.totalPrice }.sorted()
     val middle = prices.size / 2
     val median = if (prices.size % 2 == 1) prices[middle] else (prices[middle - 1] + prices[middle]) / 2
     val lowest = prices.first()
@@ -174,6 +175,7 @@ internal fun OfferDetail.filteredSummary(filter: OfferFilterState): OfferSummary
     }
     return summary.copy(
         lowestInStockPrice = lowest,
+        deliveryType = considered.first { it.totalPrice == lowest }.deliveryType,
         dailyEquivalentPrice = daily,
         inStockChannelCount = stocked.size,
         medianPrice = median,
@@ -234,6 +236,7 @@ class FakePriceRepository : PriceRepository {
                     "全部" -> true
                     "★ 收藏" -> offer.isFavorite
                     "网盘" -> offer.category.startsWith("网盘")
+                    "影音办公" -> offer.category in listOf("影音", "办公")
                     else -> offer.category == filter.category
                 }
                 if (!matchesQuery || !matchesCategory ||
@@ -750,7 +753,7 @@ class FakePriceRepository : PriceRepository {
                 summary = OfferSummary(
                     spuId = "spu-wps-pro-12m",
                     title = "WPS 超级会员 Pro 年卡",
-                    category = "影音办公",
+                    category = "办公",
                     specBadge = "官方直充·365天",
                     isNonStandard = false,
                     riskLevel = RiskLevel.LOW,

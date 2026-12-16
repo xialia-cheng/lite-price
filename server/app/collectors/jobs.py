@@ -10,6 +10,7 @@ from sqlalchemy import insert, select, update
 
 from app import life_deals
 from app.catalog.registry import (
+    AI_CARD_HOSTS,
     CARD_PATHS,
     DIY_HOSTS,
     GUEST_HOSTS,
@@ -51,6 +52,8 @@ KKAM_SOURCES = {"kkam"}
 def round_key(key):
     # Primary and standby share a catalog and therefore one daily budget.
     domain = GUEST_HOSTS["kkam"] if key in KKAM_SOURCES else GUEST_HOSTS.get(key, key)
+    if key in AI_CARD_HOSTS:
+        domain = AI_CARD_HOSTS[key]
     if key in HTML_CARD_HOSTS:
         domain = HTML_CARD_HOSTS[key]
     if key in CARD_PATHS:
@@ -155,11 +158,13 @@ def run(key, transport=None, manual=False):
         {}
         if key in KKAM_SOURCES
         or key in DIY_HOSTS
+        or key in AI_CARD_HOSTS
         or key in CARD_PATHS
         or key in HTML_CARD_HOSTS
         or key in {"tokenprice", "cheapshark"}
         else None
     )
+    probing = key in AI_CARD_HOSTS and src.last_ok_at is None
     try:
         with httpx.Client(transport=transport) as client:
             records = collect(
@@ -168,7 +173,11 @@ def run(key, transport=None, manual=False):
                 client,
                 settings.aiprice_official_url,
                 quality=collection_quality,
+                probe=probing,
             )
+        # A valid search is sufficient evidence of a working source, even if
+        # every listing needs classification. Never retire it for a DB error.
+        probing = False
         # A valid daily deals page may contain none of our selected games.
         no_overlap = (
             key == "cheapshark"
@@ -290,7 +299,9 @@ def run(key, transport=None, manual=False):
                 update(sources)
                 .where(sources.c.id == src.id)
                 .values(
-                    health="healthy" if matched or no_overlap else "degraded",
+                    health="healthy"
+                    if matched or no_overlap or key in AI_CARD_HOSTS
+                    else "degraded",
                     consecutive_failures=0,
                     last_ok_at=t,
                     last_error=None,
@@ -298,9 +309,20 @@ def run(key, transport=None, manual=False):
             )
             set_meta(db, "lease:" + key, 0)
     except Exception as exc:  # noqa: BLE001 - boundary must not leak exception details
-        logger.warning(
-            json.dumps(dict(event="collection_failed", error=type(exc).__name__))
+        # Reject bad candidates quietly, without alert storms or another
+        # request after restart. A transient overload is not a bad endpoint.
+        retire = probing and (
+            isinstance(
+                exc, (ValueError, TypeError, RecursionError, httpx.TransportError)
+            )
+            or isinstance(exc, httpx.HTTPStatusError)
+            and exc.response.status_code < 500
+            and exc.response.status_code != 429
         )
+        if not retire:
+            logger.warning(
+                json.dumps(dict(event="collection_failed", error=type(exc).__name__))
+            )
         failures = src.consecutive_failures + 1
         blocked = (
             key in GUEST_SOURCES
@@ -328,17 +350,18 @@ def run(key, transport=None, manual=False):
         if isinstance(exc, PublicListingsUnavailable):
             summary = exc.code if diy_blocked else "ValueError"
             detail = exc.summary
+        if retire:
+            summary = detail = "probe_unavailable"
         blocked = blocked or diy_blocked
+        state = {
+            "health": "down" if blocked or failures >= 3 else "degraded",
+            "consecutive_failures": failures,
+            "last_error": summary,
+        }
+        if retire:
+            state.update(enabled=False, health="disabled")
         with transaction() as db:
-            db.execute(
-                update(sources)
-                .where(sources.c.id == src.id)
-                .values(
-                    health="down" if blocked or failures >= 3 else "degraded",
-                    consecutive_failures=failures,
-                    last_error=summary,
-                )
-            )
+            db.execute(update(sources).where(sources.c.id == src.id).values(**state))
             db.execute(
                 insert(collector_runs).values(
                     source_id=src.id,
@@ -357,7 +380,7 @@ def run(key, transport=None, manual=False):
                 )
             )
             set_meta(db, "lease:" + key, 0)
-            if blocked or failures >= 3:
+            if not retire and (blocked or failures >= 3):
                 set_meta(db, "probe:" + key, now() + 86400)
                 reason = f"{summary}，已熔断" if blocked else "连续采集失败，已降频"
     if reason:

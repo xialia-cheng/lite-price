@@ -155,7 +155,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
                 when (filter.category) {
                     "风险观察", "全部" -> true
                     "★ 收藏" -> row.id.toString() in selected
-                    "网盘" -> row.categoryName.startsWith("网盘")
+                    "影音办公" -> row.category in setOf("media", "office")
                     else -> filter.category == row.categoryName
                 }
         }.map { it.id }

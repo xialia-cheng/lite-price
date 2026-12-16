@@ -51,7 +51,7 @@ def test_keywords_first_page_only_and_dedup(clock, monkeypatch):
         assert page == ("NowPage", "1") and size == ("EveryPage", "20")
         assert word[0] == "keyWord"
         seen.append((clock[0], word[1]))
-        if word[1] == "GPT":
+        if word[1] == "百度网盘":
             return httpx.Response(200, json=NULL_PAGE)
         if word[1] in {"腾讯视频", "优酷"}:
             return httpx.Response(200, content=GOODS.read_bytes())
@@ -69,25 +69,9 @@ def test_keywords_first_page_only_and_dedup(clock, monkeypatch):
         records = adapters.collect(
             "kkam", ["https://vip.kkam.cn/"], client, quality=quality
         )
-    assert [t for t, _ in seen] == list(range(0, 80, 5))
-    assert {word for _, word in seen} == {
-        "GPT",
-        "Claude",
-        "Cursor",
-        "Gemini",
-        "Perplexity",
-        "百度网盘",
-        "夸克",
-        "阿里云盘",
-        "迅雷",
-        "WPS",
-        "Notion",
-        "Microsoft",
-        "哔哩哔哩",
-        "爱奇艺",
-        "腾讯视频",
-        "优酷",
-    }
+    assert seen == [(5 * i, word) for i, word in enumerate(adapters.XMANG_KEYWORDS)]
+    assert len(seen) <= 15
+    assert set(adapters.AI_CARD_KEYWORDS).isdisjoint(word for _, word in seen)
     assert [(row["merchant_key"], row["price_cents"]) for _, row in records] == [
         ("kkam:101", 13995),
         ("kkam:102", 2350),
@@ -109,7 +93,7 @@ def test_all_empty_only_fails_after_final_keyword(clock, page):
         pytest.raises(PublicListingsUnavailable, match="no_matching_products"),
     ):
         adapters.collect("kkam", [URL], client)
-    assert len(seen) == 16
+    assert len(seen) == len(adapters.XMANG_KEYWORDS)
 
 
 @pytest.mark.parametrize("page", [{"cutPage": {"AllCount": 0}}, {"goodsList": {}}])
@@ -181,14 +165,13 @@ def test_query_and_retry_budget(clock, monkeypatch):
         seen.append(clock[0])
         if len(seen) % 2:
             return httpx.Response(503)
-        return httpx.Response(200, json={"goodsList": []})
+        return httpx.Response(200, content=GOODS.read_bytes())
 
-    with (
-        httpx.Client(transport=httpx.MockTransport(send)) as client,
-        pytest.raises(ValueError, match="budget"),
-    ):
-        adapters.collect("kkam", [URL], client)
-    assert len(seen) == 25
+    quality = {}
+    with httpx.Client(transport=httpx.MockTransport(send)) as client:
+        assert adapters.collect("kkam", [URL], client, quality=quality)
+    assert len(seen) == 22  # 3 requests left, less than one full retry allowance
+    assert quality["skipped_keywords"] == len(adapters.XMANG_KEYWORDS) - 11
     assert all(b - a >= 5 - 1e-9 for a, b in pairwise(seen))
 
 
@@ -202,9 +185,9 @@ def test_adapter_hard_limit_for_forms(clock):
     with httpx.Client(transport=httpx.MockTransport(send)) as client:
         reader = adapters.Adapter(client, guest=True)
         for _ in range(50):
-            reader.read(URL, form={"NowPage": "1", "EveryPage": "20", "keyWord": "GPT"})
+            reader.read(URL, form={"NowPage": "1", "EveryPage": "20", "keyWord": "百度网盘"})
         with pytest.raises(ValueError, match="budget"):
-            reader.read(URL, form={"NowPage": "1", "EveryPage": "20", "keyWord": "GPT"})
+            reader.read(URL, form={"NowPage": "1", "EveryPage": "20", "keyWord": "百度网盘"})
     assert len(seen) == 50
 
 
@@ -220,7 +203,7 @@ def test_endpoint_restrictions(clock, monkeypatch):
             with pytest.raises(ValueError, match="URL"):
                 adapters.collect("kkam", [unsafe], client)
         reader = adapters.Adapter(client, guest=True)
-        first = {"NowPage": "1", "EveryPage": "20", "keyWord": "GPT"}
+        first = {"NowPage": "1", "EveryPage": "20", "keyWord": "百度网盘"}
         for invalid in (
             {"NowPage": "2"},
             {"EveryPage": "21"},

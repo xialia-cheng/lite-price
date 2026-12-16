@@ -760,6 +760,54 @@ spus:
   spec: {tld: app, operation: renewal, years: 1}
   bindings:
   - {source: porkbun, product_key: domain-app-renewal}
+# Guest titles require review: Team is a single workspace subscription, never a
+# shared account. Max multipliers and annual shopping plans are not interchangeable.
+- id: 323
+  key: chatgpt-team
+  name: ChatGPT Team
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 324
+  key: claude-max-5x
+  name: Claude Max 5x
+  review_aliases: [claudemax5倍]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, multiplier: 5}
+  bindings:
+  - {source: otter, product_key: claude-max-5x}
+- id: 325
+  key: claude-max-20x
+  name: Claude Max 20x
+  review_aliases: [claudemax20倍]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, multiplier: 20}
+  bindings: []
+- id: 326
+  key: supergrok
+  name: SuperGrok
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 327
+  key: jd-plus
+  name: 京东 PLUS
+  category_key: member
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any}
+  bindings: []
+- id: 328
+  key: taobao-88vip
+  name: 淘宝 88VIP
+  review_aliases: [88vip]
+  category_key: member
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any}
+  bindings: []
 - id: 31
   key: steam-413150
   name: 星露谷物语（Steam 标准版）

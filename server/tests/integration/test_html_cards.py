@@ -117,7 +117,7 @@ def test_site_round_and_visible_guest_prices(client, searches, host):
 
 
 def test_config_is_opt_in_and_host_scoped(client, monkeypatch):
-    assert len(HTML_CARD_HOSTS) == 22
+    assert len(HTML_CARD_HOSTS) == 9
     assert HTML_CARD_HOSTS.keys() <= GUEST_SOURCES
     assert HTML_CARD_HOSTS.keys() <= jobs.DAILY_SOURCES
     assert not (HTML_CARD_HOSTS.keys() & endpoints().keys())
@@ -125,7 +125,7 @@ def test_config_is_opt_in_and_host_scoped(client, monkeypatch):
     monkeypatch.setattr(
         settings, "card_html_searches", json.dumps(dict.fromkeys(HTML_CARD_KEYS, SPEC))
     )
-    assert len({jobs.round_key(k) for k in HTML_CARD_HOSTS}) == 22
+    assert len({jobs.round_key(k) for k in HTML_CARD_HOSTS}) == 9
     for key, host in HTML_CARD_HOSTS.items():
         assert endpoints()[key] == ["https://" + host + SPEC["path"]]
     key = HTML_CARD_KEYS[KAMI]

@@ -186,19 +186,63 @@ def test_batched_schema_and_projection(configured, caplog):
     assert "review.example" not in caplog.text and "test-only-key" not in caplog.text
 
 
-def test_no_untrusted_output_or_partial_batch(configured):
+def test_isolate_invalid_or_missing_rows(configured):
     a, b = candidate("ChatGPT Plus"), candidate("Claude Pro")
     good = accept(a)
     for response in [
-        envelope(),
         envelope(good),
-        envelope(good, good),
+        envelope(good, None, 12, [], {"id": []}, {"id": b["id"]}),
+        envelope(good, accept(b), accept(b)),
+        envelope(accept(b), good, {"id": b["id"]}),
         envelope(good, accept(b) | {"id": "unknown"}),
         envelope(good, accept(b) | {"reason": "https://echo.invalid/"}),
         envelope(good, accept(b) | {"suggested_spu_key": "not-a-key"}),
         envelope(good, accept(b) | {"category": "media"}),
         envelope(good, accept(b) | {"verdict": "reject", "reason": "risk"}),
         envelope(good, accept(b) | {"extra": "unknown"}),
+        envelope(good, accept(b) | {"category": "invented", "suggested_spu_key": None}),
+        httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": '{"items":['
+                            + json.dumps(good)
+                            + ',{"id":"bad","id":"again"}]}'
+                        }
+                    }
+                ]
+            },
+        ),
+    ]:
+        result = review_batch(
+            [a, b], transport=httpx.MockTransport(lambda r, result=response: result)
+        )
+        assert result == {a["id"]: {k: v for k, v in good.items() if k != "id"}}
+
+
+def test_reject_ambiguous_ids_and_invalid_envelopes(configured):
+    a, b = candidate("ChatGPT Plus"), candidate("Claude Pro")
+    good = accept(a)
+    valid = json.dumps({"items": [good]})
+    for response in [
+        envelope(),
+        envelope(good, good),
+        envelope(good, good | {"verdict": "review", "reason": "uncertain"}),
+        httpx.Response(
+            200, json={"choices": [{"message": {"content": valid, "refusal": "no"}}]}
+        ),
+        httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": valid}, "finish_reason": "length"}]
+            },
+        ),
+        httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": valid[:-1] + ',"extra":1}'}}]},
+        ),
         httpx.Response(
             200, json={"choices": [{"message": {"content": '{"items":[],"items":[]}'}}]}
         ),

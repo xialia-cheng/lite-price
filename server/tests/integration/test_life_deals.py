@@ -85,12 +85,15 @@ def test_round_snapshot_risk_etag_and_daily_limit(client, clock, monkeypatch):
     assert requests == [
         (0.0, "/api/v1/meta"),
         (5.0, "/api/v1/feed"),
-        *((10.0 + 5 * i, "/api/v1/search") for i in range(8)),
+        *((10.0 + 5 * i, "/api/v1/search") for i in range(11)),
     ]
     assert set(queries) == {
         "优惠券",
         "外卖",
         "话费",
+        "充值",
+        "网盘",
+        "视频会员",
         "云盘",
         "会员",
         "VPS",
@@ -101,7 +104,7 @@ def test_round_snapshot_risk_etag_and_daily_limit(client, clock, monkeypatch):
     jobs.run("xianbao", transport)  # switching to RSS cannot bypass the same-day lease
     jobs.run("v2ex_free", transport)
     jobs.run("v2ex_free", transport)
-    assert len(requests) == 11
+    assert len(requests) == 14
     assert (
         client.post(
             "/v1/admin/collectors/xianbao/run", headers=client.admin
@@ -285,5 +288,5 @@ def test_full_feed_retry_budget_and_empty_search(clock):
     with httpx.Client(transport=httpx.MockTransport(respond)) as http:
         rows = adapters.collect("xianbao", [life_deals.API + "meta"], http)
     assert any(row["id"] == "xianbao:37" for _, row in rows)
-    assert len(seen) == 40
+    assert len(seen) == 48
     assert all(b - a >= 5 - 1e-8 for a, b in pairwise(seen))
