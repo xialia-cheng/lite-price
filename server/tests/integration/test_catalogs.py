@@ -83,7 +83,7 @@ def feeds(client, monkeypatch):
     return client
 
 
-def run(key, filename=None, *, status="ok"):
+def run(key, filename=None, *, status="ok", expected_requests=1):
     file = HERE / filename if filename else next(HERE.glob(key + ".*"))
     seen = []
 
@@ -92,7 +92,7 @@ def run(key, filename=None, *, status="ok"):
         return httpx.Response(200, content=file.read_bytes())
 
     jobs.run(key, httpx.MockTransport(send))
-    assert len(seen) == 1
+    assert len(seen) == expected_requests
     with engine.connect() as db:
         result = db.execute(
             select(collector_runs)
@@ -101,7 +101,7 @@ def run(key, filename=None, *, status="ok"):
             .order_by(collector_runs.c.id.desc())
         ).first()
         assert result and result.status == status, result
-    return seen[0], result
+    return seen if expected_requests > 1 else seen[0], result
 
 
 def test_defaults_schedule_and_topology(feeds, monkeypatch):
@@ -112,13 +112,10 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
     assert endpoints()["aiapiprice"] == ["https://aiapiprice.com/llms.txt"]
     for key in ("mofcloud", "united_compute", "genai_prices", "real_api_pricing"):
         assert endpoints()[key][0].startswith("https://raw.githubusercontent.com/")
-    for key in (
-        "steam",
-        "cheapshark",
-        "kkam",
-        "otter_github",
-    ):
-        assert Settings.model_fields[key + "_url"].default == ""
+    assert endpoints()["steam"] == ["https://store.steampowered.com/api/appdetails"]
+    assert endpoints()["cheapshark"] == ["https://www.cheapshark.com/api/1.0/deals"]
+    assert endpoints()["kkam"] == ["https://vip.kkam.cn/inside/getGoods"]
+    assert Settings.model_fields["otter_github_url"].default == ""
     assert endpoints()["tokenprice"] == ["https://tokenprice.cc/md/relay/gpt.md"]
     assert endpoints()["porkbun"] == ["https://api.porkbun.com/api/json/v3/pricing/get"]
     for key, host in DIY_HOSTS.items():
@@ -267,12 +264,25 @@ def test_compute_and_game_whitelists(feeds, monkeypatch):
     run("frankfurter")
     req, _ = run("sinan")
     assert req.url.params["region"] == "public"
+    original_adapter = adapters.Adapter
+    delays = []
+    monkeypatch.setattr(
+        adapters,
+        "Adapter",
+        lambda c, **kw: original_adapter(
+            c, clock=lambda: sum(delays), sleep=delays.append, **kw
+        ),
+    )
     run("mofcloud")
     run("united_compute")
-    steam, _ = run("steam")
-    assert steam.url.params["appids"].split(",") == list(GAMES)
-    assert steam.url.params["cc"] == "cn"
-    assert steam.url.params["filters"] == "price_overview"
+    steam_reqs, _ = run("steam", expected_requests=(len(GAMES) + 49) // 50)
+    assert [
+        aid for r in steam_reqs for aid in r.url.params["appids"].split(",")
+    ] == list(GAMES)
+    assert all(
+        r.url.params["cc"] == "cn" and r.url.params["filters"] == "price_overview"
+        for r in steam_reqs
+    )
     monkeypatch.setattr(
         settings,
         "collector_params",
@@ -297,7 +307,11 @@ def test_compute_and_game_whitelists(feeds, monkeypatch):
         assert prices["cheapshark"].spec_match == "variant"
         assert all(q.trust_tier == "T1" for q in prices.values())
     deals = feeds.get("/v1/deals", headers=feeds.admin).json()["items"]
-    assert [(r["id"], r["channel_count"]) for r in deals] == [(19, 3), (20, 1)]
+    assert {(r["id"], r["channel_count"]) for r in deals} == {
+        (19, 3),
+        (20, 1),
+        (615, 1),
+    }
     game = feeds.get("/v1/spu/20", headers=feeds.admin).json()
     assert [q["source_url"] for q in game["quotes"]] == [
         "https://store.steampowered.com/app/1145360/",

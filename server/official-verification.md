@@ -33,3 +33,27 @@
 - [Cursor](https://cursor.com/pricing) 和 [Windsurf](https://windsurf.com/pricing) 已转到其他品牌；[Grok](https://grok.com/pricing) 现售档不等于旧 SuperGrok；Claude Ultra 不按 Max 20x 处理。
 - [Notion](https://www.notion.com/en-us/pricing) Business 含 AI，但展示每席折月、年付切换，不把它当作单购 Notion AI 月卡；[Perplexity](https://www.perplexity.ai/enterprise/pricing) Max 页展示年付折月，不能直接作为月费。
 - [爱奇艺](https://apps.apple.com/cn/app/id393765873) 与 [夸克](https://apps.apple.com/cn/app/id1160172628) 同名连续包月有多个金额，无法唯一判断档位。[京东 PLUS](https://dir.jd.com/guide/jd-geo-guide-jing-dong-plus-hui-yuan-chong-zhi-v1) 指南给的是参考价；[88VIP](https://www.alibabagroup.com/en-US/document-1491587545585156096) 为历史发布稿且有资格条件。不将这些值冒充当前常规原价。
+
+## 2026-12-16 第二批扩充实测记录
+
+在保持不跟随重定向、不猜测价格与不解析冲突 SKU 的前提下，本轮新增并实测 HTTP 200 通过 **5 个官网定价页** 与 **9 个中国区 App Store 内购页**（连同优酷新增 `月度VIP` 25 / `SVIP会员连续包月` 35）：
+
+| 署名 / 公开核对页 | 实取匹配 | 页面所列规格与原币金额（2026-12-16 实测） |
+|---|---:|---|
+| [Microsoft 365 US](https://www.microsoft.com/en-us/microsoft-365/buy/compare-all-microsoft-365-products) | 4 | `microsoft-365` 9.99、`microsoft-365-annual` 99.99、`microsoft-365-family` 12.99、`microsoft-365-family-annual` 129.99 |
+| [Apple Music 中国区](https://www.apple.com.cn/apple-music/) | 2 | `apple-music` RMB 12、`apple-music-family` RMB 20 |
+| [Apple Music US](https://www.apple.com/apple-music/) | 2 | `apple-music` 11.99、`apple-music-family` 19.99 |
+| [Spotify Premium US](https://www.spotify.com/us/premium/) | 2 | `spotify-individual` 12.99、`spotify-family` 21.99 |
+| [Netflix US](https://help.netflix.com/en/node/24926) | 2 | `netflix-standard` 19.99、`netflix-premium` 26.99 |
+| [阿里云盘 · 中国区 App Store](https://apps.apple.com/cn/app/%E9%98%BF%E9%87%8C%E4%BA%91%E7%9B%98/id1494661473) | 4 | `aliyun-vip-recurring` 16、`aliyun-vip` 22、`aliyun-svip` 30、`aliyun-svip-recurring` 35 |
+| [迅雷 · 中国区 App Store](https://apps.apple.com/cn/app/%E8%BF%85%E9%9B%B7-%E9%AB%98%E9%80%9F%E4%BC%A0%E8%BE%93-%E7%BD%91%E7%9B%98-4k%E5%8E%9F%E7%94%BB/id1503466530) | 4 | `xunlei-vip-recurring` 15、`xunlei-vip` 18、`xunlei-svip-recurring` 30、`xunlei-svip` 40（跳过冲突的未分档连续包月） |
+| [115生活 · 中国区 App Store](https://apps.apple.com/cn/app/115%E7%94%9F%E6%B4%BB/id1446829613) | 3 | `115-vip` 98、`115-vip-recurring` 98、`115-vip-annual` 555 |
+| [酷狗音乐 · 中国区 App Store](https://apps.apple.com/cn/app/%E9%85%B7%E7%8B%97%E9%9F%B3%E4%B9%90-%E5%B0%B1%E6%98%AF%E6%AD%8C%E5%A4%9A/id472208016) | 2 | `kugou-deluxe-vip-recurring` 15、`kugou-deluxe-vip` 18 |
+| [酷我音乐 · 中国区 App Store](https://apps.apple.com/cn/app/%E9%85%B7%E6%88%91%E9%9F%B3%E4%B9%90-%E5%A5%BD%E9%9F%B3%E8%B4%A8%E7%94%A8%E9%85%B7%E6%88%91/id588673713) | 1 | `kuwo-deluxe-vip-recurring` 15 |
+| [喜马拉雅 · 中国区 App Store](https://apps.apple.com/cn/app/%E5%96%9C%E9%A9%AC%E6%8B%89%E9%9B%85-%E5%90%AC%E4%B9%A6%E7%A4%BE%E5%8C%BA-%E7%94%B5%E5%8F%B0%E6%9C%89%E5%A3%B0%E5%B0%8F%E8%AF%B4%E7%9B%B8%E5%A3%B0%E8%AF%84%E4%B9%A6/id876336838) | 2 | `ximalaya-vip-recurring` 20、`ximalaya-vip` 25 |
+| [百度文库 · 中国区 App Store](https://apps.apple.com/cn/app/%E7%99%BE%E5%BA%A6%E6%96%87%E5%BA%93-%E5%85%A8%E8%83%BDai%E5%86%85%E5%AE%B9%E8%8E%B7%E5%8F%96%E5%8F%8A%E5%88%9B%E4%BD%9C/id426340811) | 2 | `baidu-wenku-vip-recurring` 18、`baidu-wenku-vip-annual` 98（跳过冲突的无限定连续包月） |
+| [微信读书 · 中国区 App Store](https://apps.apple.com/cn/app/%E5%BE%AE%E4%BF%A1%E8%AF%BB%E4%B9%A6/id952059546) | 2 | `weread-vip` 30、`weread-vip-recurring` 19 |
+| [知乎 · 中国区 App Store](https://apps.apple.com/cn/app/%E7%9F%A5%E4%B9%8E/id432274380) | 2 | `zhihu-yanxuan` 19、`zhihu-yanxuan-recurring` 19 |
+
+同步扩充 `server/data/benchmarks/*.json` 美区 USD 月付官方基准矩阵至 **29 项**（新增 22 项均来自上述实测公开页或已核对官方页，不含需登录或仅年付折月的未确认档位）。
+

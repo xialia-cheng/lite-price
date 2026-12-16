@@ -71,13 +71,38 @@ PAGES = {
             "microsoft-365-family-annual": 49800,
         },
     ),
+    "official_microsoft_us": (
+        "Microsoft 365 Personal $9.99 $6.99/first month $99.99 $69.99/first year Microsoft 365 Family $12.99/month $129.99/year",
+        {
+            "microsoft-365": 999,
+            "microsoft-365-annual": 9999,
+            "microsoft-365-family": 1299,
+            "microsoft-365-family-annual": 12999,
+        },
+    ),
+    "official_apple_music_cn": (
+        "个人 新订阅用户免费试听三个月,随后每月收费 RMB 12。 家庭 新订阅用户免费试听三个月,随后每月收费 RMB 20。",
+        {"apple-music": 1200, "apple-music-family": 2000},
+    ),
+    "official_apple_music_us": (
+        "Individual 3 months free for new subscribers, then $11.99/month. Family 3 months free for new subscribers, then $19.99/month.",
+        {"apple-music": 1199, "apple-music-family": 1999},
+    ),
+    "official_spotify_us": (
+        "Premium Individual $0 for 3 months $12.99 per month after Premium Family $21.99 / month",
+        {"spotify-individual": 1299, "spotify-family": 2199},
+    ),
+    "official_netflix_us": (
+        "Pricing (US Dollar) <li>Standard : $19.99 / month</li><li>Premium : $26.99 / month</li>",
+        {"netflix-standard": 1999, "netflix-premium": 2699},
+    ),
     "official_ios_tencent": (
         "<li><span>腾讯视频VIP连续包月</span> <span>¥25.00</span></li>",
         {"tencent-video-recurring": 2500},
     ),
     "official_ios_youku": (
-        "<li>优酷VIP连续包月 ¥25.00</li>",
-        {"youku-recurring": 2500},
+        "<li>优酷VIP连续包月 ¥25.00</li><li>月度VIP ¥25.00</li><li>SVIP会员连续包月 ¥35.00</li>",
+        {"youku-recurring": 2500, "youku": 2500, "youku-svip-recurring": 3500},
     ),
     "official_ios_bilibili": (
         "<li>连续包月大会员 ¥15.00</li>",
@@ -105,6 +130,52 @@ PAGES = {
     "official_ios_wps": (
         "<li>WPS超级会员1个月 ¥28.00</li><li>WPS超级会员连续包月 ¥21.00</li>",
         {"wps-premium": 2800, "wps-premium-recurring": 2100},
+    ),
+    "official_ios_aliyun": (
+        "<li>会员连续包月 ¥16.00</li><li>阿里云盘会员单月 ¥22.00</li><li>阿里云盘超级会员单月 ¥30.00</li><li>超级会员连续包月 ¥35.00</li>",
+        {
+            "aliyun-vip-recurring": 1600,
+            "aliyun-vip": 2200,
+            "aliyun-svip": 3000,
+            "aliyun-svip-recurring": 3500,
+        },
+    ),
+    "official_ios_xunlei": (
+        "<li>白金会员连续包月(1个月) ¥15.00</li><li>1个月白金会员 ¥18.00</li><li>1个月超级会员 ¥40.00</li><li>超级会员连续包月(1个月) ¥30.00</li>",
+        {
+            "xunlei-vip-recurring": 1500,
+            "xunlei-vip": 1800,
+            "xunlei-svip": 4000,
+            "xunlei-svip-recurring": 3000,
+        },
+    ),
+    "official_ios_115": (
+        "<li>月费VIP ¥98.00</li><li>连续包月VIP ¥98.00</li><li>年费VIP ¥555.00</li>",
+        {"115-vip": 9800, "115-vip-recurring": 9800, "115-vip-annual": 55500},
+    ),
+    "official_ios_kugou": (
+        "<li>豪华VIP-连续包月 ¥15.00</li><li>一个月豪华VIP¥18.00 ¥18.00</li>",
+        {"kugou-deluxe-vip-recurring": 1500, "kugou-deluxe-vip": 1800},
+    ),
+    "official_ios_kuwo": (
+        "<li>豪华VIP-连续包月 ¥15.00</li><li>酷我音乐豪华VIP自动包月 ¥15.00</li>",
+        {"kuwo-deluxe-vip-recurring": 1500},
+    ),
+    "official_ios_ximalaya": (
+        "<li>喜马拉雅会员连续包月 ¥20.00</li><li>1个月喜马拉雅VIP ¥25.00</li>",
+        {"ximalaya-vip-recurring": 2000, "ximalaya-vip": 2500},
+    ),
+    "official_ios_baidu_wenku": (
+        "<li>连续包月VIP ¥18.00</li><li>12个月VIP ¥98.00</li>",
+        {"baidu-wenku-vip-recurring": 1800, "baidu-wenku-vip-annual": 9800},
+    ),
+    "official_ios_weread": (
+        "<li>付费会员卡连续包月 ¥19.00</li><li>付费会员月卡 30天畅读全场出版书和有声内容,尊享付费会员专属特权。 ¥30.00</li>",
+        {"weread-vip-recurring": 1900, "weread-vip": 3000},
+    ),
+    "official_ios_zhihu": (
+        "<li>盐选会员月卡(1 个月) ¥19.00</li><li>盐选会员连续月卡(1 个月) ¥19.00</li>",
+        {"zhihu-yanxuan": 1900, "zhihu-yanxuan-recurring": 1900},
     ),
 }
 

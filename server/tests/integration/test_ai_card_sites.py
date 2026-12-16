@@ -138,6 +138,12 @@ def test_single_probe_then_bounded_search_with_real_evidence(
                     title="ChatGPT a@domain.test",
                     name="ChatGPT a@domain.test",
                 ),
+                product(
+                    key,
+                    id=13,
+                    title="ChatGPT 基础课 月卡",
+                    name="ChatGPT 基础课 月卡",
+                ),
             ]
         )
         return httpx.Response(
@@ -150,17 +156,25 @@ def test_single_probe_then_bounded_search_with_real_evidence(
         s = db.execute(select(sources).where(sources.c.key == key)).one()
         assert s.enabled and s.last_ok_at and s.health == "healthy"
         assert s.trust_tier == "T2" and s.price_type == "guest_display"
-        raw = db.execute(select(raw_offers).where(raw_offers.c.source_id == s.id)).one()
-        assert raw.raw_title == TITLE and raw.raw_price_cents == 2000
+        all_raw = db.execute(
+            select(raw_offers).where(raw_offers.c.source_id == s.id)
+        ).all()
+        by_title = {r.raw_title: r for r in all_raw}
+        raw = by_title[TITLE]
+        assert raw.raw_price_cents == 2000
         assert (
-            raw.normalize_status == "unmatched"
+            raw.normalize_status == "matched"
             and raw.raw_payload["stock_status"] == "in_stock"
         )
-        assert raw.raw_payload["merchant_key"] == key + ":7"
+        quote = db.execute(select(quotes).where(quotes.c.source_id == s.id)).one()
+        assert quote.merchant_key == key + ":7"
         assert (
-            raw.raw_payload["source_url"]
+            quote.source_url
             == s.base_url + {ACG: "/item/7", PUBLIC: "/products/7", IKUN: "/"}[key]
         )
+        unmatched = by_title["ChatGPT 基础课 月卡"]
+        assert unmatched.normalize_status == "unmatched"
+        assert unmatched.raw_payload["merchant_key"] == key + ":13"
         registry.sync(db)
     jobs.run(key, httpx.MockTransport(lambda _: pytest.fail("second daily round")))
     monkeypatch.setattr(jobs, "now", lambda: s.last_ok_at + 86400)
@@ -391,11 +405,9 @@ def test_multisite_dujiao_keyword_probe_and_quota(client, sites, monkeypatch, do
         row = db.execute(
             select(raw_offers).where(raw_offers.c.source_id == src.id)
         ).one()
-        assert (
-            row.raw_price_cents == 9998
-            and row.raw_payload["source_url"]
-            == "https://" + host + "/products/public-plan"
-        )
+        assert row.raw_price_cents == 9998 and row.normalize_status == "matched"
+        quote = db.execute(select(quotes).where(quotes.c.source_id == src.id)).one()
+        assert quote.source_url == "https://" + host + "/products/public-plan"
     jobs.run(key, httpx.MockTransport(lambda _: pytest.fail("second daily round")))
     monkeypatch.setattr(jobs, "now", lambda: src.last_ok_at + 86400)
     jobs.run(key, httpx.MockTransport(reply))

@@ -86,8 +86,8 @@ def test_site_round_and_visible_guest_prices(client, searches, host):
         if keyword == "爱奇艺":
             page = (FILES / f"{template}.html").read_text()
         elif keyword == "GPT":
-            slug = "/buy/24" if host == CLASSIC else "/products/gpt-pro"
-            page = f'<a href="{slug}">ChatGPT Pro 月付 直充 库存8 ¥186</a>'
+            slug = "/buy/24" if host == CLASSIC else "/products/gpt-enterprise"
+            page = f'<a href="{slug}">ChatGPT Enterprise 月付 直充 库存8 ¥186</a>'
         else:
             page = EMPTY
         return httpx.Response(200, text=page, headers={"set-cookie": "ignore=me"})
@@ -125,7 +125,7 @@ def test_site_round_and_visible_guest_prices(client, searches, host):
         rows = db.execute(select(raw_offers)).all()
         assert len(rows) == 3 and "not-public" not in str(rows)
         spare = next(r for r in rows if r.normalize_status == "unmatched")
-        assert spare.raw_title == "ChatGPT Pro 月付 直充"
+        assert spare.raw_title == "ChatGPT Enterprise 月付 直充"
     deals = client.get("/v1/deals", headers=client.admin).json()["items"]
     assert len(deals) == 1 and deals[0]["lowest_cents"] == 1886
 

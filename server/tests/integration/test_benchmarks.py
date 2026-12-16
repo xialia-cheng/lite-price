@@ -15,13 +15,35 @@ def test_reference_subscriptions_are_private_cached_and_never_ranked(client):
     assert response.status_code == 200
     items = response.json()
     expected = {
+        "chatgpt-go": (800, "chatgpt.com"),
         "chatgpt-plus": (2000, "help.openai.com"),
+        "chatgpt-pro-100": (10000, "help.openai.com"),
+        "chatgpt-pro-200": (20000, "help.openai.com"),
+        "chatgpt-pro-500": (50000, "help.openai.com"),
+        "chatgpt-team": (2500, "help.openai.com"),
         "claude-pro": (2000, "support.claude.com"),
+        "claude-max-5x": (10000, "claude.com"),
+        "claude-ultra": (20000, "claude.com"),
         "cursor-pro": (2000, "cursor.com"),
         "gemini-pro": (1999, "one.google.com"),
+        "gemini-ultra": (9999, "one.google.com"),
+        "github-copilot-pro": (1000, "docs.github.com"),
+        "github-copilot-pro-plus": (3900, "docs.github.com"),
+        "github-copilot-max": (10000, "docs.github.com"),
+        "midjourney-basic": (1000, "docs.midjourney.com"),
+        "midjourney-standard": (3000, "docs.midjourney.com"),
+        "midjourney-pro": (6000, "docs.midjourney.com"),
+        "midjourney-mega": (12000, "docs.midjourney.com"),
         "perplexity-pro": (2000, "www.perplexity.ai"),
         "notion-plus": (1200, "www.notion.com"),
         "microsoft-365": (999, "www.microsoft.com"),
+        "microsoft-365-family": (1299, "www.microsoft.com"),
+        "apple-music": (1199, "www.apple.com"),
+        "apple-music-family": (1999, "www.apple.com"),
+        "spotify-individual": (1299, "www.spotify.com"),
+        "spotify-family": (2199, "www.spotify.com"),
+        "netflix-standard": (1999, "help.netflix.com"),
+        "netflix-premium": (2699, "help.netflix.com"),
     }
     assert {p.stem for p in (DATA / "benchmarks").glob("*.json")} == expected.keys()
     assert len(items) == len(expected)

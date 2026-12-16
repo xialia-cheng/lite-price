@@ -495,16 +495,32 @@ def _ai_entries(key, payload, endpoint, keyword):
         if not matches_keyword(keyword, compact):
             # A keyword parameter silently ignored by a catalog is NOT search.
             raise PublicListingsUnavailable("unfiltered_card_page")
+        tier_matches = re.findall(
+            r"(?<![0-9])(20|100|200|500)美[元刀](?:套餐|档位|官方充值|方案)", compact
+        )
+        tier_checked = (
+            re.sub(
+                r"(?<![0-9])(?:20|100|200|500)美[元刀](?:套餐|档位|官方充值|方案)",
+                "",
+                compact,
+            )
+            if len(tier_matches) == 1
+            else compact
+        )
         if (
             not safe_title(entry["title"])
             or re.search(
                 r"公告|注意事项|教程|广告|登录|会员价|批发|起售|美元|usd|[$€]|欧元|日元|港币|"
                 r"邮箱|密码|接码|成品|合租|售号|租号|密钥|token|cookie|api[-_]?key|"
                 r"联络|联系方式|客服|微信|扣扣|私聊|加群",
-                compact,
+                tier_checked,
             )
             or not re.fullmatch(r"[0-9]{1,10}(?:[.][0-9]{1,8})?", str(entry["price"]))
             or Decimal(str(entry["price"])) <= 0
+            or (
+                len(tier_matches) == 1
+                and Decimal(str(entry["price"])) < Decimal(tier_matches[0]) * 3
+            )
         ):
             continue
         if re.search(r"售罄|缺货|无货|售空", compact):

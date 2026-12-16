@@ -74,7 +74,23 @@ DAILY_SOURCES = (
     | set(OFFICIAL_SITES)
     | VALIDATORS
     | REFERENCE
-    | {"mofcloud", "united_compute", "genai_prices", "steam", "cheapshark", "porkbun"}
+    | {
+        "mofcloud",
+        "united_compute",
+        "genai_prices",
+        "steam",
+        "cheapshark",
+        "gog",
+        "shadeform",
+        "vast_ai",
+        "porkbun",
+        "dnsimple",
+        "namecom",
+        "vultr",
+        "linode",
+        "aws_lightsail",
+        "ovh_vps",
+    }
 )
 
 

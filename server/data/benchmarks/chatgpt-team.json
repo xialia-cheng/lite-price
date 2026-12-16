@@ -1,0 +1,9 @@
+{
+  "region": "US",
+  "currency": "USD",
+  "period": "month",
+  "price_cents": 2500,
+  "checked_on": "2026-12-16",
+  "source_url": "https://help.openai.com/en/articles/8792828-chatgpt-business-overview",
+  "note": "OpenAI ChatGPT Business（原 Team）标准月付每席位标价。"
+}

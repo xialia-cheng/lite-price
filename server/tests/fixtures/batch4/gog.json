@@ -1,0 +1,42 @@
+{
+  "_embedded": {
+    "items": [
+      {
+        "_links": {
+          "self": {
+            "href": "https://api.gog.com/products/2093619782/prices?countryCode=CN&currency=CNY"
+          }
+        },
+        "_embedded": {
+          "prices": [
+            {
+              "currency": {
+                "code": "CNY"
+              },
+              "basePrice": "29800 CNY",
+              "finalPrice": "8900 CNY"
+            }
+          ]
+        }
+      },
+      {
+        "_links": {
+          "self": {
+            "href": "https://api.gog.com/products/1453375253/prices?countryCode=CN&currency=CNY"
+          }
+        },
+        "_embedded": {
+          "prices": [
+            {
+              "currency": {
+                "code": "CNY"
+              },
+              "basePrice": "4800 CNY",
+              "finalPrice": "4800 CNY"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

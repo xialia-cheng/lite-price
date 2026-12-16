@@ -1,0 +1,9 @@
+{
+  "region": "US",
+  "currency": "USD",
+  "period": "month",
+  "price_cents": 10000,
+  "checked_on": "2026-12-16",
+  "source_url": "https://claude.com/pricing",
+  "note": "Anthropic Claude Max 5x 月付官方标价。"
+}

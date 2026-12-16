@@ -453,8 +453,31 @@ def porkbun(payload):
 
 
 def _gpu_key(name, memory):
-    gpu = str(name or "").replace(" ", "").upper().removeprefix("NVIDIA")
-    gpu = gpu.replace("SXM", "").replace("PCIE", "")
+    gpu = str(name or "").upper()
+    for token in (
+        "NVIDIA",
+        "GEFORCE",
+        "TESLA",
+        "WORKSTATION",
+        "MAX-Q",
+        "MAXQ",
+        "SXM6",
+        "SXM5",
+        "SXM4",
+        "SXM",
+        "PCIE",
+        "HBM3E",
+        "HBM3",
+        "-",
+        "_",
+        " ",
+    ):
+        gpu = gpu.replace(token, "")
+    for bare in ("A6000", "A5000", "A4000"):
+        if gpu.startswith(bare):
+            gpu = "RTX" + gpu
+    if m := re.fullmatch(r"(.+?)(\d{1,3})G", gpu):
+        gpu = f"{m[1]}{m[2]}GB"
     if memory not in (None, ""):
         if not re.fullmatch(r"\d{1,4}(?:\.0+)?", str(memory)):
             return None
@@ -869,3 +892,465 @@ def real_api_pricing(text, url):
             merchant_key=product["key"],
             tax_note=f"月费折算真实单价约 ${median}/百万token（额度估算参考）",
         )
+
+
+GOG_GAMES = {
+    # Existing Steam CN SPUs with exact 1:1 GOG catalog IDs
+    "2093619782": "1091500",
+    "1453375253": "413150",
+    "1308320804": "367520",
+    "1207665503": "105600",
+    "1456460669": "1086940",
+    "1237807960": "588650",
+    "1950754973": "646570",
+    "1453298883": "108600",
+    "1094900565": "294100",
+    "1456487183": "391540",
+    # New Steam CN SPUs (#701-#748) with exact 1:1 GOG catalog IDs
+    "1963513391": "268910",
+    "1446213994": "275850",
+    "1648559910": "323190",
+    "1584823040": "435150",
+    "1771589310": "632470",
+    "1711230643": "489830",
+    "1207659210": "219740",
+    "1728870436": "1601580",
+    "1224800338": "1092790",
+    "1558393671": "1030300",
+}
+
+_VAST_VRAM_STEPS = (8, 10, 12, 16, 24, 32, 40, 48, 80, 96, 141, 143, 180, 288)
+
+
+def _products_by_key():
+    return {p["key"]: p for p in PRODUCTS}
+
+
+def _compute_products():
+    return {
+        _gpu_key(p["spec"]["gpu"], None): p
+        for p in PRODUCTS
+        if p["category_key"] == "compute"
+    }
+
+
+def gog(payload, url):
+    items = ((payload or {}).get("_embedded") or {}).get("items")
+    if not isinstance(items, list):
+        raise ValueError("Invalid GOG prices payload")
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        href = str((((item.get("_links") or {}).get("self") or {}).get("href")) or "")
+        gid_match = re.search(r"/products/(\d+)/prices", href)
+        if not gid_match:
+            continue
+        gid = gid_match[1]
+        product = GAMES.get(GOG_GAMES.get(gid, ""))
+        if not product:
+            continue
+        prices = (item.get("_embedded") or {}).get("prices") or []
+        for entry in prices:
+            if not isinstance(entry, dict):
+                continue
+            if ((entry.get("currency") or {}).get("code")) != "CNY":
+                continue
+            amount_match = re.fullmatch(
+                r"(\d{1,9}) CNY", str(entry.get("finalPrice", "")).strip()
+            )
+            if not amount_match:
+                continue
+            cents = int(amount_match[1])
+            if cents <= 0:
+                continue
+            yield market(
+                product,
+                "CNY",
+                cents,
+                "in_stock",
+                "https://www.gog.com/en/games",
+                delivery="GOG 国区",
+                merchant_key=f"gog:{gid}",
+                tax_note="GOG 国区人民币官方直购标价",
+            )
+            break
+
+
+def shadeform(payload, url):
+    items = (payload or {}).get("instance_types")
+    if not isinstance(items, list):
+        raise ValueError("Invalid Shadeform catalog")
+    products = _compute_products()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        cfg = item.get("configuration") or {}
+        if str(cfg.get("num_gpus")) != "1":
+            continue
+        raw_price = item.get("hourly_price")
+        if not re.fullmatch(r"\d{1,8}(?:\.\d{1,4})?", str(raw_price)):
+            continue
+        cents = Decimal(str(raw_price))
+        if cents <= 0:
+            continue
+        product = products.get(
+            _gpu_key(cfg.get("gpu_type"), cfg.get("vram_per_gpu_in_gb"))
+        )
+        if not product:
+            continue
+        cloud = str(item.get("cloud") or "cloud").strip()
+        stype = str(item.get("shade_instance_type") or "").strip()
+        if not stype:
+            continue
+        avail = item.get("availability") or []
+        status = (
+            "in_stock"
+            if any(isinstance(a, dict) and a.get("available") for a in avail)
+            else "out_of_stock"
+        )
+        yield market(
+            product,
+            "USD",
+            cents,
+            status,
+            "https://www.shadeform.ai/",
+            delivery="gpu_hour",
+            merchant_key=f"shadeform:{cloud}:{stype}"[:128],
+            merchant_name=cloud[:128],
+        )
+
+
+def vast_ai(payload, url):
+    offers = (payload or {}).get("offers")
+    if not isinstance(offers, list):
+        raise ValueError("Invalid Vast.ai bundles payload")
+    products = _compute_products()
+    grouped = {}
+    for row in offers:
+        if not isinstance(row, dict):
+            continue
+        if (
+            row.get("verification") != "verified"
+            or row.get("rentable") is not True
+            or str(row.get("num_gpus")) != "1"
+        ):
+            continue
+        raw_ram = row.get("gpu_ram")
+        if not isinstance(raw_ram, (int, float)) or raw_ram <= 0:
+            continue
+        gb = float(raw_ram) / 1024.0
+        best_vram = min(_VAST_VRAM_STEPS, key=lambda v: abs(gb - v))
+        if abs(gb - best_vram) / best_vram > 0.08:
+            continue
+        gpu_name = str(row.get("gpu_name") or "")
+        if "NVL" in gpu_name.upper() and 138.0 <= gb <= 145.0:
+            best_vram = 143
+        product = products.get(_gpu_key(gpu_name, best_vram))
+        if not product:
+            continue
+        try:
+            dph = number(row.get("dph_total"))
+        except (ValueError, ArithmeticError):
+            continue
+        if dph <= 0:
+            continue
+        oid = row.get("id")
+        if oid in (None, ""):
+            continue
+        grouped.setdefault(product["key"], []).append((dph, str(oid), product))
+    for entries in grouped.values():
+        entries.sort(key=lambda x: (x[0], x[1]))
+        for dph, oid, product in entries[:3]:
+            yield market(
+                product,
+                "USD",
+                rounded(dph * 100),
+                "in_stock",
+                "https://vast.ai/",
+                delivery="算力市场卡时",
+                merchant_key=f"vast_ai:{oid}"[:128],
+                merchant_name=f"Vast.ai #{oid}"[:128],
+                tax_note="Vast.ai 已认证可租单卡市场实时小时价（不含网络/存储附加费）",
+            )
+
+
+def dnsimple(html, url):
+    by_tld_op = {
+        (p["spec"]["tld"], p["spec"]["operation"]): p
+        for p in PRODUCTS
+        if p["category_key"] == "domains"
+        and p["spec"].get("years") == 1
+        and p["spec"].get("operation") in ("registration", "renewal")
+    }
+    row_count = 0
+    for row_match in re.finditer(r"<tr\b([^>]*)>(.*?)</tr>", html, re.DOTALL):
+        attrs, body = row_match[1], row_match[2]
+        tld_match = re.search(r'data-tld="([a-z0-9-]+)"', attrs)
+        if not tld_match:
+            continue
+        row_count += 1
+        tld = tld_match[1].lower()
+        cells = [
+            " ".join(re.sub(r"<[^>]+>", " ", cell).split())
+            for cell in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", body, re.DOTALL)
+        ]
+        if len(cells) < 5:
+            continue
+        for op, cell, delivery in (
+            ("registration", cells[2], "域名托管注册"),
+            ("renewal", cells[4], "域名托管续费"),
+        ):
+            product = by_tld_op.get((tld, op))
+            if not product:
+                continue
+            price_match = re.fullmatch(
+                r"(?:From\s+)?\$([0-9]{1,5}(?:\.[0-9]{1,2})?)",
+                cell,
+                re.IGNORECASE,
+            )
+            if not price_match:
+                continue
+            amount = number(price_match[1])
+            if amount <= 0:
+                continue
+            yield market(
+                product,
+                "USD",
+                rounded(amount * 100),
+                "in_stock",
+                f"https://dnsimple.com/tlds/{tld}-domains",
+                delivery=delivery,
+                tax_note="DNSimple 公开 TLD 列表标准年价（不含溢价域名）",
+            )
+    if row_count == 0:
+        raise ValueError("Invalid DNSimple TLD pricing page")
+
+
+def namecom(html, url):
+    by_tld = {
+        p["spec"]["tld"]: p
+        for p in PRODUCTS
+        if p["category_key"] == "domains"
+        and p["spec"].get("years") == 1
+        and p["spec"].get("operation") == "registration"
+    }
+    card_count = 0
+    pattern = re.compile(
+        r'<a[^>]+href="/[^"]+"[^>]*>\s*'
+        r"<p[^>]*colordarkgreen[^>]*>\s*\.([a-z0-9-]+)\s*</p>\s*"
+        r"<p[^>]*>\s*<span[^>]*colorblack[^>]*>\s*\$([0-9]{1,5}(?:\.[0-9]{1,2})?)\s*</span>",
+        re.DOTALL,
+    )
+    for m in pattern.finditer(html):
+        label_tld, raw_amt = m[1].lower(), m[2]
+        card_count += 1
+        product = by_tld.get(label_tld)
+        if not product:
+            continue
+        amount = number(raw_amt)
+        if amount <= 0:
+            continue
+        yield market(
+            product,
+            "USD",
+            rounded(amount * 100),
+            "in_stock",
+            f"https://www.name.com/domains/{label_tld}",
+            delivery="Name.com 注册",
+            tax_note="Name.com 首页公开首年注册价，不含续费及溢价域名",
+        )
+    if card_count == 0:
+        raise ValueError("Invalid Name.com pricing page")
+
+
+_VULTR_PLANS = {
+    "vc2-1c-1gb": ("vps-vultr-vc2-1c-1gb", "vps-tier-1c-1gb"),
+    "vc2-1c-2gb": ("vps-vultr-vc2-1c-2gb", "vps-tier-1c-2gb"),
+    "vc2-2c-2gb": ("vps-vultr-vc2-2c-2gb", "vps-tier-2c-2gb"),
+    "vc2-2c-4gb": ("vps-vultr-vc2-2c-4gb", "vps-tier-2c-4gb"),
+    "vc2-4c-8gb": ("vps-vultr-vc2-4c-8gb", "vps-tier-4c-8gb"),
+    "vc2-6c-16gb": ("vps-tier-6c-16gb",),
+}
+
+
+def vultr(payload, url):
+    plans = (payload or {}).get("plans")
+    if not isinstance(plans, list):
+        raise ValueError("Invalid Vultr plans catalog")
+    by_key = _products_by_key()
+    for plan in plans:
+        if not isinstance(plan, dict) or plan.get("type") != "vc2":
+            continue
+        pid = str(plan.get("id") or "")
+        spu_keys = _VULTR_PLANS.get(pid)
+        if not spu_keys:
+            continue
+        try:
+            cost = number(plan.get("monthly_cost"))
+        except (ValueError, ArithmeticError):
+            continue
+        if cost <= 0:
+            continue
+        cents = rounded(cost * 100)
+        for spu_key in spu_keys:
+            if product := by_key.get(spu_key):
+                yield market(
+                    product,
+                    "USD",
+                    cents,
+                    "in_stock",
+                    "https://www.vultr.com/pricing/",
+                    delivery="VPS 月付",
+                    merchant_key=f"vultr:{pid}",
+                    tax_note="Vultr VC2 常规实例官方月付标价",
+                )
+
+
+_LINODE_PLANS = {
+    "g6-nanode-1": ("vps-linode-nanode-1gb", "vps-tier-1c-1gb"),
+    "g6-standard-1": ("vps-linode-standard-2gb", "vps-tier-1c-2gb"),
+    "g6-standard-2": ("vps-linode-standard-4gb", "vps-tier-2c-4gb"),
+    "g6-standard-4": ("vps-linode-standard-8gb", "vps-tier-4c-8gb"),
+    "g6-standard-6": ("vps-tier-6c-16gb",),
+}
+
+
+def linode(payload, url):
+    items = (payload or {}).get("data")
+    if not isinstance(items, list):
+        raise ValueError("Invalid Linode types catalog")
+    by_key = _products_by_key()
+    for item in items:
+        if not isinstance(item, dict) or item.get("class") not in (
+            "nanode",
+            "standard",
+        ):
+            continue
+        tid = str(item.get("id") or "")
+        spu_keys = _LINODE_PLANS.get(tid)
+        if not spu_keys:
+            continue
+        monthly = (item.get("price") or {}).get("monthly")
+        try:
+            cost = number(monthly)
+        except (ValueError, ArithmeticError):
+            continue
+        if cost <= 0:
+            continue
+        cents = rounded(cost * 100)
+        for spu_key in spu_keys:
+            if product := by_key.get(spu_key):
+                yield market(
+                    product,
+                    "USD",
+                    cents,
+                    "in_stock",
+                    "https://www.linode.com/pricing/",
+                    delivery="VPS 月付",
+                    merchant_key=f"linode:{tid}",
+                    tax_note="Akamai Linode 官方标准实例月付标价",
+                )
+
+
+_LIGHTSAIL_BUNDLES = {
+    "USE1-BundleUsage:1GB": ("vps-lightsail-linux-1gb",),
+    "USE1-BundleUsage:2GB": ("vps-lightsail-linux-2gb", "vps-tier-2c-2gb"),
+    "USE1-BundleUsage:4GB": ("vps-lightsail-linux-4gb", "vps-tier-2c-4gb"),
+}
+
+
+def aws_lightsail(payload, url):
+    products_map = (payload or {}).get("products")
+    ondemand = ((payload or {}).get("terms") or {}).get("OnDemand")
+    if not isinstance(products_map, dict) or not isinstance(ondemand, dict):
+        raise ValueError("Invalid AWS Lightsail pricing catalog")
+    by_key = _products_by_key()
+    for sku, item in products_map.items():
+        if not isinstance(item, dict):
+            continue
+        attrs = item.get("attributes") or {}
+        usage = str(attrs.get("usagetype") or "")
+        desc = str(attrs.get("groupDescription") or "")
+        if "Windows" in desc or "IPv6" in desc:
+            continue
+        spu_keys = _LIGHTSAIL_BUNDLES.get(usage)
+        if not spu_keys:
+            continue
+        term_entry = next(iter((ondemand.get(sku) or {}).values()), None)
+        if not isinstance(term_entry, dict):
+            continue
+        dim = next(iter((term_entry.get("priceDimensions") or {}).values()), None)
+        usd_hr = ((dim or {}).get("pricePerUnit") or {}).get("USD")
+        try:
+            hr = number(usd_hr)
+        except (ValueError, ArithmeticError):
+            continue
+        if hr <= 0:
+            continue
+        cents = rounded(hr * 744 * 100)
+        for spu_key in spu_keys:
+            if product := by_key.get(spu_key):
+                yield market(
+                    product,
+                    "USD",
+                    cents,
+                    "in_stock",
+                    "https://aws.amazon.com/lightsail/pricing/",
+                    delivery="VPS 月付",
+                    merchant_key=f"aws_lightsail:{usage}",
+                    tax_note="AWS Lightsail us-east-1 Linux 标准套餐月上限价（744小时封顶）",
+                )
+
+
+_OVH_PLANS = {
+    "vps-starter-1-2-20": ("vps-ovh-starter-1c-2gb", "vps-tier-1c-2gb"),
+    "vps-essential-2-4-80": ("vps-ovh-essential-2c-4gb", "vps-tier-2c-4gb"),
+    "vps-comfort-4-8-160": ("vps-tier-4c-8gb",),
+}
+
+
+def ovh_vps(payload, url):
+    plans = (payload or {}).get("plans")
+    if not isinstance(plans, list):
+        raise ValueError("Invalid OVH VPS catalog")
+    by_key = _products_by_key()
+    for plan in plans:
+        if not isinstance(plan, dict):
+            continue
+        code = str(plan.get("planCode") or "")
+        spu_keys = _OVH_PLANS.get(code)
+        if not spu_keys:
+            continue
+        monthly_price = None
+        for p in plan.get("pricings") or ():
+            if not isinstance(p, dict):
+                continue
+            if (
+                p.get("mode") == "default"
+                and "renew" in (p.get("capacities") or ())
+                and p.get("interval") == 1
+                and p.get("intervalUnit") == "month"
+            ):
+                monthly_price = p.get("price")
+                break
+        if monthly_price is None:
+            continue
+        try:
+            raw = number(monthly_price)
+        except (ValueError, ArithmeticError):
+            continue
+        if raw <= 0:
+            continue
+        cents = rounded(raw / Decimal("1000000"))
+        for spu_key in spu_keys:
+            if product := by_key.get(spu_key):
+                yield market(
+                    product,
+                    "USD",
+                    cents,
+                    "in_stock",
+                    "https://us.ovhcloud.com/vps/",
+                    delivery="OVHcloud 月付",
+                    merchant_key=f"ovh_vps:{code}",
+                    tax_note="OVHcloud US 官网月付续费标价",
+                )

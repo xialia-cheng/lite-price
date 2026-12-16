@@ -246,9 +246,13 @@ def test_public_only_and_explicit_bindings(key):
         "iqiyi",
         "tencent-video",
         "youku",
+        "chatgpt-plus",
     ):
         assert match(key, {"title": "sample", "product_key": product})["key"] == product
-    assert match(key, {"title": "sample", "product_key": "chatgpt-plus"}) is None
+    assert (
+        match(key, {"title": "sample", "product_key": "domain-com-registration"})
+        is None
+    )
     for payload in (
         None,
         {},

@@ -1,0 +1,9 @@
+{
+  "region": "US",
+  "currency": "USD",
+  "period": "month",
+  "price_cents": 800,
+  "checked_on": "2026-12-16",
+  "source_url": "https://chatgpt.com/pricing/",
+  "note": "OpenAI ChatGPT Go 标准月付，不计试用或促销。"
+}

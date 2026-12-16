@@ -1,0 +1,9 @@
+{
+  "region": "US",
+  "currency": "USD",
+  "period": "month",
+  "price_cents": 1000,
+  "checked_on": "2026-12-16",
+  "source_url": "https://docs.github.com/en/copilot/get-started/plans",
+  "note": "GitHub Copilot Pro 个人版月付官方标价。"
+}

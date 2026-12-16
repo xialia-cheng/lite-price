@@ -1,0 +1,9 @@
+{
+  "region": "US",
+  "currency": "USD",
+  "period": "month",
+  "price_cents": 50000,
+  "checked_on": "2026-12-16",
+  "source_url": "https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers",
+  "note": "OpenAI ChatGPT Pro 500 档位月付标价（25x 用量）。"
+}
