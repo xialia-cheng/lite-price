@@ -15,7 +15,7 @@ from app.core.db import transaction
 from app.core.schema import ai_review_cache, audit_log, raw_offers, sources
 from app.core.security import now
 from app.normalize import ai_review
-from app.normalize.review_quotes import promote
+from app.normalize.review_quotes import check_suggestions, promote
 from app.normalize.title_risk import has_credential_title
 
 logger = logging.getLogger(__name__)
@@ -195,9 +195,6 @@ def _run_batch(transport, attempted, deadline):
                 )
             )
         }
-        rejected = _reject(
-            db, blocked, raw_keys, {k: d.verdict for k, d in decisions.items()}
-        )
         accepted = {
             i: d
             for i, key in raw_keys.items()
@@ -206,13 +203,23 @@ def _run_batch(transport, attempted, deadline):
             and d.reason == "ok"
             and d.suggested_spu_key
         }
-        promoted = promote(db, accepted, t)
+        rule_rejected, checked = check_suggestions(db, accepted, t)
+        for rid in rule_rejected:
+            del accepted[rid]
+        rejected = _reject(
+            db,
+            blocked | rule_rejected,
+            raw_keys,
+            {k: d.verdict for k, d in decisions.items()},
+        )
+        promoted = promote(db, accepted, t, checked=checked)
         if batch or rejected or promoted:
             # No raw data, provider text, URLs, exception messages or credentials.
             detail = {
                 "hashes": [item["id"] for item in batch],
                 "verdicts": Counter(v["verdict"] for v in results.values()),
                 "rejected_raw": rejected,
+                "rule_rejected": len(rule_rejected),
                 "promoted": promoted,
                 "unresolved": len(batch) - len(results),
                 "fallback": bool(batch and not results),

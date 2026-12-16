@@ -20,6 +20,7 @@ from app.normalize.guest_evidence import REVIEW_FLAG, eligible, same_edition
 from app.normalize.pipeline import digest, match, product_keys, rankable, snapshot
 from app.normalize.policy import anchors, market_rows
 from app.normalize.title_risk import has_credential_title
+from app.normalize.variant_guard import check_variant
 from app.pricing import kernel
 
 
@@ -69,6 +70,75 @@ def _acceptable(price, total, official, peers):
     return all(
         2 * reference <= 5 * amount <= 8 * reference for amount in (price, total)
     )
+
+
+def check_suggestions(db, accepted, t):
+    """A cached decision is title-level; check each listing's own terms under lock."""
+    rejected = set()
+    checked = {}
+    if not accepted:
+        return rejected, checked
+
+    keys = {d.suggested_spu_key for d in accepted.values()}
+    catalog = {p["key"]: p for p in PRODUCTS if p["key"] in keys}
+    official, peers = _benchmarks(db, catalog.values(), t)
+    r = raw_offers.c
+    rows = (
+        select(
+            r.id,
+            r.source_id,
+            r.raw_title,
+            r.raw_price_cents,
+            r.raw_payload,
+            sources.c.type,
+        )
+        .join(sources)
+        .where(
+            r.id.in_(accepted),
+            r.normalize_status == "unmatched",
+            r.spu_id.is_(None),
+            sources.c.enabled == 1,
+        )
+    )
+    for raw in db.execute(rows):
+        decision = accepted[raw.id]
+        product = catalog.get(decision.suggested_spu_key)
+        payload = raw.raw_payload if isinstance(raw.raw_payload, dict) else {}
+        currency = payload.get("currency", "CNY")
+        # Never apply a stale decision to a replaced row or compare other
+        # currencies against CNY anchors. Foreign rows stay unpromotable.
+        if (
+            not product
+            or not isinstance(currency, str)
+            or decision.content_hash
+            != ai_review.content_hash(raw.raw_title, raw.type, currency.upper())
+        ):
+            continue
+        row = {
+            "raw_title": raw.raw_title,
+            "duration_days": payload.get("duration_days"),
+        }
+        if check_variant(row, product) == "different":
+            rejected.add(raw.id)
+            continue
+        if currency != "CNY":
+            continue
+
+        price = raw.raw_price_cents
+        fee = payload.get("fee_cents", 0)
+        shipping = payload.get("shipping_cents", 0)
+        if any(type(c) is not int or c < 0 for c in (price, fee, shipping)):
+            rejected.add(raw.id)
+            continue
+        total = kernel.total_cents(price, fee, shipping)
+        sid = product["id"]
+        # Multiple SKUs at one storefront are not independent peers.
+        others = [q for q in peers[sid] if q.source_id != raw.source_id]
+        if total >= 2**63 or not _acceptable(price, total, official[sid], others):
+            rejected.add(raw.id)
+            continue
+        checked[raw.id] = (total, official[sid], others)
+    return rejected, checked
 
 
 def _candidates(db, accepted, t):
@@ -133,10 +203,12 @@ def _candidates(db, accepted, t):
     yield from latest.values()
 
 
-def promote(db, accepted, t):
-    if not accepted:
+def promote(db, accepted, t, *, checked=None):
+    if checked is None:
+        _, checked = check_suggestions(db, accepted, t)
+    if not checked:
         return []
-    candidates = list(_candidates(db, accepted, t))
+    candidates = list(_candidates(db, {i: accepted[i] for i in checked}, t))
     if not candidates:
         return []
     products = {product["id"]: product for _, _, _, product in candidates}
@@ -153,7 +225,6 @@ def promote(db, accepted, t):
         if p.spec == products[p.id]["spec"]
         and p.category_key == products[p.id]["category_key"]
     }
-    official, peers = _benchmarks(db, products.values(), t)
     existing = defaultdict(list)
     for q in db.execute(
         select(quotes).where(
@@ -174,13 +245,7 @@ def promote(db, accepted, t):
         spec = digest(
             [product["spec"], "exact", None if delivery == "unknown" else delivery]
         )
-        total = kernel.total_cents(
-            raw.raw_price_cents, row.get("fee_cents"), row.get("shipping_cents")
-        )
-        # Multiple SKUs at one storefront are not independent peers.
-        others = [q for q in peers[sid] if q.source_id != source.id]
-        if not _acceptable(raw.raw_price_cents, total, official[sid], others):
-            continue
+        total, official, others = checked[raw.id]
         previous = existing[(source.id, merchant)]
         if any(
             q.trust_tier != "T2"
@@ -204,7 +269,7 @@ def promote(db, accepted, t):
         # wider acceptance band: visible in detail, never in a ranked minimum.
         flags = kernel.price_flags(
             total,
-            min(official[sid], default=None),
+            min(official, default=None),
             [q.total_cents for q in others if q.spec_fingerprint == spec],
         )
         values = {
