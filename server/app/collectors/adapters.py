@@ -159,16 +159,16 @@ def _diy_time():
 
 
 def _diy_query(keyword):
-    return dict(
-        keyword=keyword,
-        sort_type=1,
-        sort="",
-        page=1,
-        limit=12,
-        pcategory_id="",
-        category_id="",
-        gcategory_id="",
-    )
+    return {
+        "keyword": keyword,
+        "sort_type": 1,
+        "sort": "",
+        "page": 1,
+        "limit": 12,
+        "pcategory_id": "",
+        "category_id": "",
+        "gcategory_id": "",
+    }
 
 
 def card_terms(key):
@@ -454,16 +454,16 @@ def aiprice(payload, official=False):
             region = row.get("cheapest_region") or row.get("region", "unknown")
             yield (
                 "official",
-                dict(
-                    product_key=key,
-                    region=region,
-                    currency="CNY",
-                    channel="app_store"
+                {
+                    "product_key": key,
+                    "region": region,
+                    "currency": "CNY",
+                    "channel": "app_store"
                     if "app store" in region.lower()
                     else "official",
-                    price_minor=rounded(Decimal(str(amount)) * 100),
-                    checked_at=updated,
-                ),
+                    "price_minor": rounded(Decimal(str(amount)) * 100),
+                    "checked_at": updated,
+                },
             )
         else:
             sensitive = key in {
@@ -522,14 +522,14 @@ def official_models(payload, models_dev):
             continue
         yield (
             "official",
-            dict(
-                product_key=key,
-                region="global",
-                channel="api",
-                currency="USD",
-                input_per_m=rate,
-                price_minor=rounded(rate * 100),
-            ),
+            {
+                "product_key": key,
+                "region": "global",
+                "channel": "api",
+                "currency": "USD",
+                "input_per_m": rate,
+                "price_minor": rounded(rate * 100),
+            },
         )
 
 
@@ -567,18 +567,18 @@ def relay_prices(status, pricing, sub=False):
             )
             if ratio is None:
                 continue
-            values = dict(
-                recharge_price=catalogs.positive_rate(row.get("recharge_price"))
+            values = {
+                "recharge_price": catalogs.positive_rate(row.get("recharge_price"))
                 or recharge,
-                group_ratio=ratio,
-                model_ratio=row["model_ratio"],
-                completion_ratio=completion,
-                cache_ratio=catalogs.positive_rate(
+                "group_ratio": ratio,
+                "model_ratio": row["model_ratio"],
+                "completion_ratio": completion,
+                "cache_ratio": catalogs.positive_rate(
                     row.get("cache_ratio"), allow_zero=True
                 ),
-                sponsored=bool(row.get("sponsored")),
-                self_operated=bool(row.get("self_operated")),
-            )
+                "sponsored": bool(row.get("sponsored")),
+                "self_operated": bool(row.get("self_operated")),
+            }
             result = relay(
                 **values,
                 mainstream=model.lower().startswith(

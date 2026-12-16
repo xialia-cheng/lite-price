@@ -149,13 +149,13 @@ def test_default_relays_run_independently(active):
             )
         if req.url.path == "/public/models":
             assert dict(req.url.params) == {"locale": "zh-Hans", "limit": "100"}
-            model = dict(
-                officialModelId="gpt-demo",
-                available=True,
-                inputPricePer1m="4.00",
-                outputPricePer1m="12.00",
-                officialInputPricePer1m="7.00",
-            )
+            model = {
+                "officialModelId": "gpt-demo",
+                "available": True,
+                "inputPricePer1m": "4.00",
+                "outputPricePer1m": "12.00",
+                "officialInputPricePer1m": "7.00",
+            }
             return httpx.Response(
                 200, json={"data": {"items": [model, dict(model, retired=True)]}}
             )

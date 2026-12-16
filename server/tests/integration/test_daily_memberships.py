@@ -32,13 +32,13 @@ URL = "https://vip.dayu22.cn/front/goods/goods_list"
 
 
 def listing(title, i=1):
-    return dict(
-        id=i,
-        title=title,
-        url=f"/goods?id={i}",
-        price=12,
-        stock="in_stock",
-    )
+    return {
+        "id": i,
+        "title": title,
+        "url": f"/goods?id={i}",
+        "price": 12,
+        "stock": "in_stock",
+    }
 
 
 def test_keyword_sets_and_catalog():

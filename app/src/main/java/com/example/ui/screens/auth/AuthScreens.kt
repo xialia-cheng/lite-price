@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -130,6 +131,7 @@ private fun SoftInputField(
     onTogglePassword: (() -> Unit)? = null,
     testTag: String? = null,
     onDone: (() -> Unit)? = null,
+    enabled: Boolean = true,
 ) {
     val focus = LocalFocusManager.current
     val tokens = AppThemeTokens.colors
@@ -137,6 +139,7 @@ private fun SoftInputField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
+        enabled = enabled,
         label = { Text(label) },
         placeholder = { Text(placeholder, color = tokens.secondaryText.copy(alpha = 0.65f)) },
         leadingIcon = {
@@ -392,7 +395,12 @@ fun RegisterScreen(
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var inviteCode by remember(viewModel.isDemo) { mutableStateOf(if (viewModel.isDemo) "INV-2026-ALPHA" else "") }
+    var code by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    val registering = uiState.isSubmitting && !uiState.isSendingRegisterCode
+    val submit = {
+        viewModel.registerWithInviteCode(email, password, confirmPassword, inviteCode, code, onRegisterSuccess)
+    }
 
     LaunchedEffect(Unit) {
         viewModel.clearFeedback()
@@ -404,6 +412,7 @@ fun RegisterScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(top = 12.dp, bottom = 96.dp),
@@ -450,19 +459,72 @@ fun RegisterScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatusCapsule(
                             maxLines = 3,
-                            text = "私人内测制，每个邀请码限次原子扣减，已开启注册限频",
+                            text = "先填写邮箱和邀请码，注册成功后才会消耗邀请次数。",
                             tone = CapsuleTone.AMBER,
                             leadingIcon = Icons.Rounded.ConfirmationNumber,
                         )
 
                         SoftInputField(
                             value = email,
-                            onValueChange = { email = it },
+                            onValueChange = {
+                                email = it
+                                code = ""
+                                viewModel.clearRegisterFeedback()
+                            },
+                            enabled = !uiState.isSubmitting,
                             label = "注册邮箱",
                             placeholder = "name@example.com",
                             leadingIcon = Icons.Rounded.Email,
                             keyboardType = KeyboardType.Email,
                             testTag = "register_email_input",
+                        )
+
+                        SoftInputField(
+                            value = inviteCode,
+                            onValueChange = {
+                                inviteCode = it
+                                code = ""
+                                viewModel.clearRegisterFeedback()
+                            },
+                            enabled = !uiState.isSubmitting,
+                            label = "邀请码（必填）",
+                            placeholder = "如 INV-2026-ALPHA",
+                            leadingIcon = Icons.Rounded.ConfirmationNumber,
+                            testTag = "register_invite_code_input",
+                        )
+
+                        val cooldown = uiState.registerCooldownSeconds
+                        ElectricBluePillButton(
+                            text = when {
+                                uiState.isSendingRegisterCode -> "正在发送验证码..."
+                                cooldown > 0 -> "重新发送 (${cooldown}s)"
+                                else -> "发送验证码"
+                            },
+                            onClick = {
+                                code = ""
+                                viewModel.requestRegisterCode(email, inviteCode)
+                            },
+                            enabled = email.isNotBlank() && inviteCode.isNotBlank() && cooldown == 0 && !registering,
+                            isSubmitting = uiState.isSendingRegisterCode,
+                            leadingIcon = Icons.Rounded.MarkEmailRead,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "register_send_code_button",
+                        )
+
+                        uiState.registerNotice?.let { notice ->
+                            StatusCapsule(maxLines = 3, text = notice, tone = CapsuleTone.GREEN)
+                        }
+
+                        SoftInputField(
+                            value = code,
+                            onValueChange = { value ->
+                                if (value.length <= 6 && value.all { it in '0'..'9' }) code = value
+                            },
+                            label = "邮箱验证码",
+                            placeholder = "请输入邮件中的 6 位验证码",
+                            leadingIcon = Icons.Rounded.Pin,
+                            keyboardType = KeyboardType.Number,
+                            testTag = "register_verification_code_input",
                         )
 
                         SoftInputField(
@@ -489,16 +551,7 @@ fun RegisterScreen(
                             passwordVisible = passwordVisible,
                             onTogglePassword = { passwordVisible = !passwordVisible },
                             testTag = "register_confirm_password_input",
-                        )
-
-                        SoftInputField(
-                            value = inviteCode,
-                            onValueChange = { inviteCode = it },
-                            label = "邀请码（必填）",
-                            placeholder = "如 INV-2026-ALPHA",
-                            leadingIcon = Icons.Rounded.ConfirmationNumber,
-                            testTag = "register_invite_code_input",
-                            onDone = { viewModel.registerWithInviteCode(email, password, confirmPassword, inviteCode, onRegisterSuccess) },
+                            onDone = submit,
                         )
 
                         if (uiState.errorMessage != null) {
@@ -510,17 +563,10 @@ fun RegisterScreen(
                         }
 
                         ElectricBluePillButton(
-                            text = if (uiState.isSubmitting) "正在核验邀请码..." else "提交注册并进入",
-                            onClick = {
-                                viewModel.registerWithInviteCode(
-                                    email = email,
-                                    password = password,
-                                    confirmPassword = confirmPassword,
-                                    inviteCode = inviteCode,
-                                    onSuccess = onRegisterSuccess,
-                                )
-                            },
-                            isSubmitting = uiState.isSubmitting,
+                            text = if (registering) "正在注册..." else "提交注册并进入",
+                            onClick = submit,
+                            enabled = !uiState.isSendingRegisterCode,
+                            isSubmitting = registering,
                             modifier = Modifier.fillMaxWidth(),
                             testTag = "register_submit_button",
                         )

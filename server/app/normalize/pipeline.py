@@ -123,14 +123,14 @@ def snapshot(db, sid, t, revoked=()):
         db,
         spu_daily_stats,
         ["spu_id", "date"],
-        dict(
-            spu_id=sid,
-            date=day,
-            lowest_cents=min(prices + [old] if old is not None else prices),
-            median_cents=kernel.middle(prices),
-            channel_count=len(prices),
-            avg_cents=kernel.rounded(Decimal(sum(prices)) / len(prices)),
-        ),
+        {
+            "spu_id": sid,
+            "date": day,
+            "lowest_cents": min(prices + [old] if old is not None else prices),
+            "median_cents": kernel.middle(prices),
+            "channel_count": len(prices),
+            "avg_cents": kernel.rounded(Decimal(sum(prices)) / len(prices)),
+        },
     )
 
 
@@ -273,12 +273,12 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     # the stored/displayed value is "unknown". Do not split one peer group.
     method = None if delivery == "unknown" else delivery
     fingerprint = digest([product["spec"], spec, method])
-    key = dict(
-        spu_id=sid,
-        source_id=source.id,
-        merchant_key=row.get("merchant_key") or source.key,
-        spec_fingerprint=fingerprint,
-    )
+    key = {
+        "spu_id": sid,
+        "source_id": source.id,
+        "merchant_key": row.get("merchant_key") or source.key,
+        "spec_fingerprint": fingerprint,
+    }
     old = db.execute(select(quotes).filter_by(**key)).first()
     if old is None and delivery == "unknown":
         legacy = dict(key, spec_fingerprint=digest([product["spec"], spec, "unknown"]))

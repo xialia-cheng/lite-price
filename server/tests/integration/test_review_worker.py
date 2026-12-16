@@ -139,21 +139,21 @@ def test_review_cache_risk_etag_and_no_promotion(configured, caplog):
             [
                 (
                     "quote",
-                    dict(
-                        title="official game",
-                        product_key="steam-1091500",
-                        price_cents=999,
-                    ),
+                    {
+                        "title": "official game",
+                        "product_key": "steam-1091500",
+                        "price_cents": 999,
+                    },
                 ),
                 (
                     "official",
-                    dict(
-                        product_key="official",
-                        region="CN",
-                        channel="official",
-                        price_minor=1300,
-                        currency="CNY",
-                    ),
+                    {
+                        "product_key": "official",
+                        "region": "CN",
+                        "channel": "official",
+                        "price_minor": 1300,
+                        "currency": "CNY",
+                    },
                 ),
             ],
             now(),

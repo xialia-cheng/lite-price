@@ -27,14 +27,14 @@ def configured(monkeypatch):
 
 
 def candidate(title, source="open_data", currency="CNY"):
-    return dict(
-        id=content_hash(title, source, currency),
-        title=title,
-        source_type=source,
-        currency=currency,
-        other="not sent",
-        source_url="https://site.example/item",
-    )
+    return {
+        "id": content_hash(title, source, currency),
+        "title": title,
+        "source_type": source,
+        "currency": currency,
+        "other": "not sent",
+        "source_url": "https://site.example/item",
+    }
 
 
 def envelope(*items):
@@ -45,13 +45,13 @@ def envelope(*items):
 
 
 def accept(row):
-    return dict(
-        id=row["id"],
-        verdict="accept",
-        reason="ok",
-        suggested_spu_key="chatgpt-plus",
-        category="subscription",
-    )
+    return {
+        "id": row["id"],
+        "verdict": "accept",
+        "reason": "ok",
+        "suggested_spu_key": "chatgpt-plus",
+        "category": "subscription",
+    }
 
 
 def test_defaults_and_optional_config_errors():
@@ -157,13 +157,13 @@ def test_batched_schema_and_projection(configured, caplog):
     headline = candidate("抽奖活动 已结束", "life_deal", "XXX")
     suggestions = [
         accept(row),
-        dict(
-            id=headline["id"],
-            verdict="reject",
-            reason="expired",
-            suggested_spu_key=None,
-            category=None,
-        ),
+        {
+            "id": headline["id"],
+            "verdict": "reject",
+            "reason": "expired",
+            "suggested_spu_key": None,
+            "category": None,
+        },
     ]
     requests = []
 

@@ -98,14 +98,14 @@ def model_price(model, rate):
     provider, sep, name = model.strip().partition("/")
     if sep and provider in {"openai", "anthropic", "google", "deepseek", "x-ai", "xai"}:
         model = name
-    return "official", dict(
-        product_key=model,
-        channel="api",
-        region="global",
-        currency="USD",
-        input_per_m=rate,
-        price_minor=rounded(rate * 100),
-    )
+    return "official", {
+        "product_key": model,
+        "channel": "api",
+        "region": "global",
+        "currency": "USD",
+        "input_per_m": rate,
+        "price_minor": rounded(rate * 100),
+    }
 
 
 def positive_rate(value, *, allow_zero=False):
@@ -134,14 +134,14 @@ def _token_model(model, group_name, multiplier, incoming, outgoing, cache=None):
     ):
         return None
     cached = positive_rate(cache, allow_zero=True)
-    return dict(
-        model_key=model.strip(),
-        group_name=group_name.strip(),
-        group_ratio=multiplier,
-        model_ratio=incoming / 2,
-        completion_ratio=outgoing / incoming,
-        cache_ratio=cached / incoming if cached is not None else None,
-    )
+    return {
+        "model_key": model.strip(),
+        "group_name": group_name.strip(),
+        "group_ratio": multiplier,
+        "model_ratio": incoming / 2,
+        "completion_ratio": outgoing / incoming,
+        "cache_ratio": cached / incoming if cached is not None else None,
+    }
 
 
 def token_quote(row, recharge, *, fx_expires_at=None):
@@ -392,15 +392,15 @@ def tokenprice(text, quality=None):
         prices[model] = dict(zip(labels[1:], cells[1:], strict=True))
         yield (
             "official",
-            dict(
-                product_key=model,
-                channel="api",
-                region="global",
-                currency="CNY",
-                input_per_m=price,
-                price_minor=rounded(price * 100),
-                checked_at=published,
-            ),
+            {
+                "product_key": model,
+                "channel": "api",
+                "region": "global",
+                "currency": "CNY",
+                "input_per_m": price,
+                "price_minor": rounded(price * 100),
+                "checked_at": published,
+            },
         )
     if not prices:
         raise ValueError("Missing TokenPrice CNY/Mtok rows")
@@ -934,10 +934,16 @@ def _compute_products():
     }
 
 
+def _require_catalog_list(items, message):
+    """Reject an invalid remote payload as a value error, not a caller type error."""
+    if isinstance(items, list):
+        return
+    raise ValueError(message)
+
+
 def gog(payload, url):
     items = ((payload or {}).get("_embedded") or {}).get("items")
-    if not isinstance(items, list):
-        raise ValueError("Invalid GOG prices payload")
+    _require_catalog_list(items, "Invalid GOG prices payload")
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -978,8 +984,7 @@ def gog(payload, url):
 
 def shadeform(payload, url):
     items = (payload or {}).get("instance_types")
-    if not isinstance(items, list):
-        raise ValueError("Invalid Shadeform catalog")
+    _require_catalog_list(items, "Invalid Shadeform catalog")
     products = _compute_products()
     for item in items:
         if not isinstance(item, dict):
@@ -1022,8 +1027,7 @@ def shadeform(payload, url):
 
 def vast_ai(payload, url):
     offers = (payload or {}).get("offers")
-    if not isinstance(offers, list):
-        raise ValueError("Invalid Vast.ai bundles payload")
+    _require_catalog_list(offers, "Invalid Vast.ai bundles payload")
     products = _compute_products()
     grouped = {}
     for row in offers:
@@ -1175,8 +1179,7 @@ _VULTR_PLANS = {
 
 def vultr(payload, url):
     plans = (payload or {}).get("plans")
-    if not isinstance(plans, list):
-        raise ValueError("Invalid Vultr plans catalog")
+    _require_catalog_list(plans, "Invalid Vultr plans catalog")
     by_key = _products_by_key()
     for plan in plans:
         if not isinstance(plan, dict) or plan.get("type") != "vc2":
@@ -1217,8 +1220,7 @@ _LINODE_PLANS = {
 
 def linode(payload, url):
     items = (payload or {}).get("data")
-    if not isinstance(items, list):
-        raise ValueError("Invalid Linode types catalog")
+    _require_catalog_list(items, "Invalid Linode types catalog")
     by_key = _products_by_key()
     for item in items:
         if not isinstance(item, dict) or item.get("class") not in (
@@ -1262,7 +1264,7 @@ _LIGHTSAIL_BUNDLES = {
 def aws_lightsail(payload, url):
     products_map = (payload or {}).get("products")
     ondemand = ((payload or {}).get("terms") or {}).get("OnDemand")
-    if not isinstance(products_map, dict) or not isinstance(ondemand, dict):
+    if not all(isinstance(section, dict) for section in (products_map, ondemand)):
         raise ValueError("Invalid AWS Lightsail pricing catalog")
     by_key = _products_by_key()
     for sku, item in products_map.items():
@@ -1311,8 +1313,7 @@ _OVH_PLANS = {
 
 def ovh_vps(payload, url):
     plans = (payload or {}).get("plans")
-    if not isinstance(plans, list):
-        raise ValueError("Invalid OVH VPS catalog")
+    _require_catalog_list(plans, "Invalid OVH VPS catalog")
     by_key = _products_by_key()
     for plan in plans:
         if not isinstance(plan, dict):
@@ -1341,7 +1342,7 @@ def ovh_vps(payload, url):
             continue
         if raw <= 0:
             continue
-        cents = rounded(raw / Decimal("1000000"))
+        cents = rounded(raw / Decimal(1000000))
         for spu_key in spu_keys:
             if product := by_key.get(spu_key):
                 yield market(

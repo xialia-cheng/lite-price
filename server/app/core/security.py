@@ -35,13 +35,13 @@ def verify(value, password):
 def token(user):
     t = now()
     return jwt.encode(
-        dict(
-            sub=user.id,
-            role=user.role,
-            tv=user.token_version,
-            iat=t,
-            exp=t + 86400 * settings.jwt_expire_days,
-        ),
+        {
+            "sub": user.id,
+            "role": user.role,
+            "tv": user.token_version,
+            "iat": t,
+            "exp": t + 86400 * settings.jwt_expire_days,
+        },
         secret,
         algorithm="HS256",
     )

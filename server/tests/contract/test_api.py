@@ -24,7 +24,7 @@ def test_contract():
         assert a["responses"]["200"] == b["responses"]["200"]
         assert a.get("parameters", []) == b.get("parameters", [])
         assert ("security" in b) == (p == "/health" or p.startswith("/v1/auth/"))
-    assert len(expected) == 41
+    assert len(expected) == 42
     assert actual["components"]["schemas"] == spec["components"]["schemas"]
     from app.main import messages
 

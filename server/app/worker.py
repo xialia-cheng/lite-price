@@ -19,6 +19,7 @@ from app.core.schema import (
     price_history,
     quotes,
     raw_offers,
+    register_codes,
     relay_quotes,
     reset_codes,
     sources,
@@ -35,7 +36,8 @@ def cleanup():
     t = now()
     with transaction() as db:
         db.execute(delete(life_deals).where(life_deals.c.expires_at <= t))
-        db.execute(delete(reset_codes).where(reset_codes.c.expires_at <= t))
+        for codes in (reset_codes, register_codes):
+            db.execute(delete(codes).where(codes.c.expires_at <= t))
         for state, days in [("matched", 30), ("rejected", 30), ("unmatched", 90)]:
             db.execute(
                 delete(raw_offers).where(
@@ -123,7 +125,7 @@ def register_jobs(scheduler):
 
 def report_job_failure(event):
     logger.error(
-        json.dumps(dict(event="worker_failed", error=type(event.exception).__name__))
+        json.dumps({"event": "worker_failed", "error": type(event.exception).__name__})
     )
 
 

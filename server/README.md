@@ -29,7 +29,9 @@ uv run uvicorn app.main:app --no-access-log
 
 ## Batch 2 采集与核验
 
-升级前备份数据库，运行 alembic upgrade head 应到 0005。启动时写入品类、SPU、来源和人工库版本。SPU 数字 ID 及 key 在 Git 中固定，移除后归档，不得复用。调整 YAML 或 JSON 后重建镜像并重启两个进程。
+升级前备份数据库，运行 alembic upgrade head 应到 0006。启动时写入品类、SPU、来源和人工库版本。SPU 数字 ID 及 key 在 Git 中固定，移除后归档，不得复用。调整 YAML 或 JSON 后重建镜像并重启两个进程。
+
+注册需先向 `POST /v1/auth/register-code` 提交邮箱和有效邀请码，收取六位邮件验证码；再向 `POST /v1/auth/register` 同时提交邮箱、密码、邀请码和字符串 `verification_code`（保留前导零）。发码不预留邀请码名额，仅在注册成功时消耗。验证码 10 分钟有效，重发作废旧码，连续输错 5 次作废。发码间隔 60 秒，每邮箱每日限 5 次（北京时间），每 IP 每小时限 10 次。旧客户端需更新后方可注册；已有账号的登录请求不变。
 
 默认 COLLECTOR_ENABLED=false。仅在核实公开访问权限和授权范围后启用。每个部署运行一个 worker。后台手动采集返回成功表示已排队，约 15 秒轮询一次，状态查看 /v1/admin/collector-runs。熔断后每天探活，恢复后回原计划。
 
@@ -102,7 +104,7 @@ Quova、KBB、KBB Mingyang、KBB 6CDK、KKAM Tysqu 已退役。对应旧环境�
 
 ## Worker 异步 AI 审核（可选）
 
-默认关闭。迁移到唯一 head `0005` 后，按 `.env.example` 配置 `AI_REVIEW_ENABLED=true`、`AI_API_BASE`（公网 HTTPS API 根路径，通常以 `/v1` 结尾）、`AI_MODEL` 和 `AI_API_KEY`，重启 worker。兼容端点须支持 `POST /chat/completions` 和严格 JSON Schema。密钥仅在运行环境注入，不放入 URL、采集参数或版本库。
+默认关闭。迁移到唯一 head `0006` 后，按 `.env.example` 配置 `AI_REVIEW_ENABLED=true`、`AI_API_BASE`（公网 HTTPS API 根路径，通常以 `/v1` 结尾）、`AI_MODEL` 和 `AI_API_KEY`，重启 worker。兼容端点须支持 `POST /chat/completions` 和严格 JSON Schema。密钥仅在运行环境注入，不放入 URL、采集参数或版本库。
 
 - 单 worker 每分钟调度一次，每轮串行最多 4 批，整轮网络预算 45 秒；`AI_REVIEW_BATCH_SIZE` 默认 20，`AI_REVIEW_TIMEOUT_S` 默认 15 秒。仅审核启用来源的未匹配报价和最新至多 100 条有效生活线索。凭据类先经硬规则拦截；检测到联系方式、密钥等敏感模式的标题不外发。只发送规范化公开标题、来源类型、币种和内容哈希，以及分类与正常 SPU 白名单。不发送原始响应、链接、用户数据或价格。
 - 缓存键为规范化标题、来源类型、币种的 SHA-256。生活线索使用独立的 `life_deal` / `XXX`，已折成人民币分的报价默认按 CNY。可在 `ai_review_cache` 查看 `suggested_spu_key` 和 `category`。拒绝的未匹配报价转为 `rejected`；生活优惠查询只读本地，按当前标题过滤已拒绝记录，未审核不等待网络。

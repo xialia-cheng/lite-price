@@ -142,12 +142,12 @@ def _headline(key, row):
         or has_credential_title(compact, allow_topup=False)
     ):
         return None
-    return dict(
-        id=f"{key}:{match[1]}",
-        title=title,
-        source_url=link.partition("#")[0].partition("?")[0],
-        published_at=stamp,
-    )
+    return {
+        "id": f"{key}:{match[1]}",
+        "title": title,
+        "source_url": link.partition("#")[0].partition("?")[0],
+        "published_at": stamp,
+    }
 
 
 def _data(payload):
@@ -211,7 +211,7 @@ def _xml_rows(key, body):
             stamp = int(date.timestamp())
         except (ValueError, TypeError, OverflowError, OSError):
             continue
-        yield dict(title=item.findtext("{*}title"), url=link, published_at=stamp)
+        yield {"title": item.findtext("{*}title"), "url": link, "published_at": stamp}
 
 
 def collect(adapter, key, urls, quality=None):

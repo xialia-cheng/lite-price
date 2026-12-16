@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 data class AuthUiState(
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
+    val registerNotice: String? = null,
+    val registerCooldownSeconds: Int = 0,
+    val isSendingRegisterCode: Boolean = false,
     val resetNotice: String? = null,
     val resetCooldownSeconds: Int = 0,
     val resetSucceeded: Boolean = false,
@@ -67,22 +70,78 @@ class AuthViewModel(
         }
     }
 
+    private fun registrationError(email: String, inviteCode: String): String? = when {
+        email.isBlank() || '@' !in email -> "请输入有效的注册邮箱"
+        inviteCode.isBlank() -> "请输入邀请码"
+        else -> null
+    }
+
+    fun clearRegisterFeedback() {
+        _uiState.update { it.copy(errorMessage = null, registerNotice = null) }
+    }
+
+    fun requestRegisterCode(email: String, inviteCode: String) {
+        if (_uiState.value.isSubmitting || _uiState.value.registerCooldownSeconds > 0) return
+        registrationError(email, inviteCode)?.let { error ->
+            _uiState.update { it.copy(errorMessage = error, registerNotice = null) }
+            return
+        }
+        _uiState.update {
+            it.copy(isSubmitting = true, isSendingRegisterCode = true, errorMessage = null, registerNotice = null)
+        }
+        viewModelScope.launch {
+            val notice = try {
+                authRepository.requestRegisterCode(email, inviteCode).getOrThrow()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        isSendingRegisterCode = false,
+                        errorMessage = e.message ?: "发送验证码失败，请稍后重试",
+                    )
+                }
+                return@launch
+            }
+            _uiState.update {
+                it.copy(
+                    isSubmitting = false,
+                    isSendingRegisterCode = false,
+                    registerNotice = notice,
+                    registerCooldownSeconds = 60,
+                )
+            }
+            for (remaining in 59 downTo 0) {
+                delay(1000)
+                _uiState.update { it.copy(registerCooldownSeconds = remaining) }
+            }
+        }
+    }
+
     fun registerWithInviteCode(
         email: String,
         password: String,
         confirmPassword: String,
         inviteCode: String,
+        verificationCode: String,
         onSuccess: () -> Unit,
     ) {
         if (_uiState.value.isSubmitting) return
-        if (password != confirmPassword) {
-            _uiState.update { it.copy(errorMessage = "两次输入的密码不一致") }
+        val code = verificationCode.trim()
+        val error = registrationError(email, inviteCode) ?: when {
+            code.length != 6 || code.any { it !in '0'..'9' } -> "请输入 6 位数字邮箱验证码"
+            password.length < 8 -> "注册密码需不少于 8 位字符"
+            password != confirmPassword -> "两次输入的密码不一致"
+            else -> null
+        }
+        if (error != null) {
+            _uiState.update { it.copy(errorMessage = error) }
             return
         }
+        _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
             val result = try {
-                authRepository.registerWithInviteCode(email, password, inviteCode)
+                authRepository.registerWithInviteCode(email, password, inviteCode, code)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 Result.failure(t)

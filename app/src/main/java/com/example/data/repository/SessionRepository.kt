@@ -179,24 +179,49 @@ internal class SessionRepository(
         return result
     }
 
-    private fun authenticate(route: ServerScope, email: String, password: String, invitation: String?): UserAccount {
+    private fun authenticate(
+        route: ServerScope,
+        email: String,
+        password: String,
+        invitation: String? = null,
+        verificationCode: String? = null,
+    ): UserAccount {
         val path = if (invitation == null) "/v1/auth/login" else "/v1/auth/register"
         val payload = buildJsonObject {
             put("email", email.trim())
             put("password", password)
-            if (invitation != null) put("invite_code", invitation.trim())
+            if (invitation != null) {
+                put("invite_code", invitation.trim())
+                put("verification_code", requireNotNull(verificationCode).trim())
+            }
         }
         val response = LiteApi(route.origin, transport).send<SessionDto>(path, payload)
         return accept(route, response.token, response.user)
     }
 
     override suspend fun login(email: String, password: String) =
-        routed({ login(email, password) }) { authenticate(it, email, password, null) }
+        routed({ login(email, password) }) { authenticate(it, email, password) }
 
-    override suspend fun registerWithInviteCode(email: String, password: String, inviteCode: String) =
-        routed({ registerWithInviteCode(email, password, inviteCode) }) {
-            authenticate(it, email, password, inviteCode)
+    override suspend fun requestRegisterCode(email: String, inviteCode: String) =
+        routed({ requestRegisterCode(email, inviteCode) }) {
+            LiteApi(it.origin, transport).send<OkDto>(
+                "/v1/auth/register-code",
+                buildJsonObject {
+                    put("email", email.trim())
+                    put("invite_code", inviteCode.trim())
+                },
+            ).requireSuccess()
+            "验证码已发送至注册邮箱，10 分钟内有效"
         }
+
+    override suspend fun registerWithInviteCode(
+        email: String,
+        password: String,
+        inviteCode: String,
+        verificationCode: String,
+    ) = routed({ registerWithInviteCode(email, password, inviteCode, verificationCode) }) {
+        authenticate(it, email, password, inviteCode, verificationCode)
+    }
 
     override suspend fun sendResetCode(email: String) = routed({ sendResetCode(email) }) {
         LiteApi(it.origin, transport).send<OkDto>(

@@ -31,12 +31,12 @@ TITLE = "ChatGPT Plus 单月直充"
 
 @pytest.fixture
 def enabled(client, monkeypatch):
-    for key, value in dict(
-        ai_review_enabled=True,
-        ai_api_base="https://review.example/v1",
-        ai_api_key=SecretStr("offline-only"),
-        ai_model="test",
-    ).items():
+    for key, value in {
+        "ai_review_enabled": True,
+        "ai_api_base": "https://review.example/v1",
+        "ai_api_key": SecretStr("offline-only"),
+        "ai_model": "test",
+    }.items():
         monkeypatch.setattr(settings, key, value)
     with transaction() as db:
         db.execute(
@@ -52,15 +52,15 @@ def feed(db, key="dayu"):
 
 
 def item(i, price=1000, **kwargs):
-    return "quote", dict(
-        title=TITLE,
-        raw_id=str(i),
-        merchant_key=f"dayu:{i}",
-        source_url=f"https://vip.dayu22.cn/goods?id={i}",
-        stock_status="in_stock",
-        delivery="direct",
-        price_cents=price,
-    ) | kwargs
+    return "quote", {
+        "title": TITLE,
+        "raw_id": str(i),
+        "merchant_key": f"dayu:{i}",
+        "source_url": f"https://vip.dayu22.cn/goods?id={i}",
+        "stock_status": "in_stock",
+        "delivery": "direct",
+        "price_cents": price,
+    } | kwargs
 
 
 def accept(
@@ -162,13 +162,13 @@ def test_t1_official_boundaries_and_unchanged_anchor(enabled):
             [
                 (
                     "official",
-                    dict(
-                        product_key="chatgpt-plus",
-                        channel="official",
-                        price_minor=1000,
-                        currency="CNY",
-                        region="CN",
-                    ),
+                    {
+                        "product_key": "chatgpt-plus",
+                        "channel": "official",
+                        "price_minor": 1000,
+                        "currency": "CNY",
+                        "region": "CN",
+                    },
                 )
             ],
             t,
@@ -264,13 +264,13 @@ def test_untrusted_replies_and_concurrent_changes_do_not_promote(enabled):
         assert len(rows) == 4
         assert not any("共享" in r["title"] or "7天" in r["title"] for r in rows)
         results = [
-            dict(
-                id=x["id"],
-                verdict="accept",
-                suggested_spu_key="chatgpt-plus",
-                category="subscription",
-                reason="ok",
-            )
+            {
+                "id": x["id"],
+                "verdict": "accept",
+                "suggested_spu_key": "chatgpt-plus",
+                "category": "subscription",
+                "reason": "ok",
+            }
             for x in rows
         ]
         return httpx.Response(
@@ -337,7 +337,8 @@ def test_cached_accept_revalidates_live_source_spu_and_bindings(
             monkeypatch.setitem(
                 product,
                 "bindings",
-                product["bindings"] + [dict(source="dayu", product_key="chatgpt-plus")],
+                product["bindings"]
+                + [{"source": "dayu", "product_key": "chatgpt-plus"}],
             )
     cached()
     with transaction(False) as db:
@@ -389,13 +390,13 @@ def test_first_positive_batch_publishes_from_collector_evidence_only(enabled):
             "items"
         ]
         assert set(row) == {"id", "currency", "source_type", "title"}
-        verdict = dict(
-            id=row["id"],
-            verdict="accept",
-            suggested_spu_key="netease-cloud-black-vip",
-            category="media",
-            reason="ok",
-        )
+        verdict = {
+            "id": row["id"],
+            "verdict": "accept",
+            "suggested_spu_key": "netease-cloud-black-vip",
+            "category": "media",
+            "reason": "ok",
+        }
         return httpx.Response(
             200,
             json={
@@ -434,13 +435,13 @@ def test_partial_response_promotes_only_valid_non_bait_rows(enabled):
         ]
         assert len(rows) == 3
         results = [
-            dict(
-                id=x["id"],
-                verdict="accept",
-                suggested_spu_key="chatgpt-plus",
-                category="subscription" if "月付" not in x["title"] else "bad",
-                reason="ok",
-            )
+            {
+                "id": x["id"],
+                "verdict": "accept",
+                "suggested_spu_key": "chatgpt-plus",
+                "category": "subscription" if "月付" not in x["title"] else "bad",
+                "reason": "ok",
+            }
             for x in rows
         ]
         return httpx.Response(

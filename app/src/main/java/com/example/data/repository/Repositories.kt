@@ -28,7 +28,13 @@ interface AuthRepository {
     val isDemo: Boolean get() = true
     val currentUser: StateFlow<UserAccount?>
     suspend fun login(email: String, password: String): Result<UserAccount>
-    suspend fun registerWithInviteCode(email: String, password: String, inviteCode: String): Result<UserAccount>
+    suspend fun requestRegisterCode(email: String, inviteCode: String): Result<String>
+    suspend fun registerWithInviteCode(
+        email: String,
+        password: String,
+        inviteCode: String,
+        verificationCode: String,
+    ): Result<UserAccount>
     suspend fun sendResetCode(email: String): Result<String>
     suspend fun confirmResetPassword(email: String, code: String, newPassword: String): Result<Unit>
     suspend fun changePassword(oldPassword: String, newPassword: String): Result<Unit>

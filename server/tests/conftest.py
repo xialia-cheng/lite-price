@@ -37,8 +37,15 @@ def client(monkeypatch):
     monkeypatch.setattr(
         routes.mail, "send", lambda email, code: sent.append((email, code))
     )
+    register_sent = []
+    monkeypatch.setattr(
+        routes.mail,
+        "send_register_code",
+        lambda email, code: register_sent.append((email, code)),
+    )
     with TestClient(app) as c:
         c.sent = sent
+        c.register_sent = register_sent
         with routes.transaction() as db:
             admin = routes.create_user(
                 db, "admin@example.com", hasher.hash("password"), role="admin"

@@ -463,7 +463,7 @@ def meta(db, key, default=None):
 
 
 def set_meta(db, key, value):
-    upsert(db, app_meta, ["key"], dict(key=key, value=str(value)))
+    upsert(db, app_meta, ["key"], {"key": key, "value": str(value)})
 
 
 def sync_catalog(db):
@@ -600,29 +600,33 @@ def sync(db, source_key=None):
         relay = relay_protocol(key)
         if relay and key != relay:
             notes[key] = f"{host} · {notes[relay]}"
-        values = dict(
-            key=key,
-            name=notes[key].split(" ·")[0],
-            type=relay if relay else "kawang" if key in GUEST_SOURCES else "open_data",
-            trust_tier="T1"
+        values = {
+            "key": key,
+            "name": notes[key].split(" ·")[0],
+            "type": relay
+            if relay
+            else "kawang"
+            if key in GUEST_SOURCES
+            else "open_data",
+            "trust_tier": "T1"
             if key in OPEN
             else "T4"
             if key in VALIDATORS | REFERENCE
             else "T2",
-            price_type="guest_display"
+            "price_type": "guest_display"
             if key in GUEST_SOURCES
             else "reference"
             if key in VALIDATORS | REFERENCE
             else "official",
-            base_url="https://" + host,
-            license_note=notes[key],
-            attribution=f"{notes[key]} ({host})",
-            schedule_tier="B" if hourly_source(key) else "A",
-            enabled=enabled,
-            health=(old.health if old and old.enabled else "degraded")
+            "base_url": "https://" + host,
+            "license_note": notes[key],
+            "attribution": f"{notes[key]} ({host})",
+            "schedule_tier": "B" if hourly_source(key) else "A",
+            "enabled": enabled,
+            "health": (old.health if old and old.enabled else "degraded")
             if enabled
             else "disabled",
-        )
+        }
         if old and old.last_error == "probe_unavailable":
             # This persisted opt-out is stronger than a routine refresh, even
             # if COLLECTOR_ENABLED was toggled off and on between restarts.

@@ -172,13 +172,13 @@ def statistics(quotes, now, history=()):
             day = datetime.fromtimestamp(t, today.tzinfo).date()
             daily[day] = min(price, daily.get(day, price))
     low, at = min(observations, default=(None, None))
-    return dict(
-        lowest_cents=min(prices, default=None),
-        channel_count=len(prices),
-        median_cents=middle(prices),
-        insufficient=len(prices) < 3,
-        usual_cents=middle(daily.values()),
-        low_30d_cents=min(daily.values(), default=None),
-        historical_low_cents=low,
-        historical_low_at=at,
-    )
+    return {
+        "lowest_cents": min(prices, default=None),
+        "channel_count": len(prices),
+        "median_cents": middle(prices),
+        "insufficient": len(prices) < 3,
+        "usual_cents": middle(daily.values()),
+        "low_30d_cents": min(daily.values(), default=None),
+        "historical_low_cents": low,
+        "historical_low_at": at,
+    }

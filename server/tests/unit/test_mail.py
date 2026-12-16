@@ -2,6 +2,7 @@ import json
 import logging
 
 import httpx
+import pytest
 from pydantic import SecretStr
 
 from app.notify import mail
@@ -91,48 +92,64 @@ def test_resend_sends_custom_user_agent_and_authorization(monkeypatch):
     assert call["timeout"] == 10
 
 
-def test_send_via_resend_sends_text_and_html_with_custom_ua(monkeypatch):
+@pytest.mark.parametrize(
+    ("send_otp", "scene"),
+    [(MailSender.send, "密码重置"), (MailSender.send_register_code, "注册")],
+)
+def test_resend_otp_text_and_html(monkeypatch, send_otp, scene):
     calls = _mock_resend(monkeypatch)
-
-    MailSender().send("user@example.org", "482913")
+    code = "004829"
+    send_otp(MailSender(), "user@example.org", code)
 
     assert len(calls) == 1
     call = calls[0]
     assert call["headers"]["Authorization"] == "Bearer test-resend-key"
     assert call["headers"]["User-Agent"] == "LitePrice/1.0"
     payload = call["json"]
-    assert payload["subject"] == "简比价 · 密码重置验证码"
-    assert "482913" not in payload["subject"]
+    assert payload["subject"] == f"简比价 · {scene}验证码"
+    assert code not in payload["subject"]
     assert payload["text"] == (
-        "您的简比价密码重置验证码：\n\n"
-        "482913\n\n"
+        f"您的简比价{scene}验证码：\n\n{code}\n\n"
         "该验证码 10 分钟内有效，请勿转发给他人。如非本人操作，请忽略此邮件。"
     )
+
     html_body = payload["html"]
     assert html_body.startswith("<!DOCTYPE html>")
     assert "<style" not in html_body.lower()
+    assert "<img" not in html_body.lower()
     assert 'role="presentation"' in html_body
     assert 'bgcolor="#f5f7fa"' in html_body
     assert "简比价 · LitePrice" in html_body
-    assert "密码重置验证码" in html_body
+    assert "安全验证" in html_body
+    assert f"{scene}验证码" in html_body
+    assert f"操作类型：{scene}" in html_body
+    assert "一次性验证码" in html_body
+    assert "10 分钟内有效 · 仅限本次操作使用" in html_body
+    assert "请勿泄露或转发" in html_body
+    assert "系统自动发送，请勿直接回复" in html_body
     assert "user-select: all" in html_body
-    assert "482913" in html_body
+    assert html_body.count(code) == 1
+    assert f">{code}</div>" in html_body
 
 
-def test_send_escapes_html_in_code(monkeypatch):
-    calls = _mock_resend(monkeypatch)
-
-    MailSender().send("user@example.org", '<123&"456">')
-
-    html_body = calls[0]["json"]["html"]
+def test_otp_html_escapes_all_fields():
+    html_body = mail._otp_html(
+        "<title>", "<badge>", "<intro>", '<123&"456">', "<scene>"
+    )
+    for field in ("title", "badge", "intro", "scene"):
+        assert f"&lt;{field}&gt;" in html_body
     assert "&lt;123&amp;&quot;456&quot;&gt;" in html_body
     assert '<123&"456">' not in html_body
 
 
-def test_send_via_smtp_builds_multipart_alternative(monkeypatch):
+@pytest.mark.parametrize(
+    ("send_otp", "scene"),
+    [(MailSender.send, "密码重置"), (MailSender.send_register_code, "注册")],
+)
+def test_send_via_smtp_builds_multipart_alternative(monkeypatch, send_otp, scene):
     sent = _mock_smtp(monkeypatch)
 
-    MailSender().send("user@example.org", "905124")
+    send_otp(MailSender(), "user@example.org", "905124")
 
     assert len(sent) == 1
     record = sent[0]
@@ -143,7 +160,7 @@ def test_send_via_smtp_builds_multipart_alternative(monkeypatch):
     msg = record["msg"]
     assert msg["From"] == "noreply@example.org"
     assert msg["To"] == "user@example.org"
-    assert msg["Subject"] == "简比价 · 密码重置验证码"
+    assert msg["Subject"] == f"简比价 · {scene}验证码"
     assert msg.is_multipart()
     assert msg.get_content_type() == "multipart/alternative"
     parts = msg.get_payload()

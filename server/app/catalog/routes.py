@@ -61,10 +61,10 @@ def page(rows, cursor, limit, key=lambda row: row.id):
         if index is None:
             error("invalid_cursor")
         rows = rows[index + 1 :]
-    return dict(
-        items=rows[:limit],
-        next_cursor=marker(rows[limit - 1]) if len(rows) > limit else None,
-    )
+    return {
+        "items": rows[:limit],
+        "next_cursor": marker(rows[limit - 1]) if len(rows) > limit else None,
+    }
 
 
 def private(db, table, user, model):
