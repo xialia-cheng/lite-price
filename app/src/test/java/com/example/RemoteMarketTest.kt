@@ -6,6 +6,11 @@ import com.example.data.model.RiskLevel
 import com.example.data.model.isNear30dLow
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -282,6 +287,94 @@ class RemoteMarketTest {
         assertEquals(7L, read())
         assertTrue(runCatching { read() }.isFailure)
         assertEquals(7L, read())
+    }
+
+    @Test fun offersAndWatchlistReflectTapWhileFirstFavoritesGetIsStillPending() = runBlocking {
+        val entered = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val market = RemoteMarket(LiteApi(root, ApiTransport { req ->
+            when (req.url.removePrefix(root)) {
+                "/v1/deals" -> ApiResponse(200, """{"items":[$deal]}""")
+                "/v1/spu/7" -> ApiResponse(200, detail())
+                "/v1/favorites" -> if (req.method == "GET") {
+                    entered.countDown()
+                    check(finish.await(5, TimeUnit.SECONDS))
+                    ApiResponse(200, """{"items":[]}""")
+                } else ApiResponse(200, """{"id":42,"target_type":"spu","target_id":"7"}""")
+                else -> error("Unexpected request while favorites are loading")
+            }
+        })) { now }
+        val repository = MarketRepository(MutableStateFlow(ServerScope(root, market)))
+        val tap = async(Dispatchers.IO) { repository.toggleFavorite("7") }
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            withTimeout(2_000) {
+                assertTrue(repository.observeOffers("", OfferFilterState()).first().single().isFavorite)
+                assertTrue(repository.observeFavoritesWithPriceDelta().first().single().summary.isFavorite)
+            }
+        } finally {
+            finish.countDown()
+        }
+        assertTrue(tap.await().getOrThrow())
+    }
+
+    @Test fun secondTapStaysVisibleWhileFirstWriteCompletes() = rapidTaps()
+
+    @Test fun cancellingQueuedTapRestoresFirstPendingState() = rapidTaps(cancelSecond = true)
+
+    @Test fun failedFirstWriteDoesNotTurnSecondTapIntoAnotherAdd() = rapidTaps(failFirst = true)
+
+    private fun rapidTaps(cancelSecond: Boolean = false, failFirst: Boolean = false) = runBlocking {
+        val posted = CountDownLatch(1)
+        val finishPost = CountDownLatch(1)
+        val deleted = CountDownLatch(1)
+        val finishDelete = CountDownLatch(1)
+        val market = RemoteMarket(LiteApi(root, ApiTransport { req ->
+            when (req.url.removePrefix(root)) {
+                "/v1/deals" -> ApiResponse(200, """{"items":[$deal]}""")
+                "/v1/spu/7" -> ApiResponse(200, detail())
+                "/v1/favorites" -> if (req.method == "GET") ApiResponse(200, """{"items":[]}""")
+                else {
+                    posted.countDown()
+                    check(finishPost.await(5, TimeUnit.SECONDS))
+                    if (failFirst) ApiResponse(500)
+                    else ApiResponse(200, """{"id":42,"target_type":"spu","target_id":"7"}""")
+                }
+                "/v1/favorites?id=42" -> {
+                    assertEquals("DELETE", req.method)
+                    deleted.countDown()
+                    check(finishDelete.await(5, TimeUnit.SECONDS))
+                    ApiResponse(200, """{"ok":true}""")
+                }
+                else -> error("Unexpected request")
+            }
+        })) { now }
+        val repository = MarketRepository(MutableStateFlow(ServerScope(root, market)))
+        val offers = repository.observeOffers("", OfferFilterState())
+        assertFalse(offers.first().single().isFavorite)
+        val add = async(Dispatchers.IO) { repository.toggleFavorite("7") }
+        try {
+            assertTrue(posted.await(5, TimeUnit.SECONDS))
+            assertTrue(offers.first().single().isFavorite)
+            val remove = async(Dispatchers.IO) { repository.toggleFavorite("7") }
+            withTimeout(2_000) { offers.first { !it.single().isFavorite } }
+            if (cancelSecond) {
+                remove.cancelAndJoin()
+                assertTrue(offers.first().single().isFavorite)
+            }
+            finishPost.countDown()
+            if (failFirst) assertTrue(add.await().isFailure) else assertTrue(add.await().getOrThrow())
+            if (!cancelSecond) {
+                if (!failFirst) assertTrue(deleted.await(5, TimeUnit.SECONDS))
+                assertFalse(offers.first().single().isFavorite)
+                finishDelete.countDown()
+                assertFalse(remove.await().getOrThrow())
+            }
+        } finally {
+            finishPost.countDown()
+            finishDelete.countDown()
+        }
+        assertEquals(cancelSecond, offers.first().single().isFavorite)
     }
 
     @Test fun optimisticFavoriteIsObservableAndRollsBackOnFailure() = runBlocking {

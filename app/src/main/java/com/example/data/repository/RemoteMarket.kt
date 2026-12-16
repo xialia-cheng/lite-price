@@ -69,8 +69,10 @@ private class RankingDto(@SerialName("official_input_cents") val input: Long? = 
 /** Coalesce simultaneous collectors (home, compare, profile) and rapid local filter changes. */
 private class Recent<T : Any> {
     private val mutex = Mutex()
-    private var value: T? = null
+    @Volatile private var value: T? = null
     private var at = 0L
+
+    fun snapshot(): T? = value
 
     suspend fun get(force: Boolean = false, load: suspend () -> T): T = mutex.withLock {
         val current = value
@@ -102,14 +104,24 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     @Volatile var perkCount = 0
         private set
 
-    private data class PendingFavorite(val id: String, val added: Boolean)
-    @Volatile private var pendingFavorite: PendingFavorite? = null
+    private class PendingFavorite(val added: Boolean, val known: Boolean)
+    // Keep older requests while queued taps can still be cancelled.
+    private val pendingFavorites = mutableMapOf<String, MutableList<PendingFavorite>>()
 
-    private suspend fun favoriteRows(): List<FavoriteDto> {
-        val rows = favorites.get { api.pages<FavoriteDto>("/v1/favorites").filter { it.type == "spu" } }
-        val pending = pendingFavorite ?: return rows
-        val rest = rows.filterNot { it.target == pending.id }
-        return if (pending.added) rest + FavoriteDto(-1L, "spu", pending.id) else rest
+    // Mutations only use confirmed server IDs, never the optimistic placeholder.
+    private suspend fun favoriteRows() =
+        favorites.get { api.pages<FavoriteDto>("/v1/favorites").filter { it.type == "spu" } }
+
+    private suspend fun visibleFavorites(): List<FavoriteDto> {
+        synchronized(pendingFavorites) {
+            if (pendingFavorites.isNotEmpty()) {
+                val rows = favorites.snapshot().orEmpty().filterNot { it.target in pendingFavorites }
+                return rows + pendingFavorites.mapNotNull { (id, queue) ->
+                    if (queue.last().added) FavoriteDto(-1L, "spu", id) else null
+                }
+            }
+        }
+        return favoriteRows()
     }
 
     private suspend fun detailRow(id: Long): DetailDto {
@@ -144,7 +156,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     suspend fun offers(text: String, filter: OfferFilterState): List<OfferSummary> {
         val query = text.trim()
         val observation = filter.category == "风险观察"
-        val selected = favoriteRows().map { it.target }.toSet()
+        val selected = visibleFavorites().map { it.target }.toSet()
         val standard = deals.get { api.pages<DealDto>("/v1/deals") }
         val risk = if (observation) highRisk.get {
             api.pages<DealDto>("/v1/deals?section=high_risk")
@@ -179,7 +191,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     }
 
     suspend fun detail(id: String): OfferDetail =
-        detailRow(id.spuId()).display(now(), favoriteRows().any { it.target == id })
+        detailRow(id.spuId()).display(now(), visibleFavorites().any { it.target == id })
 
     suspend fun history(id: String): PriceHistorySeries? {
         val sid = id.spuId()
@@ -191,39 +203,55 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
         return history.display()
     }
 
-    suspend fun toggle(id: String): Boolean = toggleLock.withLock {
+    suspend fun toggle(id: String): Boolean {
         val sid = id.spuId().toString()
-        val rows = favoriteRows()
-        val old = rows.firstOrNull { it.target == sid }
-        pendingFavorite = PendingFavorite(sid, old == null)
+        val optimistic = synchronized(pendingFavorites) {
+            val queue = pendingFavorites.getOrPut(sid) { mutableListOf() }
+            val selected = queue.lastOrNull()?.added ?: favorites.snapshot()?.any { it.target == sid }
+            PendingFavorite(added = selected != true, known = selected != null).also { queue.add(it) }
+        }
         revision.update { it + 1 }
         try {
-            val confirmed = if (old == null) {
-                rows + api.send<FavoriteDto>(
-                    "/v1/favorites",
-                    buildJsonObject {
-                        put("target_type", "spu")
-                        put("target_id", sid)
-                        put("target_price_cents", JsonNull)
-                    },
-                )
-            } else {
-                api.send<OkDto>("/v1/favorites?id=${old.id}", method = "DELETE").requireSuccess()
-                rows.filterNot { it.id == old.id }
+            return toggleLock.withLock {
+                val rows = favoriteRows()
+                val old = rows.firstOrNull { it.target == sid }
+                // A prior queued write may have failed. Honor the latest tap's desired state.
+                if (optimistic.known && optimistic.added == (old != null)) return@withLock optimistic.added
+                val confirmed = if (old == null) {
+                    rows + api.send<FavoriteDto>(
+                        "/v1/favorites",
+                        buildJsonObject {
+                            put("target_type", "spu")
+                            put("target_id", sid)
+                            put("target_price_cents", JsonNull)
+                        },
+                    )
+                } else {
+                    api.send<OkDto>("/v1/favorites?id=${old.id}", method = "DELETE").requireSuccess()
+                    rows.filterNot { it.id == old.id }
+                }
+                favorites.replace(confirmed)
+                changes.invalidate()
+                old == null
             }
-            favorites.replace(confirmed)
-            changes.invalidate()
-            old == null
         } finally {
-            pendingFavorite = null
-            revision.update { it + 1 }
+            val latest = synchronized(pendingFavorites) {
+                val queue = pendingFavorites.getValue(sid)
+                val pendingFavorite = queue.last()
+                queue.remove(optimistic)
+                if (queue.isEmpty()) pendingFavorites.remove(sid)
+                pendingFavorite === optimistic
+            }
+            if (latest) revision.update { it + 1 }
         }
     }
 
     suspend fun watchlist(): List<FavoriteOfferItem> {
-        val rows = favoriteRows().associateBy { it.target }
+        val rows = visibleFavorites().associateBy { it.target }
         if (rows.isEmpty()) return emptyList()
-        val deltas = changes.get { api.pages<ChangeDto>("/v1/favorites/changes") }.associateBy { it.id }
+        val pending = synchronized(pendingFavorites) { pendingFavorites.isNotEmpty() }
+        val deltas = (if (pending) changes.snapshot().orEmpty()
+            else changes.get { api.pages<ChangeDto>("/v1/favorites/changes") }).associateBy { it.id }
         return resolve(rows.keys.mapNotNull { it.toLongOrNull()?.takeIf { id -> id > 0 } }) { detail ->
             val summary = detail.display(now(), true).summary
             val row = rows[summary.spuId] ?: return@resolve null

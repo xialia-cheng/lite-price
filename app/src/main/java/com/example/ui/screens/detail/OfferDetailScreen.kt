@@ -270,6 +270,7 @@ private fun OfferDetailContent(
     }
     val lowestInStockQuote = sortedQuotes.firstOrNull { it.canRecommend }
         ?.takeIf { detail.summary.hasCurrentPrice && detail.summary.riskLevel != RiskLevel.HIGH }
+    var attributionExpanded by remember(detail.summary.spuId) { mutableStateOf(false) }
     var highRiskExpanded by rememberSaveable(detail.summary.spuId) { mutableStateOf(detail.summary.riskLevel == RiskLevel.HIGH) }
 
     LazyColumn(
@@ -339,15 +340,30 @@ private fun OfferDetailContent(
                     if (detail.summary.attribution == null) {
                         Spacer(Modifier.height(18.dp))
                     }
-                    detail.summary.attribution?.let {
+                    detail.summary.attribution?.let { attribution ->
+                        var clipped by remember(attribution) { mutableStateOf(false) }
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            text = it,
-                            modifier = Modifier.fillMaxWidth(),
+                            text = attribution,
+                            modifier = Modifier.fillMaxWidth().testTag("detail_attribution"),
                             style = MaterialTheme.typography.labelSmall,
                             color = tokens.secondaryText,
                             textAlign = TextAlign.Center,
+                            maxLines = if (attributionExpanded) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { clipped = it.hasVisualOverflow },
                         )
+                        if (clipped || attributionExpanded) {
+                            Text(
+                                text = if (attributionExpanded) "收起 ▴" else "展开全部来源 ▾",
+                                modifier = Modifier.fillMaxWidth()
+                                    .clickable { attributionExpanded = !attributionExpanded }
+                                    .padding(vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = tokens.brandPrimary,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
                     }
                     if (detail.summary.riskLevel != RiskLevel.HIGH) ElectricBluePillButton(
