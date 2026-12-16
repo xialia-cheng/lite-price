@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,15 +51,43 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.RelaySite
 import com.example.ui.components.CapsuleTone
+import com.example.ui.components.ExpressiveFilterChip
 import com.example.ui.components.FilterChipGroup
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
+import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.CompareUiState
 import com.example.viewmodel.RelayCalcMode
+import com.example.viewmodel.RelayQuickFilter
 import java.util.Locale
+
+@Composable
+fun RelayQuickFilterRow(
+    selected: RelayQuickFilter,
+    onSelect: (RelayQuickFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RelayQuickFilter.entries.forEach { option ->
+            ExpressiveFilterChip(
+                label = option.label,
+                selected = option == selected,
+                accent = Accent.RED,
+                onClick = { onSelect(option) },
+                testTag = "relay_quick_filter_${option.name}",
+            )
+        }
+    }
+}
 
 @Composable
 fun RelayCalculatorCard(

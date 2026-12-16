@@ -7,10 +7,10 @@ from sqlalchemy import insert, select, update
 
 from app.catalog import registry
 from app.collectors import adapters
-from app.collectors.membership import membership_rows
+from app.collectors.membership import membership_rows, review_editions
 from app.core.config import settings
 from app.core.db import transaction
-from app.core.schema import ai_review_cache, quotes, sources
+from app.core.schema import ai_review_cache, quotes, sources, spu
 from app.core.security import now
 from app.normalize import ai_review, review_worker
 from app.normalize.guest_evidence import eligible, same_edition
@@ -55,16 +55,31 @@ def test_keyword_sets_and_catalog():
     assert len(adapters.AI_CARD_KEYWORDS) == 8
     assert len(adapters.XMANG_KEYWORDS) == len(set(adapters.XMANG_KEYWORDS)) <= 15
     assert all(adapters.AI_CARD_KEYWORDS + adapters.XMANG_KEYWORDS)
+    assert (
+        len({p["id"] for p in registry.PRODUCTS})
+        == len({p["key"] for p in registry.PRODUCTS})
+        == len(registry.PRODUCTS)
+    )
     categories = {c["key"] for c in registry.CATEGORIES if c["enabled"]}
     for key in {
         *CASES.values(),
+        "chatgpt-go",
         "chatgpt-plus",
         "chatgpt-pro",
+        "chatgpt-team",
         "claude-pro",
+        "claude-max-5x",
+        "claude-max-20x",
         "gemini-pro",
+        "gemini-ultra",
         "cursor-pro",
+        "cursor-ultra",
+        "supergrok",
         "perplexity-pro",
         "midjourney-basic",
+        "midjourney-standard",
+        "midjourney-pro",
+        "midjourney-mega",
         "notion-plus",
         "bilibili",
         "iqiyi",
@@ -211,3 +226,73 @@ def test_diy_partial_result_preserved_at_retry_limit(monkeypatch):
         [(_, row)] = adapters.collect("dayu", [URL], http, quality=quality)
     assert row["duration_days"] == 365 and row["price_cents"] == 8800
     assert len(seen) == 48 and quality["skipped_keywords"] == 3
+
+
+def test_expanded_ai_spu_tiers_and_aliases_sync_and_match(client):
+    expected_new_spus = {
+        329: "ChatGPT Go",
+        330: "Google AI Ultra",
+        331: "Cursor Ultra",
+        332: "Midjourney Standard",
+        333: "Midjourney Pro",
+        334: "Midjourney Mega",
+    }
+    cases = [
+        ("ChatGPT Go 月卡", "chatgpt-go"),
+        ("GPT Go 月付", "chatgpt-go"),
+        ("ChatGPT Pro 会员 月卡", "chatgpt-pro"),
+        ("Claude Pro 专业版 月卡", "claude-pro"),
+        ("克劳德 Pro 月卡", "claude-pro"),
+        ("Gemini Advanced 月卡", "gemini-pro"),
+        ("Gemini Ultra 月卡", "gemini-ultra"),
+        ("Google AI Ultra 月付", "gemini-ultra"),
+        ("Cursor Pro 专业版 月卡", "cursor-pro"),
+        ("Cursor Ultra 月卡", "cursor-ultra"),
+        ("Grok Plus 月卡", "supergrok"),
+        ("Grok 会员 30天", "supergrok"),
+        ("PPLX Pro 月卡", "perplexity-pro"),
+        ("Perplexity 专业版 月卡", "perplexity-pro"),
+        ("Midjourney 基础版 月卡", "midjourney-basic"),
+        ("MJ 标准版 月卡", "midjourney-standard"),
+        ("MJ Pro 月卡", "midjourney-pro"),
+        ("MJ Mega 月卡", "midjourney-mega"),
+        ("Notion Plus 会员 月卡", "notion-plus"),
+        ("Notion 进阶版 月卡", "notion-plus"),
+    ]
+    with transaction() as db:
+        registry.sync_catalog(db)
+        db.execute(
+            sources.update()
+            .where(sources.c.key == "dayu")
+            .values(enabled=1, health="healthy")
+        )
+        source = db.execute(sources.select().where(sources.c.key == "dayu")).one()
+        spu_rows = {
+            row.id: row
+            for row in db.execute(
+                spu.select().where(spu.c.id.in_(list(expected_new_spus)))
+            )
+        }
+        assert set(spu_rows) == set(expected_new_spus)
+        for sid, expected_name in expected_new_spus.items():
+            assert spu_rows[sid].name == expected_name
+            assert spu_rows[sid].status == "active"
+            assert spu_rows[sid].risk_level == "normal"
+
+    rows = [
+        row
+        for _, row in membership_rows(
+            "dayu",
+            [listing(title, i) for i, (title, _) in enumerate(cases, start=1)],
+            URL,
+        )
+    ]
+    assert len(rows) == len(cases)
+    by_title = {row["title"]: row for row in rows}
+    for title, expected_key in cases:
+        row = by_title[title]
+        assert eligible(source, row), title
+        assert same_edition(row, CATALOG[expected_key]), (title, expected_key)
+        assert review_editions(ai_review.normalize_title(title)) == {expected_key}, (
+            title
+        )

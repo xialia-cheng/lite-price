@@ -723,10 +723,12 @@ def genai_prices(payload, today=None):
 
 
 SUBSCRIPTION_ALIASES = {
+    "chatgpt-go": ("ChatGPT Go",),
     "chatgpt-plus": ("ChatGPT Plus",),
     "claude-pro": ("Claude Pro",),
     "cursor-pro": ("Cursor Pro",),
     "gemini-pro": ("Google AI Pro", "Gemini Pro", "Gemini Advanced"),
+    "gemini-ultra": ("Google AI Ultra", "Gemini Ultra"),
     "perplexity-pro": ("Perplexity Pro",),
 }
 _PRICE_RE = re.compile(r"([¥￥$])\s*([\d,]+(?:\.\d+)?)")

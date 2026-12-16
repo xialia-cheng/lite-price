@@ -136,16 +136,22 @@ fun CompareScreen(
                             ) {
                                 TextField(
                                     shape = ControlShape,
-                                    enabled = uiState.selectedTabIndex == 0,
-                                    value = if (uiState.selectedTabIndex == 0) uiState.searchQuery else "",
-                                    onValueChange = viewModel::updateSearchQuery,
+                                    enabled = true,
+                                    value = if (uiState.selectedTabIndex == 0) uiState.searchQuery else uiState.relaySearchQuery,
+                                    onValueChange = { value ->
+                                        if (uiState.selectedTabIndex == 0) {
+                                            viewModel.updateSearchQuery(value)
+                                        } else {
+                                            viewModel.updateRelaySearchQuery(value)
+                                        }
+                                    },
                                     singleLine = true,
                                     placeholder = {
                                         Text(
                                             text = if (uiState.selectedTabIndex == 0) {
                                                 "搜索商品、分类或交付方式"
                                             } else {
-                                                "切回比价列表搜索商品"
+                                                "搜索中转站名称或 ID"
                                             },
                                             color = AppThemeTokens.colors.secondaryText,
                                             maxLines = 1,
@@ -159,9 +165,20 @@ fun CompareScreen(
                                             tint = AppThemeTokens.colors.secondaryText,
                                         )
                                     },
-                                    trailingIcon = if (uiState.selectedTabIndex == 0 && uiState.searchQuery.isNotEmpty()) {
+                                    trailingIcon = if (
+                                        (uiState.selectedTabIndex == 0 && uiState.searchQuery.isNotEmpty()) ||
+                                        (uiState.selectedTabIndex == 1 && uiState.relaySearchQuery.isNotEmpty())
+                                    ) {
                                         {
-                                            IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                                            IconButton(
+                                                onClick = {
+                                                    if (uiState.selectedTabIndex == 0) {
+                                                        viewModel.updateSearchQuery("")
+                                                    } else {
+                                                        viewModel.updateRelaySearchQuery("")
+                                                    }
+                                                },
+                                            ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Clear,
                                                     contentDescription = "清空搜索",
@@ -333,13 +350,31 @@ fun CompareScreen(
                         )
                     }
 
+                    item(key = "relay_quick_filters", contentType = "relay_quick_filters") {
+                        RelayQuickFilterRow(
+                            selected = uiState.relayQuickFilter,
+                            onSelect = viewModel::selectRelayQuickFilter,
+                        )
+                    }
+
                     if (uiState.relaySites.isEmpty()) {
+                        val hasRelayQueryOrFilter =
+                            uiState.relaySearchQuery.isNotBlank() || uiState.relayQuickFilter != com.example.viewmodel.RelayQuickFilter.ALL
                         item(key = "relays_empty", contentType = "empty") {
                             EmptyStateCard(
                                 title = "暂无符合条件的中转站",
-                                subtitle = "切换到「全部站点」可查看未满 30 天或未核实汇率的收录站点",
-                                actionLabel = "查看全部站点",
-                                onAction = { viewModel.setOnlyFeaturedRelays(false) },
+                                subtitle = if (hasRelayQueryOrFilter) {
+                                    "尝试清空搜索词或重置快捷筛选"
+                                } else {
+                                    "切换到「全部站点」可查看未满 30 天或未核实汇率的收录站点"
+                                },
+                                actionLabel = if (hasRelayQueryOrFilter) "重置搜索与筛选" else "查看全部站点",
+                                onAction = {
+                                    if (hasRelayQueryOrFilter) {
+                                        viewModel.resetRelayFilters()
+                                    }
+                                    viewModel.setOnlyFeaturedRelays(false)
+                                },
                             )
                         }
                     } else {
