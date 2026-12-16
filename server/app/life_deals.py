@@ -17,6 +17,8 @@ API = "https://new.xianbao.fun/api/v1/"
 RSS = "https://new.xianbao.fun/feed.php"
 ATOM = "https://www.v2ex.com/feed/free.xml"
 LIFE_URLS = {"xianbao": {API + "meta", RSS}, "v2ex_free": {ATOM}}
+# Meta + feed + eight first pages: 10 calls, at most 40 with retries.
+SEARCH_TERMS = ("优惠券", "外卖", "话费", "云盘", "会员", "VPS", "京东", "淘宝")
 DAY = 86400
 # Only canonical discussion/article pages. No ads, embedded links or redirects.
 LINKS = {
@@ -75,7 +77,7 @@ def _api_rows(adapter):
         raise ValueError("Missing feed capabilities")
     for path, params in (
         ("feed", {"cate": "haodan", "limit": 20}),
-        ("search", {"q": "优惠券", "page": 1, "limit": 20}),
+        *(("search", {"q": term, "page": 1, "limit": 20}) for term in SEARCH_TERMS),
     ):
         items = _data(adapter.read(API + path, params=params)).get("items")
         if not isinstance(items, list):

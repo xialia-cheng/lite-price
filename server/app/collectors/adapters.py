@@ -20,7 +20,12 @@ from app.catalog.registry import (
     DIY_PATH,
     GUEST_HOSTS,
     GUEST_SOURCES,
+    HTML_CARD_HOSTS,
+    HTML_CARD_KEYS,
+    TRANSIT_PATH,
     VALIDATORS,
+    html_search,
+    relay_protocol,
     validate_card_url,
 )
 from app.core.config import settings
@@ -66,6 +71,22 @@ XMANG_KEYWORDS = (
     "腾讯视频",
     "优酷",
 )
+# Reserve the full retry allowance before starting each first-page search.
+HTML_CARD_KEYWORDS = (
+    "GPT",
+    "Claude",
+    "Gemini",
+    "音乐",
+    "VPS",
+    *XMANG_KEYWORDS,
+    "芒果",
+    "115网盘",
+    "百度文库",
+    "金山文档",
+    "Copilot",
+    "Midjourney",
+    "Perplexity",
+)
 POST_KEYWORDS = {
     endpoint: XMANG_KEYWORDS if key == "kbb_xmang" else KKAM_KEYWORDS
     for key, endpoint in KKAM_URLS.items()
@@ -95,6 +116,7 @@ KKAM_TERMS = KKAM_KEYWORDS + (
 DIY_URLS = {f"https://{host}{DIY_PATH}": key for key, host in DIY_HOSTS.items()}
 # Sinan's public snapshot is ~20MB; only its fx/models sections are parsed.
 MAX_RESPONSE_BYTES = 32 * 1024 * 1024
+RETRY_DELAYS = (5, 20, 60, None)
 
 
 def _kkam_form(keyword):
@@ -131,6 +153,7 @@ def _diy_query(keyword):
 
 
 class Adapter:
+    attempts_per_read = len(RETRY_DELAYS)
     _domains_guard = Lock()
     _domain_locks: ClassVar[dict[str | None, Lock]] = {}
     last: ClassVar[dict[str | None, tuple[float, int]]] = {}
@@ -243,7 +266,22 @@ class Adapter:
             ),
             None,
         )
-        if card is not None or card_keyword is not None:
+        html_key = HTML_CARD_KEYS.get((parsed.hostname or "").rstrip("."))
+        if html_key is not None and card is None:
+            search = html_search(html_key)
+            if (
+                not self.guest
+                or not search
+                or url != search[0]
+                or not card_keyword
+                or card_keyword not in HTML_CARD_KEYWORDS
+                or form is not None
+                or params is not None
+            ):
+                raise ValueError("Expected a public HTML keyword search")
+            params = {search[2]: card_keyword, "page": 1}
+            text = True
+        elif card is not None or card_keyword is not None:
             if (
                 not self.guest
                 or card is None
@@ -266,7 +304,7 @@ class Adapter:
             else "application/json",
             "Accept-Encoding": "identity",
         }
-        for delay in (5, 20, 60, None):
+        for delay in RETRY_DELAYS:
             with self._budget_lock:
                 if not self.remaining:
                     raise ValueError("Request budget exhausted")
@@ -301,7 +339,12 @@ class Adapter:
                     500 <= status < 600
                     or (
                         status == 429
-                        and (not self.guest or sign_key is not None or card is not None)
+                        and (
+                            not self.guest
+                            or sign_key is not None
+                            or card is not None
+                            or html_key is not None
+                        )
                     )
                 ):
                     raise
@@ -452,21 +495,45 @@ def relay_prices(status, pricing, sub=False):
     info = status.get("data", status)
     if not isinstance(info, dict):
         info = status
-    recharge = info.get("recharge_price", info.get("price", 7.3))
+    recharge = (
+        catalogs.positive_rate(info.get("recharge_price"))
+        or catalogs.positive_rate(info.get("price"))
+        or Decimal("7.3")
+    )
     groups = pricing.get("group_ratio") or {"default": 1}
     for row in items(pricing):
-        model = row.get("model_key" if sub else "model_name") or row.get("model")
-        if not model or "model_ratio" not in row:
+        if not isinstance(row, dict) or row.get("quota_type", 0) not in (0, "0"):
             continue
-        for group in row.get("enable_groups") or [row.get("group_name", "default")]:
-            if group not in groups and "group_ratio" not in row:
+        model = row.get("model_key" if sub else "model_name") or row.get("model")
+        if (
+            not isinstance(model, str)
+            or not model.strip()
+            or not catalogs.positive_rate(row.get("model_ratio"))
+        ):
+            continue
+        enabled = row.get("enable_groups") or [row.get("group_name", "default")]
+        completion = catalogs.positive_rate(
+            row.get("completion_ratio", 1), allow_zero=True
+        )
+        if not isinstance(enabled, list) or completion is None:
+            continue
+        for group in enabled:
+            if not isinstance(group, str) or not group.strip():
+                continue
+            ratio = catalogs.positive_rate(
+                row.get("group_ratio", groups.get(group)), allow_zero=True
+            )
+            if ratio is None:
                 continue
             values = dict(
-                recharge_price=row.get("recharge_price", recharge),
-                group_ratio=row.get("group_ratio", groups.get(group)),
+                recharge_price=catalogs.positive_rate(row.get("recharge_price"))
+                or recharge,
+                group_ratio=ratio,
                 model_ratio=row["model_ratio"],
-                completion_ratio=row.get("completion_ratio", 1),
-                cache_ratio=row.get("cache_ratio"),
+                completion_ratio=completion,
+                cache_ratio=catalogs.positive_rate(
+                    row.get("cache_ratio"), allow_zero=True
+                ),
                 sponsored=bool(row.get("sponsored")),
                 self_operated=bool(row.get("self_operated")),
             )
@@ -483,9 +550,30 @@ def relay_prices(status, pricing, sub=False):
                     **vars(result),
                     model_key=model,
                     group_name=group,
-                    availability=row.get("availability"),
+                    availability=catalogs.positive_rate(
+                        row.get("availability"), allow_zero=True
+                    ),
                 ),
             )
+
+
+def _new_api(adapter, urls, params):
+    # Pricing is the only required endpoint. Fetch it first, so a failed
+    # pricing request does not spend extra budget on optional metadata.
+    status_url, pricing_url = urls
+    pricing = adapter.read(pricing_url, params=params, decimal_json=True)
+    status = {}
+    try:
+        payload = adapter.read(status_url, params=params, decimal_json=True)
+        if isinstance(payload, dict) and payload.get("success") is not False:
+            status = payload
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (401, 403, 429):
+            raise
+        # Missing status (404/405), redirects, or bounded upstream failures.
+    except (httpx.TransportError, ValueError):
+        pass  # Some deployments serve the SPA instead of status JSON.
+    return list(relay_prices(status, pricing))
 
 
 def _kkam(adapter, key, url, quality):
@@ -564,11 +652,30 @@ def _diy(adapter, key, urls, quality):
 
 def collect(key, urls, client, official_url="", *, quality=None):
     adapter = Adapter(client, guest=key in GUEST_SOURCES)
+    if key in HTML_CARD_HOSTS:
+        return card_catalogs.collect_html(
+            adapter, key, urls, HTML_CARD_KEYWORDS, quality
+        )
     if key in CARD_PATHS:
         return card_catalogs.collect(adapter, key, urls, XMANG_KEYWORDS, quality)
     params = settings.collector_params.get(key, {})
     if key in life_deals.LIFE_URLS:
         return life_deals.collect(adapter, key, urls)
+    protocol = relay_protocol(key)
+    if protocol == "new_api":
+        return _new_api(adapter, urls, params)
+    if protocol == "sub2api":
+        data = adapter.read(urls[0], params=params, decimal_json=True)
+        if urls[0].endswith(TRANSIT_PATH) or "schema_version" in data:
+            return list(catalogs.transit_snapshot(data))
+        return list(relay_prices(data, data, True))
+    if key == "zivv":
+        return list(catalogs.zivv(adapter.read(urls[0], decimal_json=True)))
+    if key == "onehop":
+        query = {"locale": "zh-Hans", "limit": 100}
+        return list(
+            catalogs.onehop(adapter.read(urls[0], params=query, decimal_json=True))
+        )
     if key == "frankfurter":
         return list(
             catalogs.frankfurter(
@@ -590,13 +697,10 @@ def collect(key, urls, client, official_url="", *, quality=None):
     if key == "tokenprice":
         return list(catalogs.tokenprice(adapter.read(urls[0], text=True), quality))
     if key == "cheapshark":
-        records = []
-        for appid in catalogs.GAMES:
-            query = {**params, "storeID": "1", "steamAppID": appid}
-            records.extend(
-                catalogs.cheapshark(adapter.read(urls[0], params=query), urls[0], appid)
-            )
-        return records
+        # Never carry a stale per-game filter or page number into the top deals page.
+        query = {"storeID": "1", "pageSize": 60, "sortBy": "DealRating"}
+        payload = adapter.read(urls[0], params=query)
+        return list(catalogs.cheapshark(payload, urls[0], quality=quality))
     if key in DIY_HOSTS:
         return _diy(adapter, key, urls, quality)
     if key in KKAM_URLS:
@@ -658,8 +762,4 @@ def collect(key, urls, client, official_url="", *, quality=None):
         ]
     if key in ("litellm", "models_dev"):
         return list(official_models(payloads[0], key == "models_dev"))
-    if key == "new_api":
-        return list(relay_prices(*payloads))
-    if key == "sub2api":
-        return list(relay_prices(payloads[0], payloads[0], True))
     raise ValueError("Unknown source")

@@ -7,7 +7,7 @@ from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.parse import urlencode
 
-from app.catalog.registry import CARD_PATHS, DIY_HOSTS
+from app.catalog.registry import CARD_PATHS, DIY_HOSTS, HTML_CARD_HOSTS
 from app.normalize.title_risk import has_credential_title
 from app.pricing.kernel import rounded
 
@@ -469,7 +469,7 @@ def membership_rows(key, entries, url):
     official = key == "quova"
     kkam = key in {"kkam", "kkam_tysqu"}
     get_goods = kkam or key == "kbb_xmang"
-    extended = get_goods or key in CARD_PATHS
+    extended = get_goods or key in CARD_PATHS or key in HTML_CARD_HOSTS
     editions = EDITIONS if extended else BASE_EDITIONS
     for row in entries:
         title = row["title"]
@@ -482,7 +482,9 @@ def membership_rows(key, entries, url):
             # Actual bare listing: match for observation only, not a Plus
             # recommendation. GPT image credits/courses are separate products.
             products = ["chatgpt-plus"]
-        if len(products) != 1:
+        # Keep unbound HTML titles for optional review, never infer a binding
+        # for an ambiguous bundle. The guest adapter screens credentials first.
+        if len(products) > 1 or (not products and key not in HTML_CARD_HOSTS):
             continue
         days = row.get("duration_days")
         monthly = (
@@ -542,14 +544,14 @@ def membership_rows(key, entries, url):
             if get_goods:
                 extra["warranty_days"] = row.get("warranty_days")
                 extra["credential"] = bool(row.get("credential"))
-            if key in DIY_HOSTS or key in CARD_PATHS:
+            if key in DIY_HOSTS or key in CARD_PATHS or key in HTML_CARD_HOSTS:
                 extra["credential"] = has_credential_title(compact)
             shop = "kkam" if kkam else key
             yield (
                 "quote",
                 dict(
                     title=title,
-                    product_key=products[0],
+                    product_key=products[0] if products else None,
                     price_cents=price,
                     raw_id=raw_id,
                     merchant_key=f"{shop}:{raw_id}" if raw_id else shop,

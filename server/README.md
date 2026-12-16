@@ -56,7 +56,7 @@ uv run uvicorn app.main:app --no-access-log
 | Frankfurter | FRANKFURTER_URL 默认 https://api.frankfurter.dev/v1/latest，固定请求 base=USD、symbols=CNY；已显式配置旧 .app 地址的部署须更新 .env；汇率、发布日（UTC Unix 秒）写入 app_meta.usd_cny_rate、usd_cny_date，同时更新已有美元基准。缺失、超过 7 日或未来的汇率不参与折算；API 以未舍入的每百万 token 美元输入单价折算后按分四舍五入。来源降级后的新观测仅写 reference_usd_cny_*，此前已采信的汇率按原有效期自然过期。 |
 | OpenRouter | OPENROUTER_URL；prompt 每 token 美元价换算至百万 token，与 LiteLLM 和 models.dev 对齐。模型差异在管理采集记录 deviations 中。 |
 | Sinan Compute、MofCloud、United Compute | SINAN_URL 为每小时更新的模型与中转参考。MOFCLOUD_URL、UNITED_COMPUTE_URL 为单卡小时价，按显存与型号匹配 7 种规格，不把 Spot 混入按需价。 |
-| Steam、CheapShark | STEAM_URL、CHEAPSHARK_URL；12 个 Steam AppID 白名单。Steam 国区 final 已是分；CheapShark 限 Steam 商店，美国区换算作变体，不混排。 |
+| Steam、CheapShark | STEAM_URL、CHEAPSHARK_URL；52 个 Steam AppID 白名单。Steam 国区批量查询，final 已是分；CheapShark 每天一页，限 Steam 商店按 DealRating 排序的前 60 条，逐行按 AppID 匹配。美区换算作变体，不混排。 |
 | Porkbun | PORKBUN_URL；5 种普通域名，注册与续费分开，按公开年价，不套用优惠码，不检查具体名称。 |
 | 水獭、TokenPrice | OTTER_URL、OTTER_GITHUB_URL、TOKENPRICE_URL；每日各一轮，仅作 T4 参考。TokenPrice 只读 GPT Markdown 中人民币/百万词元表，按北京时间判断新鲜度；不访问文中链接。 |
 | 会员游客价 | KBB_XMANG_URL、KKAM_URL 分别只接受 xmang.cc、vip.kkam.cn。按站点每日一轮（上海自然日，含管理员触发），同站请求间隔至少 5 秒，含重试最多 50 次。403/429 不重试，当次熔断，最早 24 小时后探活。 |
@@ -77,7 +77,7 @@ DIY 的 CCCSUP、Dayu、WYHAO68、Yike 默认 URL 为各自 HTTPS 域名的 `/fr
 
 登录后调用 `GET /v1/life-deals`，响应为 `{items: [...]}`，按发布时间（Unix 秒）降序排列。支持私有 ETag / 304；查询只读本地库，不触发外部请求。来源为 T4 参考线索，不写入商品报价、不参与推荐。访问链接只指向来源站内文章或讨论，优惠是否仍有效以原文为准。
 
-- `XIANBAO_URL=https://new.xianbao.fun/api/v1/meta` 使用[线报酷公开 API](https://new.xianbao.fun/docs/api)，核验能力表后读取好单频道首屏和「优惠券」搜索第一页，每次最多 20 条。无 `/shenghuo` 和正文抓取。要改用 RSS 2.0，将同一变量设置为 `https://new.xianbao.fun/feed.php`，两种模式共用当日额度。
+- `XIANBAO_URL=https://new.xianbao.fun/api/v1/meta` 使用[线报酷公开 API](https://new.xianbao.fun/docs/api)，核验能力表后读取好单频道首屏和「优惠券、外卖、话费、云盘、会员、VPS、京东、淘宝」各自的搜索第一页，每次最多 20 条。同站间隔至少 5 秒，含重试最多 40 次。无 `/shenghuo` 和正文抓取。要改用 RSS 2.0，将同一变量设置为 `https://new.xianbao.fun/feed.php`，两种模式共用当日额度。
 - `V2EX_FREE_URL=https://www.v2ex.com/feed/free.xml` 使用 [V2EX 免费赠送节点的 Atom 订阅](https://www.v2ex.com/feed/free.xml)。
 
 启用总开关后默认使用上述 API 与 Atom；不需要的地址留空。每站上海自然日限一轮，包含手动和失败尝试。沿用统一 5 秒间隔、50 次请求上限与限流退避，不接收额外采集参数。首次无数据返回空数组。仅保存一周内、通过风险过滤的标题、原文地址和发布时间，成功后整体替换本源快照；失败保留未过期记录，最迟采集后 48 小时停止展示。停用来源不再展示。
@@ -105,5 +105,6 @@ Quova、KBB、KBB Mingyang、KBB 6CDK、KKAM Tysqu 已退役。对应旧环境�
 默认关闭。迁移到唯一 head `0005` 后，按 `.env.example` 配置 `AI_REVIEW_ENABLED=true`、`AI_API_BASE`（公网 HTTPS API 根路径，通常以 `/v1` 结尾）、`AI_MODEL` 和 `AI_API_KEY`，重启 worker。兼容端点须支持 `POST /chat/completions` 和严格 JSON Schema。密钥仅在运行环境注入，不放入 URL、采集参数或版本库。
 
 - 单 worker 每分钟调度一次，最多一个并发批次；`AI_REVIEW_BATCH_SIZE` 默认 20，`AI_REVIEW_TIMEOUT_S` 默认 15 秒。仅审核启用来源的未匹配报价和最新至多 100 条有效生活线索。凭据类先经硬规则拦截；检测到联系方式、密钥等敏感模式的标题不外发。只发送规范化公开标题、来源类型、币种和内容哈希，以及分类与正常 SPU 白名单。不发送原始响应、链接、用户数据或价格。
-- 缓存键为规范化标题、来源类型、币种的 SHA-256。生活线索使用独立的 `life_deal` / `XXX`，已折成人民币分的报价默认按 CNY。可在 `ai_review_cache` 查看 `suggested_spu_key` 和 `category`；建议仅供维护者核验，绝不代替显式绑定，不改已匹配记录、官方定价或推荐。拒绝的未匹配报价转为 `rejected`；生活优惠查询只读本地，按当前标题过滤已拒绝记录，未审核不等待网络。
-- 配置缺失时不调度；超时、429 或结果不符合协议时沿用原规则，不缓存失败结果，冷却 5 分钟再尝试。审查操作写入 `audit_log` 的 `ai_review` 事件，仅含批次哈希、统计和回退标志，不含原文、密钥或请求地址。关闭开关后不再发起新审核，已确认的拒绝结果仍然生效。
+- 缓存键为规范化标题、来源类型、币种的 SHA-256。生活线索使用独立的 `life_deal` / `XXX`，已折成人民币分的报价默认按 CNY。可在 `ai_review_cache` 查看 `suggested_spu_key` 和 `category`。拒绝的未匹配报价转为 `rejected`；生活优惠查询只读本地，按当前标题过滤已拒绝记录，未审核不等待网络。
+- 启用审核后，只有缓存为 `accept` 且仍未绑定的正常月付商品，才可按本地在售证据自动写入 `T2 / guest_display`（标志 `ai_reviewed`）。同域公开链接、币种、规格、来源与库存均由本地核验；模型不能提供价格、链接或店铺。优先取有效 T1 锚点，否则取其他在售可比价的中位数，标价和到手价均须落在基准的 40%–160%（含端点），无基准时标价至少 100 分。既有同规格异常低价过滤仍生效。旧记录缺少公开链接或规格凭证时等待重新采集，不补造、不覆盖已绑定或官方价格。
+- 配置缺失时不调度；超时、429 或结果不符合协议时沿用原规则，不缓存失败结果，冷却 5 分钟再尝试。审查操作写入 `audit_log` 的 `ai_review` 事件，仅含批次哈希、统计、归并后的本地记录 ID / SPU ID 和回退标志，不含原文、密钥或请求地址。关闭开关后不再发起新审核或转化，已确认的拒绝结果仍然生效，已写入的报价按原采集时效过期。

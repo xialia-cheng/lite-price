@@ -8,7 +8,7 @@ import yaml
 from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert
 
-from app.core.config import Settings, settings
+from app.core.config import Settings, settings, valid_review_base
 from app.core.schema import app_meta, categories, sources, spu
 from app.core.security import now
 from app.life_deals import LIFE_URLS
@@ -62,7 +62,67 @@ CARD_PATHS = {
     "dujiao_next": "/api/v1/public/products",
     "acg_faka": "/user/api/index/commodity",
 }
-GUEST_SOURCES = frozenset(GUEST_HOSTS) | frozenset(CARD_PATHS)
+# Stable per-host identities, independent of which search template a shop uses.
+HTML_CARD_HOSTS = {
+    "card_" + host.replace(".", "_").replace("-", "_"): host
+    for host in (
+        "aisou.pro",
+        "caowo.store",
+        "douyiner.cn",
+        "feifei.shop",
+        "fk.gptcz.cc",
+        "fk.gptkt.pro",
+        "gemini91.shop",
+        "nikoers.com",
+        "shop.bmoplus.com",
+        "shihuiai.cn",
+        "tehuio.com",
+        "zhanghao66.com",
+        "zzshu.com",
+        "98-xj.com",
+        "ac-card.org",
+        "burstpro-ai.online",
+        "card.kxandyou.com",
+        "fk.txspvip.xyz",
+        "geekaihub.com",
+        "kapay.shop",
+        "morimm.com",
+        "shop.auto-subscribe.com",
+    )
+}
+HTML_CARD_KEYS = {host: key for key, host in HTML_CARD_HOSTS.items()}
+GUEST_SOURCES = (
+    frozenset(GUEST_HOSTS) | frozenset(CARD_PATHS) | frozenset(HTML_CARD_HOSTS)
+)
+
+
+def html_search(key):
+    """No inferred routes, unfiltered homepages, arbitrary URLs or query overrides."""
+    host = HTML_CARD_HOSTS[key]
+    try:
+        config = json.loads(settings.card_html_searches)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("Invalid HTML search configuration") from exc
+    if not isinstance(config, dict):
+        raise TypeError("Invalid HTML search configuration")
+    if host not in config:
+        return None
+    spec = config[host]
+    if (
+        not isinstance(spec, dict)
+        or set(spec) != {"template", "path", "keyword", "currency"}
+        or spec["template"] not in ("dujiao_classic", "kami_web")
+        or spec["currency"] != "CNY"
+        or spec["keyword"]
+        not in ("q", "s", "keyword", "keywords", "search", "query", "name")
+        or not isinstance(spec["path"], str)
+        or not re.fullmatch(
+            r"/(?:(?:goods|products?|items?|shop)/)?(?:search|goods|products?|items?)(?:[.]html)?/?",
+            spec["path"],
+        )
+    ):
+        raise ValueError("Expected a public CNY HTML search")
+    return "https://" + host + spec["path"], spec["template"], spec["keyword"]
 
 
 def validate_card_url(key, url):
@@ -89,7 +149,66 @@ VALIDATORS = {"otter_github", "tokenprice"}
 # Aggregated reference floors and community headlines: visible for inspection, never rankable.
 REFERENCE = {"otter", "aiapiprice", "real_api_pricing", *LIFE_URLS}
 # Relay prices expire in three hours. Keep the worker and source table in sync.
-TIER_B_SOURCES = frozenset({"new_api", "sub2api", "sinan"})
+CUSTOM_RELAYS = {"zivv", "onehop"}
+TIER_B_SOURCES = frozenset({"new_api", "sub2api", "sinan", *CUSTOM_RELAYS})
+TRANSIT_PATH = "/api/public/transit/v1/snapshot"
+
+
+def relay_protocol(key):
+    for protocol in ("new_api", "sub2api"):
+        if key == protocol or key.startswith(protocol + "_"):
+            return protocol
+    return None
+
+
+def hourly_source(key):
+    return key in TIER_B_SOURCES or relay_protocol(key) is not None
+
+
+def relay_endpoints():
+    """One stable key per host, independent of list order. Preserve legacy IDs."""
+    base = settings.new_api_base.rstrip("/")
+    out = {
+        "new_api": [base + "/api/status", base + "/api/pricing"] if base else [],
+        "sub2api": [settings.sub2api_pricing_url]
+        if settings.sub2api_pricing_url
+        else [],
+    }
+    used = {
+        urlsplit(paths[0]).hostname
+        for paths in out.values()
+        if paths and valid_review_base(paths[0])
+    }
+    for protocol, hosts in (
+        ("new_api", settings.new_api_bases),
+        ("sub2api", settings.sub2api_bases),
+    ):
+        for n, entry in enumerate(hosts.split(",")):
+            if not entry.strip():
+                continue
+            host = entry.strip().lower().removeprefix("https://").removesuffix("/")
+            # Reject URL components, IP literals and private domain suffixes.
+            origin = "https://" + host
+            if not re.fullmatch(
+                r"[a-z0-9.-]+\.[a-z]{2,63}", host
+            ) or not valid_review_base(origin):
+                # Never persist or log a malformed entry (may contain credentials).
+                out[f"{protocol}_invalid_{n}"] = [""]
+                continue
+            if host in used:
+                continue
+            used.add(host)
+            paths = (
+                ("/api/status", "/api/pricing")
+                if protocol == "new_api"
+                else (TRANSIT_PATH,)
+            )
+            out[protocol + "_" + host.replace(".", "_")] = [
+                origin + path for path in paths
+            ]
+    return out
+
+
 OPEN = {
     "frankfurter",
     "openrouter",
@@ -122,12 +241,20 @@ def validate_url(key, url):
     ):
         raise ValueError("Expected public HTTPS URL without credentials")
     if (
-        key in {"porkbun", "tokenprice"}
+        key in {"porkbun", "tokenprice", *CUSTOM_RELAYS}
         and url != Settings.model_fields[key + "_url"].default
     ):
         raise ValueError("Unexpected public pricing URL")
-    if key in CARD_PATHS:
+    if relay_protocol(key) and not valid_review_base(url):
+        raise ValueError("Invalid public relay URL")
+    if key in HTML_CARD_HOSTS:
+        search = html_search(key)
+        if not search or url != search[0]:
+            raise ValueError("Unexpected HTML search URL")
+    elif key in CARD_PATHS:
         validate_card_url(key, url)
+    elif u.hostname.rstrip(".") in HTML_CARD_KEYS:
+        raise ValueError("Shop endpoints require a rate-limited guest adapter")
     if key in LIFE_URLS and url not in LIFE_URLS[key]:
         raise ValueError("Unexpected public feed URL")
     if key in DIY_HOSTS and url != "https://" + DIY_HOSTS[key] + DIY_PATH:
@@ -150,12 +277,13 @@ def validate_url(key, url):
 
 
 def endpoints(*, invalid=None):
-    base = settings.new_api_base.rstrip("/")
     urls = {
         **{
             key: [url] if (url := getattr(settings, key + "_url")) else []
             for key in (
                 "frankfurter",
+                "zivv",
+                "onehop",
                 "openrouter",
                 "sinan",
                 "mofcloud",
@@ -185,11 +313,17 @@ def endpoints(*, invalid=None):
             "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
         ],
         "models_dev": ["https://models.dev/api.json"],
-        "new_api": [base + "/api/status", base + "/api/pricing"] if base else [],
-        "sub2api": [settings.sub2api_pricing_url]
-        if settings.sub2api_pricing_url
-        else [],
+        **relay_endpoints(),
     }
+    for key in HTML_CARD_HOSTS:
+        try:
+            search = html_search(key)
+            if search:
+                urls[key] = [search[0]]
+        except (ValueError, TypeError):
+            urls[key] = []
+            if invalid is not None:
+                invalid.add(key)
     # Keep invalid keys visible to the dashboard and their history intact.
     # An invalid member of a multi-part feed quarantines the whole source.
     for key, paths in urls.items():
@@ -281,6 +415,8 @@ def sync(db, source_key=None):
         "aiprice": "AI价网 · https://aiprice.club/ · CC BY 4.0（筛选与价格换算）",
         "litellm": "BerriAI/LiteLLM · 只读价格数据文件",
         "models_dev": "models.dev · MIT",
+        "zivv": "Zivv · 公开模型单价（USD）",
+        "onehop": "OneHop · 公开模型单价（USD）",
         "new_api": "New API · 公开定价",
         "sub2api": "Sub2API · 公开定价",
         "frankfurter": "Frankfurter · USD/CNY 公开参考汇率",
@@ -305,6 +441,9 @@ def sync(db, source_key=None):
         "dujiao_next": "Dujiao-Next · 会员游客展示价",
         "acg_faka": "acg-faka · 会员游客展示价",
         **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},
+        **{
+            key: f"{host} · 公开网页游客展示价" for key, host in HTML_CARD_HOSTS.items()
+        },
     }
     invalid = set()
     registered = endpoints(invalid=invalid)
@@ -331,11 +470,13 @@ def sync(db, source_key=None):
         )
         enabled = bool(urls) and settings.collector_enabled
         old = db.execute(select(sources).where(sources.c.key == key)).first()
-        relay = key in ("new_api", "sub2api")
+        relay = relay_protocol(key)
+        if relay and key != relay:
+            notes[key] = f"{host} · {notes[relay]}"
         values = dict(
             key=key,
             name=notes[key].split(" ·")[0],
-            type=key if relay else "kawang" if key in GUEST_SOURCES else "open_data",
+            type=relay if relay else "kawang" if key in GUEST_SOURCES else "open_data",
             trust_tier="T1"
             if key in OPEN
             else "T4"
@@ -349,7 +490,7 @@ def sync(db, source_key=None):
             base_url="https://" + host,
             license_note=notes[key],
             attribution=f"{notes[key]} ({host})",
-            schedule_tier="B" if key in TIER_B_SOURCES else "A",
+            schedule_tier="B" if hourly_source(key) else "A",
             enabled=enabled,
             health=(old.health if old and old.enabled else "degraded")
             if enabled

@@ -10,7 +10,7 @@ from urllib.parse import quote, unquote_to_bytes, urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 from app.catalog.registry import PRODUCTS
-from app.pricing.kernel import rounded
+from app.pricing.kernel import relay, rounded
 
 GAMES = {
     str(p["spec"]["steam_appid"]): p for p in PRODUCTS if p["category_key"] == "games"
@@ -94,6 +94,148 @@ def model_price(model, rate):
         input_per_m=rate,
         price_minor=rounded(rate * 100),
     )
+
+
+def positive_rate(value, *, allow_zero=False):
+    """A missing or nonpositive token rate is not a free model."""
+    try:
+        n = Decimal(str(value))
+        if n.is_finite() and (0 < n <= 1_000_000 or (allow_zero and not n)):
+            return n
+    except ArithmeticError:
+        pass
+    return None
+
+
+def _token_model(model, group_name, multiplier, incoming, outgoing, cache=None):
+    incoming, outgoing, multiplier = map(
+        positive_rate, (incoming, outgoing, multiplier)
+    )
+    if not (
+        incoming
+        and outgoing
+        and multiplier
+        and isinstance(model, str)
+        and model.strip()
+        and isinstance(group_name, str)
+        and group_name.strip()
+    ):
+        return None
+    cached = positive_rate(cache, allow_zero=True)
+    return dict(
+        model_key=model.strip(),
+        group_name=group_name.strip(),
+        group_ratio=multiplier,
+        model_ratio=incoming / 2,
+        completion_ratio=outgoing / incoming,
+        cache_ratio=cached / incoming if cached is not None else None,
+    )
+
+
+def token_quote(row, recharge, *, fx_expires_at=None):
+    """Convert USD-per-million models using the existing relay pricing contract."""
+    model = row["model_key"].lower()
+    result = relay(
+        recharge,
+        row["group_ratio"],
+        row["model_ratio"],
+        row["completion_ratio"],
+        row["cache_ratio"],
+        mainstream=model.startswith(
+            ("gpt", "claude", "gemini", "deepseek", "o1", "o3", "o4")
+        ),
+    )
+    values = {**row, **vars(result), "recharge_price": recharge}
+    if fx_expires_at is not None:
+        # FX is a dated estimate; it does not verify a site's recharge terms.
+        values.update(recharge_verified=False, fx_expires_at=fx_expires_at)
+    return "relay", values
+
+
+def _per_m(price, field):
+    value = positive_rate(price.get(field + "_usd_per_token"), allow_zero=True)
+    return value * 1_000_000 if value is not None else None
+
+
+def transit_snapshot(payload):
+    """ai-transit.v1 quotes USD per token BEFORE the group's factor."""
+    billing = payload.get("billing") or {}
+    credit = positive_rate(billing.get("recharge_multiplier"))
+    if (
+        payload.get("schema_version") != "ai-transit.v1"
+        or billing.get("currency") != "CNY"
+        or billing.get("credit_currency") != "USD"
+        or billing.get("recharge_multiplier_unit") != "USD balance per 1 CNY"
+        or not credit
+    ):
+        raise ValueError("Unexpected transit billing or schema")
+    for group in payload.get("groups") or []:
+        if not isinstance(group, dict) or group.get("is_exclusive"):
+            continue
+        for model in group.get("models") or []:
+            if not isinstance(model, dict) or model.get("billing_mode") != "token":
+                continue
+            price = model.get("price")
+            if not isinstance(price, dict):
+                continue
+
+            row = _token_model(
+                model.get("standard_model") or model.get("raw_model"),
+                group.get("name"),
+                model.get("rate_multiplier", group.get("rate_multiplier")),
+                _per_m(price, "input"),
+                _per_m(price, "output"),
+                _per_m(price, "cache_read"),
+            )
+            if row:
+                # The published multiplier is USD balance per yuan, not yuan per USD.
+                yield token_quote(row, 1 / credit)
+
+
+def zivv(payload):
+    for model in payload["data"]:
+        if (
+            not isinstance(model, dict)
+            or model.get("price_currency") != "USD"
+            or model.get("deprecated_at")
+            or positive_rate(model.get("fixed_price"))
+        ):
+            continue
+        for group in model.get("groups") or [model]:
+            if not isinstance(group, dict):
+                continue
+            # Public group prices already include the multiplier.
+            row = _token_model(
+                model.get("id"),
+                group.get("name", "default"),
+                1,
+                group.get("input_rate"),
+                group.get("output_rate"),
+                group.get("cache_read_rate"),
+            )
+            if row:
+                yield "relay_usd", row
+
+
+def onehop(payload):
+    for model in payload["data"]["items"]:
+        if (
+            not isinstance(model, dict)
+            or not model.get("available")
+            or model.get("retired")
+            or model.get("comingSoon")
+            or model.get("currency", "USD") != "USD"
+        ):
+            continue
+        row = _token_model(
+            model.get("officialModelId") or model.get("modelSlug"),
+            model.get("fullSlug") or "default",
+            1,
+            model.get("inputPricePer1m"),
+            model.get("outputPricePer1m"),
+        )
+        if row:
+            yield "relay_usd", row
 
 
 def openrouter(payload):
@@ -423,10 +565,23 @@ def steam(payload, url):
         )
 
 
-def cheapshark(payload, url, appid):
-    for deal in payload:
-        product = GAMES[appid]
-        if appid != str(deal.get("steamAppID")) or str(deal.get("storeID")) != "1":
+def cheapshark(payload, url, *, quality=None):
+    """One mixed Steam deals page. Never infer an AppID from a title."""
+    if not isinstance(payload, list):
+        raise TypeError("Invalid CheapShark deals page")
+    fetched = 0
+    for deal in payload[:60]:
+        if not isinstance(deal, dict) or str(deal.get("storeID")) != "1":
+            continue
+        appid = str(deal.get("steamAppID"))
+        price = str(deal.get("salePrice"))
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", appid) or not re.fullmatch(
+            r"[0-9]{1,6}(?:\.[0-9]{1,2})?", price
+        ):
+            continue
+        fetched += 1
+        product = GAMES.get(appid)
+        if product is None:
             continue
         # The API may already percent-escape the opaque ID. Encode exactly
         # once and never accept an extra parameter, fragment or arbitrary URL.
@@ -439,13 +594,15 @@ def cheapshark(payload, url, appid):
         yield market(
             product,
             "USD",
-            rounded(number(deal["salePrice"]) * 100),
+            rounded(number(price) * 100),
             "in_stock",
             link,
             delivery="steam_us",
             spec_match="variant",
             tax_note="美国区美元参考价，按最近有效汇率折算",
         )
+    if quality is not None:
+        quality["fetched"] = fetched
 
 
 def _json_section(text, key):

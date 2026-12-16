@@ -88,6 +88,18 @@ class Settings(BaseSettings):
     aiprice_official_url: str = "https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/official-price.json"
     new_api_base: str = ""
     sub2api_pricing_url: str = ""
+    # Bare host names. Explicit blank disables a list, not the legacy single URL.
+    new_api_bases: str = (
+        "sudocode.chat,9527code.com,www.umapis.com,newapi.dragon3api.com,"
+        "www.hejuapi.com,api.kksj.org,fast.smartaipro.cn,8yes.cc,4router.net,"
+        "www.180txt.cn,api.franklybuilds.com,api.aifoxspa.com"
+    )
+    sub2api_bases: str = (
+        "mfttai.com,wawazz.xyz,apinode.ltd,sub.callai.one,aliuapi.top,"
+        "codex666ai.com,790053500.com,api.rtoc.cc"
+    )
+    zivv_url: str = "https://zivv.pro/api/models/hub"
+    onehop_url: str = "https://api.onehop.ai/public/models"
     frankfurter_url: str = "https://api.frankfurter.dev/v1/latest"
     openrouter_url: str = "https://openrouter.ai/api/v1/models"
     sinan_url: str = "https://compute.sinanlab.com/data_v2.json"
@@ -139,6 +151,8 @@ class Settings(BaseSettings):
     dujiao_next_currency: str = ""
     acg_faka_url: str = ""
     acg_faka_currency: str = ""
+    # Parsed per host in the registry: one bad route must not crash startup.
+    card_html_searches: str = "{}"
     collector_params: dict[str, dict[str, str]] = Field(default_factory=dict)
     backup_target: str = ""
     backup_passphrase: SecretStr = SecretStr("")

@@ -14,6 +14,7 @@ from app.catalog.registry import (
     DIY_HOSTS,
     GUEST_HOSTS,
     GUEST_SOURCES,
+    HTML_CARD_HOSTS,
     PRODUCTS,
     REFERENCE,
     VALIDATORS,
@@ -39,6 +40,7 @@ from app.pricing.fx import convert, latest, save_rate
 from app.pricing.kernel import TTL_SECONDS
 
 from .adapters import collect
+from .catalogs import token_quote
 from .membership import PublicListingsUnavailable
 
 logger = logging.getLogger(__name__)
@@ -49,6 +51,8 @@ KKAM_SOURCES = {"kkam"}
 def round_key(key):
     # Primary and standby share a catalog and therefore one daily budget.
     domain = GUEST_HOSTS["kkam"] if key in KKAM_SOURCES else GUEST_HOSTS.get(key, key)
+    if key in HTML_CARD_HOSTS:
+        domain = HTML_CARD_HOSTS[key]
     if key in CARD_PATHS:
         domain = validate_card_url(key, getattr(settings, key + "_url"))
     return "last_round:" + domain
@@ -76,7 +80,17 @@ def daily_limit(db, key, t):
 
 
 def market_quotes(db, records, t):
+    usd_fx = None
     for kind, row in records:
+        if kind == "relay_usd":
+            if usd_fx is None:
+                usd_fx = latest(db, t)
+            rate, date = usd_fx
+            if rate:
+                yield token_quote(
+                    row, rate, fx_expires_at=date + TTL_SECONDS["official"]
+                )
+            continue
         if kind != "market":
             yield kind, row
             continue
@@ -132,7 +146,7 @@ def run(key, transport=None, manual=False):
             return
         if daily_limit(db, key, start):
             return
-        if key in DAILY_SOURCES:
+        if key in DAILY_SOURCES or (src.schedule_tier == "B" and key != "sinan"):
             set_meta(db, round_key(key), start)
         set_meta(db, "lease:" + key, start + 900)
         set_meta(db, "pending:" + key, 0)
@@ -142,7 +156,8 @@ def run(key, transport=None, manual=False):
         if key in KKAM_SOURCES
         or key in DIY_HOSTS
         or key in CARD_PATHS
-        or key == "tokenprice"
+        or key in HTML_CARD_HOSTS
+        or key in {"tokenprice", "cheapshark"}
         else None
     )
     try:
@@ -154,7 +169,13 @@ def run(key, transport=None, manual=False):
                 settings.aiprice_official_url,
                 quality=collection_quality,
             )
-        if not records:
+        # A valid daily deals page may contain none of our selected games.
+        no_overlap = (
+            key == "cheapshark"
+            and not records
+            and collection_quality.get("fetched", 0) > 0
+        )
+        if not records and not no_overlap:
             raise ValueError("Empty response")
         t = now()
         if key == "tokenprice" and not (
@@ -256,7 +277,10 @@ def run(key, transport=None, manual=False):
                     source_id=src.id,
                     started_at=start,
                     finished_at=t,
-                    status="ok" if matched == fetched else "partial",
+                    status="ok"
+                    if matched == fetched
+                    and not (collection_quality or {}).get("skipped_keywords")
+                    else "partial",
                     fetched_count=fetched,
                     matched_count=matched,
                     quality=quality,
@@ -266,7 +290,7 @@ def run(key, transport=None, manual=False):
                 update(sources)
                 .where(sources.c.id == src.id)
                 .values(
-                    health="healthy" if matched else "degraded",
+                    health="healthy" if matched or no_overlap else "degraded",
                     consecutive_failures=0,
                     last_ok_at=t,
                     last_error=None,

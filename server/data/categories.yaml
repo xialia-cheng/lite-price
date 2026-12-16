@@ -115,3 +115,13 @@
     tld: string
     operation: string
     years: integer
+- key: vps
+  parent_key: A
+  name: VPS
+  price_basis: 同规格月付价
+  enabled: true
+  spec_schema:
+    duration_days: integer
+    vcpu: integer
+    ram_gb: integer
+    disk_gb: integer

@@ -1,4 +1,4 @@
-"""Optional, single-worker review. No price, source binding or SPU is ever written."""
+"""Optional, single-worker review. Revalidate all guest evidence before publishing."""
 
 import json
 import logging
@@ -14,6 +14,7 @@ from app.core.db import transaction
 from app.core.schema import ai_review_cache, audit_log, raw_offers, sources
 from app.core.security import now
 from app.normalize import ai_review
+from app.normalize.review_quotes import promote
 from app.normalize.title_risk import has_credential_title
 
 logger = logging.getLogger(__name__)
@@ -142,7 +143,7 @@ def _tick(transport):
         not batch
         and not blocked
         and after == cursor
-        and not any(hits.get(key) == "reject" for key in raw_keys.values())
+        and not any(hits.get(key) in {"reject", "accept"} for key in raw_keys.values())
     ):
         return
     t = now()
@@ -159,14 +160,34 @@ def _tick(transport):
                 sqlite_insert(ai_review_cache).on_conflict_do_nothing(),
                 [dict(content_hash=k, reviewed_at=t, **v) for k, v in results.items()],
             )
-        verdicts = {**hits, **{k: v["verdict"] for k, v in results.items()}}
-        rejected = _reject(db, blocked, raw_keys, verdicts)
-        if batch or rejected:
+        # Trust only the persisted winner of any concurrent cache insert.
+        decisions = {
+            d.content_hash: d
+            for d in db.execute(
+                select(ai_review_cache).where(
+                    ai_review_cache.c.content_hash.in_(set(raw_keys.values()))
+                )
+            )
+        }
+        rejected = _reject(
+            db, blocked, raw_keys, {k: d.verdict for k, d in decisions.items()}
+        )
+        accepted = {
+            i: d
+            for i, key in raw_keys.items()
+            if (d := decisions.get(key))
+            and d.verdict == "accept"
+            and d.reason == "ok"
+            and d.suggested_spu_key
+        }
+        promoted = promote(db, accepted, t)
+        if batch or rejected or promoted:
             # No raw data, provider text, URLs, exception messages or credentials.
             detail = dict(
                 hashes=[item["id"] for item in batch],
                 verdicts=Counter(v["verdict"] for v in results.values()),
                 rejected_raw=rejected,
+                promoted=promoted,
                 fallback=bool(batch and not results),
             )
             db.execute(
