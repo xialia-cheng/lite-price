@@ -369,9 +369,9 @@ def test_existing_sqlite_db_smooth_upgrade_and_sync(tmp_path):
             registry.sync(db)
             assert not db.exec_driver_sql("PRAGMA foreign_key_check").all()
             assert db.scalar(select(spu.c.name).where(spu.c.id == 1)) == "ChatGPT Plus"
-            assert (
-                db.execute(select(spu)).all().__len__() == len(registry.PRODUCTS) == 435
-            )
+            assert set(db.scalars(select(spu.c.id))) == {
+                product["id"] for product in registry.PRODUCTS
+            }
             new_sources = (
                 db.execute(
                     select(sources.c.key).where(

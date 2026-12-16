@@ -82,6 +82,14 @@ class Deal(BaseModel):
     historical_low_at: int | None
     attribution: str | None
     currency: str
+    verified_at: int | None = None
+    warranty_days: int | None = None
+    delivery_type: str | None = None
+    quote_label: str | None = None
+    reference_only: bool = False
+    contains_observation: bool = False
+    daily_ratio: float | None = None
+    has_link_offer: bool = False
 
 
 class Detail(BaseModel):

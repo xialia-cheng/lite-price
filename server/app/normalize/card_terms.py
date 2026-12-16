@@ -31,6 +31,25 @@ _TERM_BRACKETS = re.compile(
 )
 
 
+# Guest adapters already identify the edition by product_key. Only infer a
+# missing month when the entire title is itself an approved monthly alias.
+IMPLICIT_MONTH = {
+    (product["key"], normalize_title("".join(rule["title_keywords"])))
+    for product in PRODUCTS
+    if product["spec"].get("duration_days") == 30
+    for rule in product["bindings"]
+    if rule.get("implicit_month")
+}
+
+
+MONTH_PLAN_TITLES = {
+    (product["key"], normalize_title(name))
+    for product in PRODUCTS
+    for rule in product["bindings"]
+    for name in rule.get("monthly_plan_titles", ())
+}
+
+
 def period(compact):
     groups = {m.lastgroup for m in _TERM.finditer(compact)}
     # A single SKU cannot establish its period by listing multiple distinct options.
@@ -57,14 +76,29 @@ for _product in PRODUCTS:
             _BASES.setdefault(normalize_title(_name), set()).add(_product["key"])
 
 
+def card_title_core(compact):
+    cleaned = _SAFE_WRAPPER_SUFFIX.sub("", _SAFE_WRAPPER_PREFIX.sub("", compact))
+    return _DELIVERY.sub("", _TERM_BRACKETS.sub(r"\1", cleaned))
+
+
+def explicit_month_plan(compact):
+    """Read one explicit monthly term at either end of a complete plan name."""
+    core = card_title_core(compact)
+    terms = list(_TERM.finditer(core))
+    if len(terms) != 1:
+        return None
+    term = terms[0]
+    if term.lastgroup != "monthly" or (term.start() and term.end() != len(core)):
+        return None
+    return _DELIVERY.sub("", core[: term.start()] + core[term.end() :])
+
+
 def exact_card_key(compact):
     """Require one complete title, not a matching substring of an upgrade or bundle."""
     unit = period(compact)
     if not unit:
         return None
-    cleaned = _SAFE_WRAPPER_SUFFIX.sub("", _SAFE_WRAPPER_PREFIX.sub("", compact))
-    cleaned = _TERM_BRACKETS.sub(r"\1", cleaned)
-    bare = _DELIVERY.sub("", cleaned)
+    bare = card_title_core(compact)
     plan = _TERM.sub("", bare)
     if not (bare.startswith(plan) or bare.endswith(plan)):
         return None

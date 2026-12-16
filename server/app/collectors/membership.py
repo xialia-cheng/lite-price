@@ -10,7 +10,15 @@ from urllib.parse import urlencode
 from app.catalog import registry
 from app.catalog.registry import CARD_PATHS, DIY_HOSTS, HTML_CARD_HOSTS
 from app.normalize.ai_review import normalize_title, safe_title
-from app.normalize.card_terms import card_duration, exact_card_key, period
+from app.normalize.card_terms import (
+    IMPLICIT_MONTH,
+    MONTH_PLAN_TITLES,
+    card_duration,
+    card_title_core,
+    exact_card_key,
+    explicit_month_plan,
+    period,
+)
 from app.normalize.title_risk import has_credential_title, short_or_trial
 from app.pricing.kernel import rounded
 
@@ -167,6 +175,7 @@ _EDITION_EXCLUDES = {
     "chatgpt-pro": ("100", "200", "500", "5x", "10x", "25x", "5倍", "10倍", "25倍"),
     "github-copilot-pro": ("pro+", "proplus", "增强版", "max"),
     "perplexity-pro": ("max",),
+    "supergrok": ("heavy", "重度", "api"),
 }
 
 
@@ -695,6 +704,11 @@ def membership_rows(key, entries, url):
         if len(products) > 1:
             continue
         days = row.get("duration_days")
+        implicit_month = bool(
+            products and (products[0], card_title_core(compact)) in IMPLICIT_MONTH
+        )
+        if days is None and implicit_month:
+            days = 30
         annual = annual_shopping_key(compact) if not official else None
         # Unbound guest editions must reach the review queue without inventing
         # a product binding. Never forward arbitrary KKAM/DIY titles as listings.
@@ -715,6 +729,12 @@ def membership_rows(key, entries, url):
             if days is not None
             else ONE_MONTH.search(terms) or (not official and "月付" in terms)
         ) and not OTHER_TERM.search(terms)
+        if monthly and products == ["supergrok"]:
+            monthly = (
+                implicit_month
+                or exact_key == "supergrok"
+                or ("supergrok", explicit_month_plan(compact)) in MONTH_PLAN_TITLES
+            )
         if (
             not official
             and (bare_gpt or KKAM_VARIANT.search(terms))

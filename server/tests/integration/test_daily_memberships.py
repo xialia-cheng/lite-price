@@ -10,11 +10,11 @@ from app.collectors import adapters
 from app.collectors.membership import membership_rows, review_editions
 from app.core.config import settings
 from app.core.db import transaction
-from app.core.schema import ai_review_cache, quotes, sources, spu
+from app.core.schema import ai_review_cache, quotes, raw_offers, sources, spu
 from app.core.security import now
 from app.normalize import ai_review, review_worker
 from app.normalize.guest_evidence import eligible, same_edition
-from app.normalize.pipeline import ingest
+from app.normalize.pipeline import ingest, match, rankable
 
 CATALOG = {p["key"]: p for p in registry.PRODUCTS}
 CASES = {
@@ -296,3 +296,128 @@ def test_expanded_ai_spu_tiers_and_aliases_sync_and_match(client):
         assert review_editions(ai_review.normalize_title(title)) == {expected_key}, (
             title
         )
+
+
+def test_explicit_plan_only_no_ambiguous_aiprice_matches(client):
+    for title, expected in (
+        ("ChatGPT Plus", "chatgpt-plus"),
+        ("Claude Pro", "claude-pro"),
+        ("Cursor Pro", "cursor-pro"),
+        ("Google AI Pro", "gemini-pro"),
+        ("Notion Plus", "notion-plus"),
+        ("Perplexity Pro", "perplexity-pro"),
+        ("Grok Plus", "supergrok"),
+        ("SuperGrok", "supergrok"),
+    ):
+        for suffix in ("", " 月卡"):
+            assert match("aiprice", {"title": title + suffix}) == CATALOG[expected]
+    for word in ("Heavy", "重度", "API", "年", "季", "周", "日", "拼车", "试用"):
+        for suffix in ("", " 月卡"):
+            assert match("aiprice", {"title": f"Grok Plus {word}{suffix}"}) is None
+    assert match("aiprice", {"title": "Grok Plus", "duration_days": 90}) is None
+    assert match("aiprice", {"title": "Cursor Pro+"}) is None
+    bad_terms = ("10天", "14天 月卡", "2个月 月卡", "/Pro 月卡", "1小时", "10次")
+    for term in bad_terms:
+        title = f"Grok Plus {term}"
+        assert match("aiprice", {"title": title}) is None
+        assert match("aiprice", {"title": title, "product_key": "grok-premium"}) is None
+    for title in (
+        "【账号直充】Grok Plus",
+        "Grok Plus 30天 直充",
+        "月卡 Grok Plus 卡密",
+    ):
+        assert match("aiprice", {"title": title}) == CATALOG["supergrok"]
+        assert (
+            match("aiprice", {"title": title, "product_key": "grok-premium"})
+            == CATALOG["supergrok"]
+        )
+    assert (
+        match("aiprice", {"title": "Grok Premium", "product_key": "grok-premium"})
+        == CATALOG["supergrok"]
+    )
+    assert match("steam", {"title": "Grok Plus"}) is None
+    for title, slug in (
+        ("Grok", "grok-premium"),
+        ("Cursor", "cursor-pro"),
+        ("ChatGPT", "gpt-plus"),
+        ("Claude", "claude-pro"),
+        ("Gemini", "gemini-pro"),
+        ("Notion", "notion-plus"),
+        ("Perplexity", "perplexity-pro"),
+        ("SuperGrok Heavy", "grok-premium"),
+        ("SuperGrok 重度", "grok-premium"),
+        ("Grok Plus API", "grok-premium"),
+    ):
+        assert match("aiprice", {"title": title, "product_key": slug}) is None
+
+    items = [
+        {
+            "product": title,
+            "url": "https://aiprice.club/market/category/" + slug,
+            "lowest_cny": 99,
+            "in_stock_offers": 1,
+        }
+        for title, slug in (
+            ("Grok Plus", "grok-plus"),
+            ("Grok", "grok"),
+            ("Cursor", "cursor"),
+            ("SuperGrok Heavy", "supergrok-heavy"),
+            *((f"Grok Plus {term}", "grok-premium") for term in bad_terms),
+        )
+    ]
+    with transaction() as db:
+        source = db.execute(select(sources).filter_by(key="aiprice")).one()
+        for days in (None, "30"):
+            items.append(
+                dict(items[0], duration_days=days, merchant_key=f"sample:{days}")
+            )
+        rows = list(adapters.aiprice({"items": items}))
+        assert ingest(db, source, rows, now()) == 3
+        stored = db.execute(select(quotes)).all()
+        assert len(rankable(stored, now())) == 3
+        assert {q.spu_id for q in stored} == {CATALOG["supergrok"]["id"]}
+        assert set(
+            db.scalars(
+                select(raw_offers.c.raw_title).filter_by(normalize_status="unmatched")
+            )
+        ) == {
+            "Grok",
+            "Cursor",
+            "SuperGrok Heavy",
+            *(f"Grok Plus {term}" for term in bad_terms),
+        }
+
+
+def test_guest_product_keys_cannot_bypass_monthly_title_scope(client):
+    with transaction() as db:
+        t = now()
+        for key in ("kkam", "acg_faka", "dujiao_next"):
+            source = db.execute(select(sources).filter_by(key=key)).one()
+            entries = [
+                listing(title, i)
+                for i, title in enumerate(
+                    (
+                        "Ｇｒｏｋ Plus",
+                        "Grok Plus 7天",
+                        "SuperGrok Heavy 月卡",
+                        "Grok Plus 重度 月卡",
+                        "Grok Plus API 月卡",
+                        "Grok Plus 试用 月卡",
+                        "Grok Plus 拼车 月卡",
+                        "Grok Plus/Pro 月卡",
+                        "Grok Plus 14天 月卡",
+                        "SuperGrok 1小时 月卡",
+                        "Grok Plus 2个月 月卡",
+                    ),
+                    1,
+                )
+            ]
+            entries.append(dict(listing("Grok Plus", 12), duration_days=90))
+            rows = list(membership_rows(key, entries, "https://example.org/"))
+            assert rows[0][1]["duration_days"] == 30
+            assert not rows[0][1]["risk_flags"]
+            ingest(db, source, rows, t)
+            stored = db.execute(select(quotes).filter_by(source_id=source.id))
+            [only] = [q for q in stored if rankable([q], t)]
+            assert only.spu_id == CATALOG["supergrok"]["id"]
+            assert only.merchant_key == f"{key}:1"

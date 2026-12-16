@@ -579,6 +579,132 @@ class RemoteMarketTest {
         }
     }
 
+    private val card = deal.dropLast(1) + ""","has_link_offer":true,"channel_count":1,
+        "verified_at":${now - 7300},"warranty_days":7,"delivery_type":"direct","quote_label":"AI 归并",
+        "reference_only":false,"contains_observation":false,"daily_ratio":0.03333333333,"attribution":"示例"}"""
+
+    @Test fun fullCatalogListsCardsWithoutFetchingDetailsAndOpensMatchingDetailOnDemand() = runTest {
+        val paths = mutableListOf<String>()
+        // Exercise the actual default page size, including a partial final page.
+        val pages = (1..547).chunked(50)
+        val feeds = pages.indices.associate { index ->
+            val path = if (index == 0) "/v1/deals" else "/v1/deals?cursor=page$index"
+            val next = if (index == pages.lastIndex) "null" else "\"page${index + 1}\""
+            val items = pages[index].joinToString(",") { card.replace("\"id\":7", "\"id\":$it") }
+            path to ApiResponse(200, """{"items":[$items],"next_cursor":$next}""")
+        }
+        val ai = quote(flags = """["ai_reviewed"]""",
+            extra = ""","trust_tier":"T2","price_type":"guest_display","warranty_days":7""")
+            .replace("直充", "direct").replace("\"verified_at\":$now", "\"verified_at\":${now - 7300}")
+        val market = RemoteMarket(LiteApi(root, ApiTransport { request ->
+            val path = request.url.removePrefix(root)
+            paths += path
+            when (path) {
+                "/v1/favorites" -> ApiResponse(200, """{"items":[{"id":1,"target_type":"spu","target_id":"7"}]}""")
+                "/v1/spu/7" -> ApiResponse(200, detail(ai, card))
+                else -> feeds[path] ?: error("Unexpected path: $path")
+            }
+        })) { now }
+        val cards = market.offers("", OfferFilterState())
+        assertEquals(547, cards.size)
+        val favorite = cards.single { it.isFavorite }
+        assertEquals("7", favorite.spuId)
+        assertEquals("直充", favorite.deliveryType)
+        assertEquals("AI 归并", favorite.quoteLabel)
+        assertEquals(121, favorite.verifiedMinutesAgo)
+        assertEquals(7, favorite.warrantyDays)
+        assertEquals(1, favorite.inStockChannelCount)
+        assertEquals(9.87 / 30, favorite.dailyEquivalentPrice, 0.00001)
+        assertEquals(9.45, requireNotNull(favorite.history30dLowPrice), 0.00001)
+        assertEquals(favorite, market.offers("月卡", OfferFilterState(
+            category = "★ 收藏", deliveryType = "全部", onlyInStock = true, hideNonStandard = true,
+        )).single())
+        assertTrue(market.offers("未命中", OfferFilterState()).isEmpty())
+        assertEquals(listOf("/v1/favorites") + feeds.keys, paths)
+        assertEquals(0, paths.count { it.startsWith("/v1/spu/") })
+        assertEquals(favorite, market.detail("7").summary)
+        assertEquals(1, paths.count { it == "/v1/spu/7" })
+        market.invalidateDetail("7")
+        assertEquals(1, market.history("7")?.points90d?.size)
+        assertEquals(2, paths.count { it == "/v1/spu/7" })
+    }
+
+    @Test fun explicitNoLinkAndRiskNeverTrustAnAggregateOrTriggerDetailFanout() = runTest {
+        val missing = card.replace("\"has_link_offer\":true", "\"has_link_offer\":false")
+        val restricted = card.replace("normal", "high")
+        val reference = card.replace("\"reference_only\":false", "\"reference_only\":true")
+        val observed = card.replace("\"contains_observation\":false", "\"contains_observation\":true")
+        fun summary(json: String) = apiJson.decodeFromString<DealDto>(json).toOfferSummary(now, false)
+        assertEquals("仅作风险观察", summary(restricted).specBadge)
+        assertEquals("暂无可比报价", summary(missing).specBadge)
+        assertEquals("公开参考 · 待核验", summary(reference).specBadge)
+        assertFalse(summary(reference).hasDailyPrice)
+        assertNull(summary(reference).history30dLowPrice)
+        assertNull(summary(observed).history30dLowPrice)
+        assertTrue(summary(observed).hasCurrentPrice)
+        for (items in listOf("", missing, restricted, card.replace("CNY", "USD"), reference)) {
+            val market = RemoteMarket(LiteApi(root, ApiTransport { request ->
+                when (val path = request.url.removePrefix(root)) {
+                    "/v1/favorites" -> ApiResponse(200, """{"items":[]}""")
+                    "/v1/deals" -> ApiResponse(200, """{"items":[$items]}""")
+                    else -> error("Unexpected request: $path")
+                }
+            })) { now }
+            assertEquals(items == reference, market.offers("", OfferFilterState()).isNotEmpty())
+            assertTrue(market.offers("", OfferFilterState(hideNonStandard = true)).isEmpty())
+        }
+    }
+
+    @Test fun legacyMarkerOnALaterPageFallsBackForTheWholeResult() = runTest {
+        val requested = mutableSetOf<Int>()
+        val later = card.replace("\"id\":7", "\"id\":8")
+            .replace("\"has_link_offer\":true", "\"has_link_offer\":null")
+        val market = RemoteMarket(LiteApi(root, ApiTransport { request ->
+            when (val path = request.url.removePrefix(root)) {
+                "/v1/favorites" -> ApiResponse(200, """{"items":[]}""")
+                "/v1/deals" -> ApiResponse(200, """{"items":[$card],"next_cursor":"next"}""")
+                "/v1/deals?cursor=next" -> ApiResponse(200, """{"items":[$later]}""")
+                else -> {
+                    val id = path.removePrefix("/v1/spu/").toInt()
+                    requested.add(id)
+                    detailResponse(id)
+                }
+            }
+        })) { now }
+        assertEquals(2, market.offers("", OfferFilterState()).size)
+        assertEquals(setOf(7, 8), requested)
+    }
+
+    @Test fun quoteFiltersRiskAndLegacyCardsStillResolveRealDetails() = runTest {
+        for (filter in listOf(
+            OfferFilterState(deliveryType = "卡密"),
+            OfferFilterState(onlyVerified24h = true),
+            OfferFilterState(minWarrantyDays = 14),
+            OfferFilterState(maxBudget = 12.0),
+            OfferFilterState(category = "风险观察"),
+            OfferFilterState(),
+        )) {
+            val standard = if (filter == OfferFilterState()) deal else card
+            val paths = mutableListOf<String>()
+            val market = RemoteMarket(LiteApi(root, ApiTransport { request ->
+                val path = request.url.removePrefix(root)
+                paths += path
+                when (path) {
+                    "/v1/favorites", "/v1/deals?section=high_risk" -> ApiResponse(200, """{"items":[]}""")
+                    "/v1/deals" -> ApiResponse(200, """{"items":[$standard]}""")
+                    "/v1/spu/7" -> ApiResponse(200, detail(
+                        quote(1100, extra = ""","warranty_days":14""").replace("直充", "cdk"),
+                    ))
+                    else -> error("Unexpected request: $path")
+                }
+            })) { now }
+            val offers = market.offers("", filter)
+            assertEquals(1, paths.count { it == "/v1/spu/7" })
+            if (filter.category == "风险观察") assertTrue(offers.isEmpty())
+            else assertEquals(11.0, offers.single().lowestInStockPrice, 0.0)
+        }
+    }
+
     private fun detailMarket(ids: IntRange, respond: (id: Int) -> ApiResponse): RemoteMarket {
         val items = ids.joinToString(",") { deal.replace("\"id\":7", "\"id\":$it") }
         return RemoteMarket(LiteApi(root, ApiTransport { req ->

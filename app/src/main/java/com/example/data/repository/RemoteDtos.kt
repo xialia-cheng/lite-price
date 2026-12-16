@@ -40,6 +40,21 @@ private fun validLink(text: String?): String? = text?.takeIf {
 @Serializable
 internal class PageDto<T>(val items: List<T>, @SerialName("next_cursor") val cursor: String? = null)
 
+private fun String.deliveryName(): String = when (this) {
+    "direct" -> "直充"
+    "cdk" -> "卡密"
+    "gpu_hour" -> "算力卡时"
+    "steam_cn" -> "Steam 国区"
+    "steam_us" -> "Steam 美区"
+    "domain_registration" -> "域名首年注册"
+    "domain_renewal" -> "域名续费"
+    "unknown" -> "待核验"
+    else -> this
+}
+
+private fun minutesSince(now: Long, verified: Long): Int =
+    ((now - verified).coerceAtLeast(0) / 60).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
 @Serializable
 internal data class DealDto(
     val id: Long,
@@ -51,6 +66,16 @@ internal data class DealDto(
     @SerialName("low_30d_cents") val low30: Long? = null,
     val attribution: String? = null,
     val currency: String = "CNY",
+    @SerialName("channel_count") val channelCount: Int = 0,
+    @SerialName("verified_at") val verifiedAt: Long? = null,
+    @SerialName("warranty_days") val warrantyDays: Int? = null,
+    @SerialName("delivery_type") val deliveryType: String? = null,
+    @SerialName("quote_label") val quoteLabel: String? = null,
+    @SerialName("reference_only") val referenceOnly: Boolean = false,
+    @SerialName("contains_observation") val containsObservation: Boolean = false,
+    @SerialName("daily_ratio") val dailyRatio: Double? = null,
+    // null means a legacy server; false is an explicit decision, not a cache miss.
+    @SerialName("has_link_offer") val hasLinkOffer: Boolean? = null,
 ) {
     val categoryName get() = when (category) {
         "subscription" -> "AI订阅"
@@ -63,6 +88,42 @@ internal data class DealDto(
         "games" -> "游戏"
         "domains" -> "域名"
         else -> category
+    }
+
+    fun toOfferSummary(now: Long, favorite: Boolean): OfferSummary {
+        val restricted = risk != "normal"
+        val current = lowest?.takeIf { !restricted && hasLinkOffer == true && currency == "CNY" && it >= 0 }?.yuan()
+        val hasCurrent = current != null
+        val ratio = dailyRatio?.takeIf { hasCurrent && !referenceOnly && it.isFinite() && it > 0 }
+        return OfferSummary(
+            spuId = id.toString(),
+            title = name,
+            category = categoryName,
+            specBadge = when {
+                restricted -> "仅作风险观察"
+                !hasCurrent -> "暂无可比报价"
+                referenceOnly -> "公开参考 · 待核验"
+                else -> categoryName
+            },
+            isNonStandard = restricted,
+            riskLevel = if (restricted) RiskLevel.HIGH else RiskLevel.LOW,
+            lowestInStockPrice = current ?: 0.0,
+            dailyEquivalentPrice = if (current != null && ratio != null) current * ratio else 0.0,
+            inStockChannelCount = if (hasCurrent) channelCount else 0,
+            medianPrice = if (hasCurrent) median?.yuan() ?: 0.0 else 0.0,
+            history30dLowPrice = low30?.takeUnless {
+                restricted || containsObservation || referenceOnly || currency != "CNY"
+            }?.yuan(),
+            warrantyDays = warrantyDays.takeIf { hasCurrent },
+            verifiedMinutesAgo = verifiedAt?.takeIf { hasCurrent }?.let { minutesSince(now, it) } ?: 0,
+            quoteLabel = quoteLabel.takeIf { hasCurrent },
+            deliveryType = deliveryType?.takeIf { hasCurrent }?.deliveryName(),
+            isFavorite = favorite,
+            hasCurrentPrice = hasCurrent,
+            hasDailyPrice = ratio != null,
+            referenceOnly = hasCurrent && referenceOnly,
+            attribution = attribution,
+        )
     }
 }
 
@@ -120,17 +181,7 @@ internal class QuoteDto(
             totalPrice = total.yuan(),
             basePrice = price.yuan(),
             feeDescription = "手续费 ${money(fee.yuan())} · 运费 ${money(shipping.yuan())}",
-            deliveryType = when (delivery) {
-                "direct" -> "直充"
-                "cdk" -> "卡密"
-                "gpu_hour" -> "算力卡时"
-                "steam_cn" -> "Steam 国区"
-                "steam_us" -> "Steam 美区"
-                "domain_registration" -> "域名首年注册"
-                "domain_renewal" -> "域名续费"
-                "unknown" -> "待核验"
-                else -> delivery
-            },
+            deliveryType = delivery.deliveryName(),
             warrantyDays = warranty,
             stockStatus = status,
             sourcePlatform = source,
@@ -144,7 +195,7 @@ internal class QuoteDto(
             },
             degraded = degraded || (delivery == "unknown" && priceType != "official"),
             quoteLabel = label,
-            verifiedMinutesAgo = ((now - verified).coerceAtLeast(0) / 60).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            verifiedMinutesAgo = minutesSince(now, verified),
         )
     }
 }
@@ -173,7 +224,7 @@ internal class HistoryDto(
 @Serializable
 internal class DetailDto(val deal: DealDto, val quotes: List<QuoteDto>, val history: HistoryDto) {
     private val restricted get() = deal.risk != "normal"
-    val containsObservation get() = restricted || quotes.any { it.safeUrl == null }
+    val containsObservation get() = restricted || deal.containsObservation || quotes.any { it.safeUrl == null }
 
     fun display(now: Long, favorite: Boolean, filter: OfferFilterState = OfferFilterState()): OfferDetail {
         val relevant = quotes.filter { it.currency == "CNY" && it.total >= 0 && it.price >= 0 }
@@ -186,8 +237,7 @@ internal class DetailDto(val deal: DealDto, val quotes: List<QuoteDto>, val hist
             "全部" -> null
             else -> filter.deliveryType
         }
-        // The API's aggregate may include a quote with a null URL. Never recommend that aggregate
-        // directly. Apply all filters to one and the same eligible, link-bearing quote.
+        // Legacy aggregates can include null URLs. Apply every filter to the same link-bearing quote.
         val eligible = rows.indices.filter { index ->
             val row = rows[index]
             deal.lowest != null && deal.currency == "CNY" && row.canRecommend &&
@@ -197,44 +247,28 @@ internal class DetailDto(val deal: DealDto, val quotes: List<QuoteDto>, val hist
                 (filter.maxBudget == null || row.totalPrice <= filter.maxBudget)
         }.sortedBy { rows[it].totalPrice }
         val best = eligible.firstOrNull()
-        val lowest = best?.let { rows[it].totalPrice }
+        val selected = best?.let { visible[it] }
         val median = if (eligible.isEmpty()) null else {
             val high = eligible.size / 2
             val low = (eligible.size - 1) / 2
             val cents = visible[eligible[low]].total / 2.0 + visible[eligible[high]].total / 2.0
-            kotlin.math.floor(cents + 0.5).toLong().yuan()
+            kotlin.math.floor(cents + 0.5).toLong()
         }
-        val reference = best != null && rows[best].degraded
-        val ratio = history.ratio?.takeIf { it > 0 && !reference }
-        val observationOnly = restricted || (lowest == null && hidden.isNotEmpty() && visible.isEmpty())
-        val badge = when {
-            observationOnly -> "仅作风险观察"
-            lowest == null -> "暂无可比报价"
-            reference -> "公开参考 · 待核验"
-            else -> deal.categoryName
-        }
-        val summary = OfferSummary(
-            spuId = deal.id.toString(),
-            title = deal.name,
-            category = deal.categoryName,
-            specBadge = badge,
-            isNonStandard = observationOnly,
-            riskLevel = if (observationOnly) RiskLevel.HIGH else RiskLevel.LOW,
-            lowestInStockPrice = lowest ?: 0.0,
-            dailyEquivalentPrice = if (lowest != null && ratio != null) lowest * ratio else 0.0,
-            inStockChannelCount = eligible.size,
-            medianPrice = median ?: 0.0,
-            history30dLowPrice = deal.low30?.takeUnless { containsObservation || reference }?.yuan(),
-            warrantyDays = best?.let { rows[it].warrantyDays },
-            verifiedMinutesAgo = best?.let { rows[it].verifiedMinutesAgo } ?: 0,
+        // Share card formatting, but derive its values from the actual filtered detail rows.
+        val summary = deal.copy(
+            risk = if (hidden.isNotEmpty() && visible.isEmpty()) "high" else deal.risk,
+            lowest = selected?.total,
+            median = median,
+            channelCount = eligible.size,
+            verifiedAt = selected?.verified,
+            warrantyDays = selected?.warranty,
+            deliveryType = selected?.delivery,
             quoteLabel = best?.let { rows[it].quoteLabel },
-            deliveryType = best?.let { rows[it].deliveryType },
-            isFavorite = favorite,
-            hasCurrentPrice = lowest != null,
-            hasDailyPrice = lowest != null && ratio != null,
-            referenceOnly = reference,
-            attribution = deal.attribution,
-        )
+            referenceOnly = best != null && rows[best].degraded,
+            containsObservation = containsObservation,
+            dailyRatio = history.ratio,
+            hasLinkOffer = selected != null,
+        ).toOfferSummary(now, favorite)
         val range = if (hidden.isEmpty()) null else {
             val min = hidden.minOf { it.total }.yuan()
             val max = hidden.maxOf { it.total }.yuan()
