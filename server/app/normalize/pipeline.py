@@ -24,6 +24,7 @@ from app.normalize.card_terms import card_duration, exact_card_key
 from app.normalize.guest_evidence import REVIEW_FLAG, eligible
 from app.normalize.policy import anchors, collection_source, market_rows
 from app.normalize.title_risk import has_credential_title, short_or_trial
+from app.normalize.variant_guard import check_variant
 from app.pricing import fx, kernel
 
 ZONE = ZoneInfo("Asia/Shanghai")
@@ -176,6 +177,17 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
         flags.add("credential")
         if product and product["risk_level"] != "high":
             product = None
+    # Keep credentials on the existing redaction path. An explicit binding
+    # contradicted by its own title is terminal, not an AI review candidate.
+    variant_rejected = (
+        product is not None
+        and not credential
+        and check_variant(row, product) == "different"
+    )
+    if product and not variant_rejected:
+        status = "matched"
+    else:
+        status = "rejected" if credential or variant_rejected else "unmatched"
     raw = {
         k: v
         for k, v in row.items()
@@ -195,7 +207,7 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     }
     # Keep the minimum public evidence locally. Pre-upgrade rows lack that
     # evidence and cannot be promoted from a title and a number alone.
-    candidate = not product and not credential and not flags and eligible(source, row)
+    candidate = status == "unmatched" and not flags and eligible(source, row)
     if candidate:
         raw.update(
             source_url=row["source_url"],
@@ -209,7 +221,11 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     truncated = len(json.dumps(raw).encode()) > 16384
     # An unchanged feed is still a fresh observation; reuse the cached verdict
     # on the next worker tick without extending TTL from the inference clock.
-    if not unchanged or (candidate and settings.review_configured()):
+    if (
+        not unchanged
+        or variant_rejected
+        or (candidate and settings.review_configured())
+    ):
         db.execute(
             insert(raw_offers).values(
                 source_id=source.id,
@@ -220,12 +236,15 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
                 truncated=truncated,
                 payload_hash=digest(raw),
                 fetched_at=t,
-                normalize_status="matched"
-                if product
-                else ("rejected" if credential else "unmatched"),
-                spu_id=product["id"] if product else None,
+                normalize_status=status,
+                spu_id=product["id"] if status == "matched" else None,
             )
         )
+    if variant_rejected:
+        if counts is not None:
+            counts.setdefault("variant_rejected", 0)
+            counts["variant_rejected"] += 1
+        return None
     if not product:
         if counts is not None:
             counts["credential" if credential else "unmatched"] += 1

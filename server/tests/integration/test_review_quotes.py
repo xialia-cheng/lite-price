@@ -183,12 +183,27 @@ def test_t1_official_boundaries_and_unchanged_anchor(enabled):
                 item(3, 1600),
                 item(4, 1601),
                 item(5, 1600, fee_cents=1),
+                item(6, 1590, fee_cents=2, shipping_cents=9),
+                item(7, 1590, fee_cents=2, shipping_cents=8),
             ],
             t,
         )
     cached()
     with transaction(False) as db:
-        assert set(db.scalars(select(quotes.c.price_cents))) == {400, 1600}
+        assert dict(
+            db.execute(select(quotes.c.merchant_key, quotes.c.total_cents)).all()
+        ) == {"dayu:2": 400, "dayu:3": 1600, "dayu:7": 1600}
+        assert set(
+            db.scalars(
+                select(raw_offers.c.raw_id).where(
+                    raw_offers.c.normalize_status == "rejected"
+                )
+            )
+        ) == {"1", "4", "5", "6"}
+        [event] = db.scalars(
+            select(audit_log.c.detail).where(audit_log.c.action == "ai_review")
+        )
+        assert json.loads(event)["rule_rejected"] == 4
         assert db.execute(select(official_prices)).all() == before
 
 
@@ -225,6 +240,13 @@ def test_peer_median_and_existing_binding_not_overwritten(enabled):
         assert set(
             db.scalars(select(quotes.c.price_cents).where(quotes.c.source_id != src.id))
         ) == {401, 1600}
+        assert set(
+            db.scalars(
+                select(raw_offers.c.raw_id).where(
+                    raw_offers.c.normalize_status == "rejected"
+                )
+            )
+        ) == {"1", "4"}
 
 
 def test_untrusted_replies_and_concurrent_changes_do_not_promote(enabled):
@@ -456,6 +478,13 @@ def test_partial_response_promotes_only_valid_non_bait_rows(enabled):
         assert len(db.execute(select(ai_review_cache)).all()) == 2
         [q] = db.execute(select(quotes))
         assert (q.merchant_key, q.total_cents, q.trust_tier) == ("dayu:1", 1300, "T2")
+        assert (
+            db.scalar(
+                select(raw_offers.c.normalize_status).where(raw_offers.c.raw_id == "2")
+            )
+            == "rejected"
+        )
+        assert set(db.scalars(select(price_history.c.merchant_key))) == {"dayu:1"}
         assert not review_worker.meta(db, review_worker.COOLDOWN, 0)
 
 

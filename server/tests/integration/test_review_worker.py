@@ -16,6 +16,7 @@ from app.core.schema import (
     ai_review_cache,
     audit_log,
     official_prices,
+    price_history,
     quotes,
     raw_offers,
     sources,
@@ -249,6 +250,68 @@ def test_review_cache_risk_etag_and_no_promotion(configured, caplog):
             "private@example.com",
         ]:
             assert forbidden not in "".join(audit) + caplog.text
+
+
+def test_fresh_accept_cannot_override_variant_or_price_rules(configured):
+    with transaction() as db:
+        raw(db, "ChatGPT Pro 月卡")
+        raw(db, "ChatGPT Plus 租用")
+        raw(db, "ChatGPT Plus 月卡")
+        raw(db, "ChatGPT Plus 直充")
+        db.execute(
+            update(raw_offers)
+            .where(raw_offers.c.raw_title == "ChatGPT Plus 月卡")
+            .values(raw_price_cents=99, raw_payload={"fee_cents": 50})
+        )
+        db.execute(
+            update(raw_offers)
+            .where(raw_offers.c.raw_title == "ChatGPT Plus 直充")
+            .values(raw_payload={"shipping_cents": -1})
+        )
+
+    job.review_pending(transport=httpx.MockTransport(answer))
+    job.review_pending(transport=httpx.MockTransport(lambda _: pytest.fail("requeued")))
+    with transaction(False) as db:
+        assert list(db.scalars(select(ai_review_cache.c.verdict))) == ["accept"] * 4
+        assert (
+            list(db.scalars(select(raw_offers.c.normalize_status))) == ["rejected"] * 4
+        )
+        assert not db.execute(select(quotes)).first()
+        assert not db.execute(select(price_history)).first()
+        [event] = db.scalars(
+            select(audit_log.c.detail).where(audit_log.c.action == "ai_review")
+        )
+        detail = json.loads(event)
+        assert detail["rule_rejected"] == detail["rejected_raw"] == 4
+        assert not detail["promoted"]
+        assert "ChatGPT" not in event and "never-export-this" not in event
+
+
+def test_rule_gate_checks_current_identity_and_currency(configured):
+    with transaction() as db:
+        raw(db, "ChatGPT Pro 月卡")
+        raw(db, "ChatGPT Plus 月卡", currency="USD")
+        db.execute(update(raw_offers).values(raw_price_cents=10))
+
+    def respond(request):
+        with transaction() as db:
+            db.execute(
+                update(raw_offers)
+                .where(raw_offers.c.raw_title == "ChatGPT Pro 月卡")
+                .values(raw_title="replacement")
+            )
+        return answer(request)
+
+    job.review_pending(transport=httpx.MockTransport(respond))
+    with transaction(False) as db:
+        assert (
+            list(db.scalars(select(raw_offers.c.normalize_status))) == ["unmatched"] * 2
+        )
+        event = db.scalar(
+            select(audit_log.c.detail).where(audit_log.c.action == "ai_review")
+        )
+        assert json.loads(event)["rule_rejected"] == 0
+        assert not db.execute(select(quotes)).first()
 
 
 @pytest.mark.parametrize("failure", ["timeout", "throttle", "malformed"])
