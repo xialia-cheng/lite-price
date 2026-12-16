@@ -142,8 +142,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
     }
 
     private suspend fun <T : Any> resolve(ids: List<Long>, map: (DetailDto) -> T?): List<T> = coroutineScope {
-        // The deals feed has no source_url. Fetch only matching SPUs, in bounded groups, rather
-        // than trusting a server aggregate that may include credential or null-URL offers.
+        // Resolve legacy servers, quote-level filters and watchlists with bounded concurrency.
         val first429 = AtomicReference<ServiceError?>(null)
         val results = ids.distinct().map { id ->
             async {
@@ -183,7 +182,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
         val risk = if (observation) highRisk.get {
             api.pages<DealDto>("/v1/deals?section=high_risk")
         } else emptyList()
-        val ids = (standard + risk).filter { row ->
+        val matches = (standard + risk).filter { row ->
             row.id > 0 && (observation || row.risk == "normal") &&
                 (query.isEmpty() || row.name.contains(query, true) || row.categoryName.contains(query, true)) &&
                 when (filter.category) {
@@ -192,12 +191,24 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
                     "影音办公" -> row.category in setOf("media", "office")
                     else -> filter.category == row.categoryName
                 }
-        }.map { it.id }
-        val summaries = resolve(ids) { detail ->
-            val summary = detail.display(now(), detail.deal.id.toString() in selected, filter).summary
-            if (observation) summary.takeIf { it.riskLevel == RiskLevel.HIGH }
-            else summary.takeIf { it.hasCurrentPrice && it.riskLevel != RiskLevel.HIGH &&
-                (!filter.hideNonStandard || !it.referenceOnly) }
+        }
+        fun include(item: OfferSummary): Boolean = if (observation) item.riskLevel == RiskLevel.HIGH
+            else item.hasCurrentPrice && item.riskLevel != RiskLevel.HIGH &&
+                (!filter.hideNonStandard || !item.referenceOnly)
+
+        // A filter may select a different seller, so never test it against just the best offer.
+        val direct = !observation && (filter.deliveryType == null || filter.deliveryType == "全部") &&
+            !filter.onlyVerified24h && filter.minWarrantyDays == 0 && filter.maxBudget == null &&
+            standard.all { it.hasLinkOffer != null }
+        val summaries = if (direct) {
+            val timestamp = now()
+            matches.distinctBy { it.id }.mapNotNull { row ->
+                row.toOfferSummary(timestamp, row.id.toString() in selected).takeIf(::include)
+            }
+        } else {
+            resolve(matches.map { it.id }) { detail ->
+                detail.display(now(), detail.deal.id.toString() in selected, filter).summary.takeIf(::include)
+            }
         }
         if (observation) return summaries.sortedBy { it.title }
         return when (filter.sortMode) {

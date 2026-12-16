@@ -14,6 +14,7 @@ from app.core.schema import (
     spu,
     users,
 )
+from app.core.security import now
 
 DAY = 86400
 
@@ -25,6 +26,33 @@ def test_catalog_sql_budgets(client):
             select(spu.c.id).where(spu.c.risk_level == "normal")
         ).all()
         assert len(products) >= 10
+        # Measure a populated catalog, not only an empty /deals response.
+        source_id = db.scalar(select(sources.c.id).where(sources.c.key == "steam"))
+        t = now()
+        db.execute(
+            insert(quotes),
+            [
+                {
+                    "spu_id": sid,
+                    "source_id": source_id,
+                    "merchant_key": "fixture",
+                    "merchant_name": "fixture",
+                    "spec_fingerprint": "fixture",
+                    "delivery": "direct",
+                    "price_cents": 1000 + sid,
+                    "total_cents": 1000 + sid,
+                    "stock_status": "in_stock",
+                    "spec_match": "exact",
+                    "risk_flags": [],
+                    "source_url": f"https://example.invalid/{sid}",
+                    "verified_at": t,
+                    "collected_at": t,
+                    "ttl_expires_at": t + DAY,
+                    "updated_at": t,
+                }
+                for sid in products
+            ],
+        )
         db.execute(
             insert(favorites),
             [
@@ -52,8 +80,23 @@ def test_catalog_sql_budgets(client):
 
     event.listen(engine, "before_cursor_execute", count)
     try:
-        get("/v1/deals", 4)
-        get(f"/v1/spu/{products[0]}", 5)
+        cards = []
+        cursor = None
+        for start in range(0, len(products), 50):
+            suffix = f"?cursor={cursor}" if cursor else ""
+            page = get("/v1/deals" + suffix, 4)
+            assert len(page["items"]) == min(50, len(products) - start)
+            cards.extend(page["items"])
+            cursor = page["next_cursor"]
+            assert bool(cursor) == (start + 50 < len(products))
+        assert [card["id"] for card in cards] == sorted(products)
+        assert all(
+            card["has_link_offer"]
+            and card["lowest_cents"] == card["median_cents"] == 1000 + card["id"]
+            and card["channel_count"] == 1
+            for card in cards
+        )
+        assert get(f"/v1/spu/{cards[0]['id']}", 5)["deal"] == cards[0]
         # The catalog now spans multiple default pages. Keep the same SQL
         # budget on each page and verify that no favorite is lost or repeated.
         ids = []

@@ -14,7 +14,9 @@ from app.collectors import official
 from app.pricing.kernel import relay, rounded
 
 GAMES = {
-    str(p["spec"]["steam_appid"]): p for p in PRODUCTS if p["category_key"] == "games"
+    str(p["spec"]["steam_appid"]): p
+    for p in PRODUCTS
+    if p["category_key"] == "games" and p["spec"].get("steam_appid")
 }
 
 
@@ -1173,7 +1175,10 @@ _VULTR_PLANS = {
     "vc2-2c-2gb": ("vps-vultr-vc2-2c-2gb", "vps-tier-2c-2gb"),
     "vc2-2c-4gb": ("vps-vultr-vc2-2c-4gb", "vps-tier-2c-4gb"),
     "vc2-4c-8gb": ("vps-vultr-vc2-4c-8gb", "vps-tier-4c-8gb"),
-    "vc2-6c-16gb": ("vps-tier-6c-16gb",),
+    "vc2-6c-16gb": ("vps-vultr-vc2-6c-16gb", "vps-tier-6c-16gb"),
+    "vc2-8c-32gb": ("vps-vultr-vc2-8c-32gb",),
+    "vc2-16c-64gb": ("vps-vultr-vc2-16c-64gb",),
+    "vc2-24c-96gb": ("vps-vultr-vc2-24c-96gb",),
 }
 
 
@@ -1214,7 +1219,10 @@ _LINODE_PLANS = {
     "g6-standard-1": ("vps-linode-standard-2gb", "vps-tier-1c-2gb"),
     "g6-standard-2": ("vps-linode-standard-4gb", "vps-tier-2c-4gb"),
     "g6-standard-4": ("vps-linode-standard-8gb", "vps-tier-4c-8gb"),
-    "g6-standard-6": ("vps-tier-6c-16gb",),
+    "g6-standard-6": ("vps-linode-standard-16gb", "vps-tier-6c-16gb"),
+    "g6-standard-8": ("vps-linode-standard-32gb",),
+    "g6-standard-16": ("vps-linode-standard-64gb",),
+    "g6-standard-20": ("vps-linode-standard-96gb",),
 }
 
 

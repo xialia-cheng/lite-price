@@ -383,3 +383,148 @@ def test_unknown_delivery_degrades_guest_display_but_not_healthy_official(
     by_merchant = {r["merchant_name"]: r for r in get(client, "spu/1")["quotes"]}
     assert by_merchant["official_unknown"]["degraded"] is False
     assert by_merchant["guest_unknown"]["degraded"] is True
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        None,
+        "",
+        "http://example.invalid/buy",
+        "HTTPS://example.invalid/buy",
+        "https:///missing",
+        "https://@example.invalid",
+        "https://u:p@example.invalid",
+        "https://:443/path",
+        "https://example.invalid:65536",
+        "https://example.invalid:bad",
+        "https://example.invalid/a b",
+        "https://bad_host.invalid/",
+        "https://[broken",
+        "https://[v1.example]/",
+        "https://[v1.foo.bar:xyz]/",
+        "https://example.invalid/%gg",
+        "https://example.invalid/\x99",
+        "https://example.invalid\\shop",
+        "https://example.invalid#f#g",
+    ],
+)
+def test_malformed_purchase_links_are_not_ranked(url):
+    assert not query._valid_link(url)
+
+
+def test_card_summary_and_detail_use_one_linked_winner(client, feeds, monkeypatch):
+    t = now()
+    monkeypatch.setattr("app.catalog.routes.now", lambda: t)
+    with engine.begin() as db:
+        ingest(
+            db,
+            feeds[0],
+            [
+                offer(995, "hidden", source_url=None),
+                offer(996, "userinfo", source_url="https://u:p@example.invalid"),
+                offer(997, "blank", source_url="https:///buy"),
+                offer(998, "blocked", risk_flags=["ACCOUNT"]),
+                offer(999, "flag", risk_flags=["high_risk"]),
+                offer(990, "sold", stock_status="out_of_stock"),
+                offer(1000, "unknown", delivery="unknown", warranty_days=31),
+                offer(
+                    1000,
+                    "best",
+                    delivery="cdk",
+                    warranty_days=30,
+                    source_timestamp=t - 61,
+                ),
+                offer(1000, "tie", delivery="direct", warranty_days=29),
+                offer(1001, "other", delivery="cdk", warranty_days=14),
+            ],
+            t,
+        )
+    detail = get(client, "spu/1")
+    [card] = get(client, "deals")["items"]
+    assert card == detail["deal"]
+    assert card["lowest_cents"] == detail["quotes"][0]["total_cents"] == 1000
+    assert card["median_cents"] == 1000 and card["channel_count"] == 4
+    assert card["verified_at"] == t - 61 and card["warranty_days"] == 30
+    assert card["delivery_type"] == "cdk" and card["quote_label"] == "官方基准"
+    assert card["daily_ratio"] == detail["history"]["daily_ratio"] == 1 / 30
+    assert card["has_link_offer"] and card["contains_observation"]
+    assert not card["reference_only"]
+    assert all(
+        q["source_url"] is None
+        for q in detail["quotes"]
+        if 995 <= q["total_cents"] < 1000
+    )
+    assert get(client, "deals?budget_max_cents=999")["items"] == []
+    assert all(d["id"] != 1 for d in get(client, "deals?section=high_risk")["items"])
+
+
+def test_card_freshness_label_and_health_are_not_price_filters(
+    client, feeds, monkeypatch
+):
+    t = now()
+    monkeypatch.setattr("app.catalog.routes.now", lambda: t)
+    src = feeds[1]
+    with engine.begin() as db:
+        ingest(db, src, [offer(990, "guest", delivery="unknown")], t)
+
+    def check(label, reference):
+        [card] = get(client, "deals")["items"]
+        detail = get(client, "spu/1")
+        assert detail["deal"] == card
+        assert card["has_link_offer"] and not card["contains_observation"]
+        assert card["quote_label"] == label
+        assert card["reference_only"] is detail["quotes"][0]["degraded"] is reference
+        assert card["daily_ratio"] == (None if reference else 1 / 30)
+
+    check("游客参考", True)
+    with engine.begin() as db:
+        db.execute(update(quotes).values(delivery="direct", risk_flags=["ai_reviewed"]))
+    check("AI 归并", False)
+    with engine.begin() as db:
+        db.execute(update(sources).where(sources.c.id == src.id).values(health="down"))
+    check("AI 归并", True)
+    with engine.begin() as db:
+        db.execute(
+            update(sources).where(sources.c.id == src.id).values(health="healthy")
+        )
+        db.execute(update(quotes).values(verified_at=t - 14 * 86400))
+    check("AI 归并", True)
+    with engine.begin() as db:
+        db.execute(update(quotes).values(verified_at=t - 14 * 86400 + 1))
+    check("AI 归并", False)
+
+
+def test_cards_without_a_winner_never_leak_prices(client, feeds):
+    with engine.begin() as db:
+        ingest(db, feeds[0], [offer(900, "none", source_url=None)], now())
+    assert not get(client, "deals")["items"]
+    hidden = next(
+        d for d in get(client, "deals?section=high_risk")["items"] if d["id"] == 1
+    )
+    assert (
+        hidden["lowest_cents"]
+        is hidden["median_cents"]
+        is hidden["low_30d_cents"]
+        is None
+    )
+    assert hidden["contains_observation"] and not hidden["has_link_offer"]
+    card = get(client, "spu/1")["deal"]
+    assert not card["has_link_offer"] and card["contains_observation"]
+    assert card["channel_count"] == 0
+    for key in (
+        "lowest_cents",
+        "median_cents",
+        "verified_at",
+        "warranty_days",
+        "delivery_type",
+        "quote_label",
+    ):
+        assert card[key] is None
+    high = get(client, "spu/17")["deal"]
+    assert not high["has_link_offer"] and high["contains_observation"]
+    assert high["daily_ratio"] is None
+    assert get(client, "spu/20")["deal"]["daily_ratio"] is None
+    with engine.begin() as db:
+        db.execute(update(quotes).values(stock_status="out_of_stock"))
+    assert all(d["id"] != 1 for d in get(client, "deals?section=high_risk")["items"])

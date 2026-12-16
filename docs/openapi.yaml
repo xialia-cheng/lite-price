@@ -2436,6 +2436,43 @@ components:
         currency:
           type: string
           title: Currency
+        verified_at:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Verified At
+        warranty_days:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Warranty Days
+        delivery_type:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Delivery Type
+        quote_label:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Quote Label
+        reference_only:
+          type: boolean
+          title: Reference Only
+          default: false
+        contains_observation:
+          type: boolean
+          title: Contains Observation
+          default: false
+        daily_ratio:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Daily Ratio
+        has_link_offer:
+          type: boolean
+          title: Has Link Offer
+          default: false
       required:
       - id
       - category_key

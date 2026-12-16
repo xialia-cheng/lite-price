@@ -390,7 +390,13 @@ def test_aiprice_google_name_without_slug(enabled):
     # The registry display name is also the adapter fallback when no slug exists.
     payload = {
         "items": [
-            {"product": "Google AI Pro", "lowest_cny": 88.9, "in_stock_offers": 2},
+            {
+                "product": "Google AI Pro",
+                "lowest_cny": 88.9,
+                "in_stock_offers": 2,
+                # A public link with no slug still exercises name matching.
+                "source_url": "https://example.invalid/",
+            },
             {
                 "product_key": "google-ai-pro",
                 "product": "Google AI Pro 共享账号",

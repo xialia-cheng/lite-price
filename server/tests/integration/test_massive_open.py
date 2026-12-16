@@ -1,6 +1,7 @@
 """No network: exercise startup, calendar budgets, normalization and currency policy."""
 
 import json
+from collections import Counter
 from datetime import UTC, datetime
 from decimal import Decimal
 from itertools import pairwise
@@ -139,16 +140,19 @@ def run(key):
 
 def test_porkbun_no_premium_or_coupon_or_transfer_and_fx_gate(active, monkeypatch):
     first = run("porkbun")
-    assert (first.status, first.fetched_count, first.matched_count) == ("partial", 4, 0)
+    assert (first.status, first.fetched_count, first.matched_count) == ("partial", 6, 0)
     with engine.connect() as db:
         assert db.execute(select(quotes)).first() is None
     run("frankfurter")
     monkeypatch.setattr(jobs, "now", lambda: TODAY + 86400)
     monkeypatch.setattr(adapters.Adapter, "last", {})
-    assert run("porkbun").matched_count == 4
+    assert run("porkbun").matched_count == 6
     with engine.connect() as db:
         rows = {q.spu_id: q for q in db.execute(select(quotes))}
-        assert set(rows) == {51, 52, 57, 58}
+        ai_ids = {p["id"] for p in catalogs.PRODUCTS if p["spec"].get("tld") == "ai"}
+        assert len(ai_ids) == 2
+        assert set(rows) == {51, 52, 57, 58, *ai_ids}
+        assert all(rows[sid].total_cents == 58924 for sid in ai_ids)
         assert rows[51].total_cents == 8415
         assert (
             rows[57].delivery == "domain_registration" and rows[57].total_cents == 1454
@@ -319,3 +323,67 @@ def test_cheapshark_bulk_normalization_and_store_isolation(client, monkeypatch):
             == "healthy"
         )
         assert not db.execute(select(quotes)).all()
+
+
+def test_catalog_expansion_contiguous_ids_and_exact_source_identifiers():
+    # Legacy catalog already includes 611..633 and other IDs through 763.
+    expanded = [p for p in catalogs.PRODUCTS if 764 <= p["id"] <= 875]
+    assert [p["id"] for p in expanded] == list(range(764, 876))
+    assert Counter(p["category_key"] for p in expanded) == {
+        "games": 68,
+        "vps": 8,
+        "compute": 12,
+        "domains": 24,
+    }
+    for p in expanded:
+        assert p["bindings"] and all(
+            b["product_key"] == p["key"] for b in p["bindings"]
+        )
+        if p["category_key"] == "games":
+            assert catalogs.GAMES[str(p["spec"]["steam_appid"])] == p
+            assert {b["source"] for b in p["bindings"]} == {"steam", "cheapshark"}
+    gpus = [p for p in expanded if p["category_key"] == "compute"]
+    rows = []
+    for p in gpus:
+        model, capacity = p["spec"]["gpu"].rsplit(" ", 1)
+        assert capacity.endswith("GB")
+        rows.append({"gpu_name": model, "vram_gb": int(capacity[:-2]), "price_cny": 10})
+    rows.append({"gpu_name": "A40", "vram_gb": 24, "price_cny": 1})
+    parsed = catalogs.compute(json.dumps({"offers": rows}), "https://example.org/gpu")
+    assert [r["product_key"] for _, r in parsed] == [p["key"] for p in gpus]
+
+
+def test_provider_plan_ids_preserve_existing_vps_tiers():
+    for parser, payload, expected in (
+        (
+            catalogs.vultr,
+            {
+                "plans": [
+                    {"id": f"vc2-{cores}c-{ram}gb", "type": "vc2", "monthly_cost": 10}
+                    for cores, ram in ((6, 16), (8, 32), (16, 64), (24, 96))
+                ]
+            },
+            {
+                "vps-vultr-vc2-6c-16gb",
+                "vps-vultr-vc2-8c-32gb",
+                "vps-vultr-vc2-16c-64gb",
+                "vps-vultr-vc2-24c-96gb",
+            },
+        ),
+        (
+            catalogs.linode,
+            {
+                "data": [
+                    {
+                        "id": f"g6-standard-{cores}",
+                        "class": "standard",
+                        "price": {"monthly": 10},
+                    }
+                    for cores in (6, 8, 16, 20)
+                ]
+            },
+            {f"vps-linode-standard-{ram}gb" for ram in (16, 32, 64, 96)},
+        ),
+    ):
+        parsed = parser(payload, "https://example.org/plans")
+        assert {r["product_key"] for _, r in parsed} == expected | {"vps-tier-6c-16gb"}

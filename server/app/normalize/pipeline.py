@@ -20,7 +20,14 @@ from app.core.schema import (
     spu,
     spu_daily_stats,
 )
-from app.normalize.card_terms import card_duration, exact_card_key
+from app.normalize.card_terms import (
+    IMPLICIT_MONTH,
+    MONTH_PLAN_TITLES,
+    card_duration,
+    card_title_core,
+    exact_card_key,
+    explicit_month_plan,
+)
 from app.normalize.guest_evidence import REVIEW_FLAG, eligible
 from app.normalize.policy import anchors, collection_source, market_rows
 from app.normalize.title_risk import has_credential_title, short_or_trial
@@ -51,19 +58,60 @@ def match(source, row):
     ):
         source = "dujiao_next"
     title = norm(row["title"])
+    core = card_title_core(title) if source == "aiprice" else title
+    # The aggregate feed may have a tiered URL slug under a bare brand.
+    if source == "aiprice" and core in {
+        "chatgpt",
+        "claude",
+        "cursor",
+        "gemini",
+        "googleai",
+        "gpt",
+        "grok",
+        "notion",
+        "perplexity",
+    }:
+        return None
     matches = []
     for product in PRODUCTS:
         for rule in product["bindings"]:
             if source != rule["source"]:
                 continue
+            month_titles = rule.get("monthly_plan_titles")
+            implicit = rule.get("implicit_month")
             if "product_key" in rule and rule["product_key"] == row.get("product_key"):
+                if month_titles:
+                    names = {norm(name) for name in month_titles}
+                    # A tiered slug cannot override a contradictory plan title.
+                    if core not in names and explicit_month_plan(title) not in names:
+                        return None
+                    if row.get("duration_days") not in (None, 30, "30"):
+                        return None
+                text = core if month_titles else title
+                if any(norm(w) in text for w in rule.get("exclude_keywords", ())):
+                    return None
                 return product
             if "raw_id" in rule and rule["raw_id"] == row.get("raw_id"):
                 return product
-            if (
-                rule.get("title_keywords")
-                and all(norm(w) in title for w in rule["title_keywords"])
-                and not any(norm(w) in title for w in rule.get("exclude_keywords", []))
+            if not rule.get("title_keywords"):
+                continue
+            # The two fallback rules must be disjoint: one complete bare plan
+            # name, or one complete plan name with a single monthly term.
+            if implicit:
+                wanted = core == norm("".join(rule["title_keywords"]))
+            elif month_titles:
+                wanted = explicit_month_plan(title) in {norm(n) for n in month_titles}
+            else:
+                wanted = all(norm(w) in title for w in rule["title_keywords"])
+            if (implicit or month_titles) and row.get("duration_days") not in (
+                None,
+                30,
+                "30",
+            ):
+                continue
+            text = core if implicit or month_titles else title
+            if wanted and not any(
+                norm(w) in text for w in rule.get("exclude_keywords", ())
             ):
                 matches.append(product)
     return matches[0] if len(matches) == 1 else None
@@ -254,6 +302,18 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     if warranty is not None and warranty < 7:
         flags.add("short_warranty")
     duration = product["spec"].get("duration_days")
+    reported = row.get("duration_days", duration)
+    if (
+        source.key == "aiprice"
+        and reported in (None, "30")
+        and (
+            (product["key"], card_title_core(title_fields[0])) in IMPLICIT_MONTH
+            or (product["key"], card_title_core(title_fields[0])) in MONTH_PLAN_TITLES
+            or (product["key"], explicit_month_plan(title_fields[0]))
+            in MONTH_PLAN_TITLES
+        )
+    ):
+        reported = 30
     if (
         short_or_trial(title_fields[0])
         or (
@@ -277,7 +337,7 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
                 "不含",
             )
         )
-        or (duration is not None and row.get("duration_days", duration) != duration)
+        or (duration is not None and reported != duration)
     ):
         flags.add("nonstandard")
     if row.get("is_bait"):

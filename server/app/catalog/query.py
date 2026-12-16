@@ -1,9 +1,13 @@
+import re
 from collections import defaultdict
 from datetime import datetime, timedelta
 from decimal import Decimal
+from ipaddress import IPv4Address, IPv6Address
 from statistics import median
+from typing import NamedTuple
+from urllib.parse import urlsplit
 
-from sqlalchemy import func, select
+from sqlalchemy import Row, func, select
 
 from app.core.schema import (
     app_meta,
@@ -42,6 +46,11 @@ def history_rows(db, sid):
     ).all()
 
 
+def _daily_ratio(p):
+    duration = p.spec.get("duration_days")
+    return 1 / duration if duration and duration > 0 else None
+
+
 def history(db, p, t, days, rows=None):
     if not 1 <= days <= 36500:
         error("invalid_request")
@@ -57,10 +66,7 @@ def history(db, p, t, days, rows=None):
         for r in (history_rows(db, p.id) if rows is None else rows)
         if r.date >= start and p.risk_level == "normal"
     ]
-    duration = p.spec.get("duration_days")
-    return m.History(
-        spu_id=p.id, daily_ratio=1 / duration if duration else None, points=points
-    )
+    return m.History(spu_id=p.id, daily_ratio=_daily_ratio(p), points=points)
 
 
 def offers_stmt(t):
@@ -86,17 +92,117 @@ def grouped(db, stmt):
     return groups
 
 
+# Match the Android detail mapper: a non-empty string alone does not make a
+# purchase link. Malformed URLs in old rows must not break an entire page.
+_BLOCKED = {
+    "high",
+    "high_risk",
+    "credential",
+    "credentials",
+    "shared",
+    "account",
+    "token",
+    "reference",
+}
+_BAD_URL = re.compile(r'[\s\x00-\x1f\x7f-\x9f<>"{}|\\^\x60]|%(?![0-9a-fA-F]{2})')
+_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?")
+
+
+def _valid_link(url):
+    if not url or not url.startswith("https://") or _BAD_URL.search(url):
+        return False
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname
+        if not host or parsed.username is not None or parsed.port == 0:
+            return False
+        if "#" in parsed.fragment or "[" in parsed.path or "]" in parsed.path:
+            return False
+        # urlsplit validates bracketed IPv6. A malformed authority can
+        # otherwise have a hostname in Python but no java.net.URI.host.
+        if parsed.netloc.startswith("["):
+            IPv6Address(host)
+            return bool(re.fullmatch(r"\[[^\]]+\](?::[0-9]+)?", parsed.netloc))
+        labels = host.removesuffix(".").split(".")
+        if len(labels) > 1 and labels[-1][0:1].isdigit():
+            IPv4Address(host)
+        return all(_LABEL.fullmatch(label) for label in labels)
+    except ValueError:
+        return False
+
+
+def _quote_label(row):
+    if row.price_type == "official":
+        return "官方基准"
+    if row.trust_tier == "T2" and row.price_type == "guest_display":
+        return "AI 归并" if "ai_reviewed" in row.risk_flags else "游客参考"
+    return None
+
+
+class _CardQuote(NamedTuple):
+    row: Row
+    link: str | None
+    degraded: bool
+    ranked: kernel.Quote | None
+
+    @property
+    def order(self):
+        # Health and unknown delivery are display warnings, not price filters.
+        r = self.row
+        return (
+            self.ranked is None,
+            r.total_cents,
+            self.degraded,
+            r.delivery == "unknown",
+            r.id,
+        )
+
+
+def _card_quotes(rows, t, risk):
+    for row in rows:
+        trusted = kernel.trusted(row)
+        link = None
+        if (
+            risk == "normal"
+            and trusted
+            and not any(f.casefold() in _BLOCKED for f in row.risk_flags)
+            and _valid_link(row.source_url)
+        ):
+            link = row.source_url
+        degraded = (
+            not trusted
+            or row.health != "healthy"
+            or (row.delivery == "unknown" and row.price_type != "official")
+            or row.is_outlier
+            or row.stock_status == "unknown"
+            or t - row.verified_at >= 14 * 86400
+        )
+        # rankable projects a source row into a pricing value without an id;
+        # retain the pair so two merchants at identical prices never mix fields.
+        ranked = rankable([row], t, risk) if link else []
+        yield _CardQuote(row, link, bool(degraded), ranked[0] if ranked else None)
+
+
 def deal(db, p, t, rows, past_rows=None):
-    valid = rankable(rows, t, p.risk_level)
+    cards = list(_card_quotes(rows, t, p.risk_level))
+    return _summary(
+        p, t, cards, history_rows(db, p.id) if past_rows is None else past_rows
+    )
+
+
+def _summary(p, t, cards, past_rows):
+    valid = [card for card in cards if card.ranked is not None]
+    best = min(valid, key=lambda card: card.order, default=None)
+    reference = best is not None and best.degraded
     past = [
         (
             int(datetime.fromisoformat(r.date).replace(tzinfo=ZONE).timestamp()),
             r.lowest_cents,
         )
-        for r in (history_rows(db, p.id) if past_rows is None else past_rows)
+        for r in past_rows
         if p.risk_level == "normal"
     ]
-    stats = kernel.statistics(valid, t, past)
+    stats = kernel.statistics([card.ranked for card in valid], t, past)
     return m.Deal(
         **stats,
         id=p.id,
@@ -104,8 +210,19 @@ def deal(db, p, t, rows, past_rows=None):
         category_key=p.category_key,
         risk_level=p.risk_level,
         currency="CNY",
-        attribution=" · ".join(sorted({q.attribution for q in rows if q.attribution}))
+        attribution=" · ".join(
+            sorted({c.row.attribution for c in cards if c.row.attribution})
+        )
         or None,
+        verified_at=best.row.verified_at if best else None,
+        warranty_days=best.row.warranty_days if best else None,
+        delivery_type=best.row.delivery if best else None,
+        quote_label=_quote_label(best.row) if best else None,
+        reference_only=reference,
+        contains_observation=p.risk_level == "high"
+        or any(not card.link for card in cards),
+        daily_ratio=None if reference or p.risk_level == "high" else _daily_ratio(p),
+        has_link_offer=best is not None,
     )
 
 
@@ -124,10 +241,9 @@ def deals(db, t, category, q, sort, budget, section):
         keys.update(r["key"] for r in CATEGORIES if r["parent_key"] in keys)
     out = []
     high = section == "high_risk"
-    selected = select(spu).where(
-        spu.c.status == "active",
-        spu.c.risk_level == "high" if high else spu.c.risk_level != "high",
-    )
+    selected = select(spu).where(spu.c.status == "active")
+    if not high:
+        selected = selected.where(spu.c.risk_level != "high")
     if category:
         selected = selected.where(spu.c.category_key.in_(keys))
     products = [
@@ -151,7 +267,19 @@ def deals(db, t, category, q, sort, budget, section):
         else {}
     )
     for p in products:
-        d = deal(db, p, t, quotes_by_id.get(p.id, ()), history_by_id.get(p.id, ()))
+        rows = quotes_by_id.get(p.id, ())
+        if high and p.risk_level == "normal":
+            # Older clients resolved the standard list to discover SPUs
+            # whose only offers were observations. Retain those IDs here,
+            # never their prices, and don't add expired or sold-out SPUs.
+            if not rows or not rankable(rows, t, p.risk_level):
+                continue
+            cards = list(_card_quotes(rows, t, p.risk_level))
+            if any(c.link for c in cards):
+                continue
+            d = _summary(p, t, cards, ())
+        else:
+            d = deal(db, p, t, rows, history_by_id.get(p.id, ()))
         if not high and d.lowest_cents is None:
             continue
         if budget is not None and (d.lowest_cents is None or d.lowest_cents > budget):
@@ -173,9 +301,12 @@ def detail(db, p, t, uid):
             )
         ).all()
     )
-    rows = offers(db, p, t)
+    cards = sorted(
+        _card_quotes(offers(db, p, t), t, p.risk_level), key=lambda c: c.order
+    )
     output = []
-    for row in rows:
+    for card in cards:
+        row = card.row
         fields = dict(row._mapping)
         flags = list(row.risk_flags)
         if row.is_outlier:
@@ -184,41 +315,20 @@ def detail(db, p, t, uid):
             # Existing clients recompute the minimum using link-bearing offers.
             # Expose references for inspection, without making them purchasable.
             flags.append("reference")
-        if p.risk_level == "high" or "credential" in flags or "reference" in flags:
-            fields["source_url"] = None
         fields.update(
+            source_url=card.link,
             currency="CNY",
             risk_flags=flags,
             fresh=row.ttl_expires_at > t,
-            degraded=not kernel.trusted(row)
-            or row.health != "healthy"
-            or (row.delivery == "unknown" and row.price_type != "official")
-            or row.is_outlier
-            or row.stock_status == "unknown"
-            or t - row.verified_at >= 14 * 86400,
+            degraded=card.degraded,
             my_label=labels.get(row.merchant_key),
         )
-        quote = m.Quote(**fields)
-        # Use the same eligibility as deals. Health and unknown delivery are
-        # display warnings, so prefer the healthier and delivery-known offer at an equal total.
-        eligible = bool(rankable([row], t, p.risk_level))
-        output.append(
-            (
-                (
-                    not eligible,
-                    quote.total_cents,
-                    quote.degraded,
-                    row.delivery == "unknown",
-                ),
-                quote,
-            )
-        )
-    output.sort(key=lambda item: item[0])  # Stable ties retain quote id order.
+        output.append(m.Quote(**fields))
     past = history_rows(db, p.id)
     return m.Detail(
-        deal=deal(db, p, t, rows, past),
+        deal=_summary(p, t, cards, past),
         spec=p.spec,
-        quotes=[quote for _, quote in output],
+        quotes=output,
         history=history(db, p, t, 90, past),
     )
 

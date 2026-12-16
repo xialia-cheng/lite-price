@@ -276,9 +276,9 @@ def test_compute_and_game_whitelists(feeds, monkeypatch):
     run("mofcloud")
     run("united_compute")
     steam_reqs, _ = run("steam", expected_requests=(len(GAMES) + 49) // 50)
-    assert [
-        aid for r in steam_reqs for aid in r.url.params["appids"].split(",")
-    ] == list(GAMES)
+    chunks = [r.url.params["appids"].split(",") for r in steam_reqs]
+    assert all(1 <= len(chunk) <= 50 for chunk in chunks)
+    assert [aid for chunk in chunks for aid in chunk] == list(GAMES)
     assert all(
         r.url.params["cc"] == "cn" and r.url.params["filters"] == "price_overview"
         for r in steam_reqs

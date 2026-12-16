@@ -44,6 +44,10 @@ spus:
     product_key: chatgpt-plus
   - source: dujiao_next
     product_key: chatgpt-plus
+  - source: aiprice
+    title_keywords: [ChatGPT Plus]
+    implicit_month: true
+    exclude_keywords: &monthly_exclusions [Heavy, 重度, API, 年, 季, 周, 日, 拼车, 试用, 成品号, 共享, 账号, 合租, 车位, 不含, annual, quarterly, trial]
 - id: 2
   key: claude-pro
   name: Claude Pro
@@ -87,6 +91,10 @@ spus:
     product_key: claude-pro
   - source: dujiao_next
     product_key: claude-pro
+  - source: aiprice
+    title_keywords: [Claude Pro]
+    implicit_month: true
+    exclude_keywords: *monthly_exclusions
 - id: 3
   key: cursor-pro
   name: Cursor Pro
@@ -124,6 +132,10 @@ spus:
     product_key: cursor-pro
   - source: dujiao_next
     product_key: cursor-pro
+  - source: aiprice
+    title_keywords: [Cursor Pro]
+    implicit_month: true
+    exclude_keywords: *monthly_exclusions
 - id: 4
   key: gemini-pro
   name: Google AI Pro
@@ -168,6 +180,10 @@ spus:
     product_key: gemini-pro
   - source: dujiao_next
     product_key: gemini-pro
+  - source: aiprice
+    title_keywords: [Google AI Pro]
+    implicit_month: true
+    exclude_keywords: *monthly_exclusions
 - id: 5
   key: perplexity-pro
   name: Perplexity Pro
@@ -204,6 +220,10 @@ spus:
     product_key: perplexity-pro
   - source: dujiao_next
     product_key: perplexity-pro
+  - source: aiprice
+    title_keywords: [Perplexity Pro]
+    implicit_month: true
+    exclude_keywords: *monthly_exclusions
 - id: 6
   key: baidu-svip
   name: 百度网盘超级会员
@@ -438,6 +458,10 @@ spus:
     product_key: notion-plus
   - source: kbb_xmang
     product_key: notion-plus
+  - source: aiprice
+    title_keywords: [Notion Plus]
+    implicit_month: true
+    exclude_keywords: *monthly_exclusions
 - id: 12
   key: microsoft-365
   name: Microsoft 365 个人版
@@ -1305,12 +1329,26 @@ spus:
   bindings:
   - source: aiprice
     product_key: grok-premium
+    monthly_plan_titles: [Grok Premium, Grok Plus, SuperGrok]
+    exclude_keywords: *monthly_exclusions
   - source: acg_faka
     product_key: supergrok
   - source: dujiao_next
     product_key: supergrok
   - source: kkam
     product_key: supergrok
+  - source: aiprice
+    title_keywords: [Grok Plus]
+    implicit_month: true
+    exclude_keywords: *monthly_exclusions
+  - source: aiprice
+    title_keywords: [Grok Plus, 月卡]
+    monthly_plan_titles: [Grok Plus, SuperGrok]
+    exclude_keywords: *monthly_exclusions
+  - source: aiprice
+    title_keywords: [SuperGrok]
+    implicit_month: true
+    exclude_keywords: *monthly_exclusions
 - id: 327
   key: jd-plus
   name: 京东 PLUS
@@ -7734,3 +7772,1463 @@ spus:
     edition: zhihu-yanxuan
     period: recurring
   bindings: []
+- id: 764
+  key: steam-3156770
+  name: Witchfire（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 3156770
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-3156770
+  - source: cheapshark
+    product_key: steam-3156770
+- id: 765
+  key: steam-381210
+  name: 黎明杀机（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 381210
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-381210
+  - source: cheapshark
+    product_key: steam-381210
+- id: 766
+  key: steam-270880
+  name: 美国卡车模拟（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 270880
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-270880
+  - source: cheapshark
+    product_key: steam-270880
+- id: 767
+  key: steam-3764200
+  name: 生化危机：安魂曲（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 3764200
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-3764200
+  - source: cheapshark
+    product_key: steam-3764200
+- id: 768
+  key: steam-2399830
+  name: 方舟：生存飞升（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2399830
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2399830
+  - source: cheapshark
+    product_key: steam-2399830
+- id: 769
+  key: steam-1149460
+  name: 翼星求生（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1149460
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1149460
+  - source: cheapshark
+    product_key: steam-1149460
+- id: 770
+  key: steam-3768760
+  name: 007：初露锋芒（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 3768760
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-3768760
+  - source: cheapshark
+    product_key: steam-3768760
+- id: 771
+  key: steam-1172710
+  name: 沙丘：觉醒（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1172710
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1172710
+  - source: cheapshark
+    product_key: steam-1172710
+- id: 772
+  key: steam-1151340
+  name: 辐射 76（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1151340
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1151340
+  - source: cheapshark
+    product_key: steam-1151340
+- id: 773
+  key: steam-252490
+  name: Rust（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 252490
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-252490
+  - source: cheapshark
+    product_key: steam-252490
+- id: 774
+  key: steam-1361210
+  name: 战锤 40,000：暗潮（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1361210
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1361210
+  - source: cheapshark
+    product_key: steam-1361210
+- id: 775
+  key: steam-2406770
+  name: Bodycam（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2406770
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2406770
+  - source: cheapshark
+    product_key: steam-2406770
+- id: 776
+  key: steam-3357650
+  name: PRAGMATA（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 3357650
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-3357650
+  - source: cheapshark
+    product_key: steam-3357650
+- id: 777
+  key: steam-3240220
+  name: GTA V 增强版（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 3240220
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-3240220
+  - source: cheapshark
+    product_key: steam-3240220
+- id: 778
+  key: steam-2186680
+  name: 战锤 40,000：行商浪人（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2186680
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2186680
+  - source: cheapshark
+    product_key: steam-2186680
+- id: 779
+  key: steam-2668510
+  name: 荒野大镖客：救赎（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2668510
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2668510
+  - source: cheapshark
+    product_key: steam-2668510
+- id: 780
+  key: steam-1304930
+  name: 逃生：试炼（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1304930
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1304930
+  - source: cheapshark
+    product_key: steam-1304930
+- id: 781
+  key: steam-2868840
+  name: 杀戮尖塔 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2868840
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2868840
+  - source: cheapshark
+    product_key: steam-2868840
+- id: 782
+  key: steam-2958130
+  name: 侏罗纪世界：进化 3（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2958130
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2958130
+  - source: cheapshark
+    product_key: steam-2958130
+- id: 783
+  key: steam-1190970
+  name: 房产达人 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1190970
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1190970
+  - source: cheapshark
+    product_key: steam-1190970
+- id: 784
+  key: steam-996580
+  name: Spyro Reignited Trilogy（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 996580
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-996580
+  - source: cheapshark
+    product_key: steam-996580
+- id: 785
+  key: steam-1374490
+  name: 'RuneScape: Dragonwilds（Steam 标准版）'
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1374490
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1374490
+  - source: cheapshark
+    product_key: steam-1374490
+- id: 786
+  key: steam-1384160
+  name: 罪恶装备 -奋战-（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1384160
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1384160
+  - source: cheapshark
+    product_key: steam-1384160
+- id: 787
+  key: steam-3008130
+  name: 消逝的光芒：困兽（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 3008130
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-3008130
+  - source: cheapshark
+    product_key: steam-3008130
+- id: 788
+  key: steam-1272080
+  name: 收获日 3（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1272080
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1272080
+  - source: cheapshark
+    product_key: steam-1272080
+- id: 789
+  key: steam-361420
+  name: 异星探险家（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 361420
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-361420
+  - source: cheapshark
+    product_key: steam-361420
+- id: 790
+  key: steam-518790
+  name: 猎人：荒野的召唤（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 518790
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-518790
+  - source: cheapshark
+    product_key: steam-518790
+- id: 791
+  key: steam-261550
+  name: 骑马与砍杀 2：霸主（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 261550
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-261550
+  - source: cheapshark
+    product_key: steam-261550
+- id: 792
+  key: steam-2129530
+  name: REANIMAL（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2129530
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2129530
+  - source: cheapshark
+    product_key: steam-2129530
+- id: 793
+  key: steam-1643320
+  name: 潜行者 2：切尔诺贝利之心（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1643320
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1643320
+  - source: cheapshark
+    product_key: steam-1643320
+- id: 794
+  key: steam-3159330
+  name: 刺客信条：影（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 3159330
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-3159330
+  - source: cheapshark
+    product_key: steam-3159330
+- id: 795
+  key: steam-440900
+  name: Conan Exiles Enhanced（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 440900
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-440900
+  - source: cheapshark
+    product_key: steam-440900
+- id: 796
+  key: steam-2221490
+  name: 汤姆克兰西：全境封锁 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2221490
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2221490
+  - source: cheapshark
+    product_key: steam-2221490
+- id: 797
+  key: steam-2537590
+  name: 微软模拟飞行 2024（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2537590
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2537590
+  - source: cheapshark
+    product_key: steam-2537590
+- id: 798
+  key: steam-1364780
+  name: 街头霸王 6（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1364780
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1364780
+  - source: cheapshark
+    product_key: steam-1364780
+- id: 799
+  key: steam-376210
+  name: The Isle（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 376210
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-376210
+  - source: cheapshark
+    product_key: steam-376210
+- id: 800
+  key: steam-1903340
+  name: 光与影：33号远征队（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1903340
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1903340
+  - source: cheapshark
+    product_key: steam-1903340
+- id: 801
+  key: steam-251570
+  name: 七日杀（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 251570
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-251570
+  - source: cheapshark
+    product_key: steam-251570
+- id: 802
+  key: steam-739630
+  name: 恐鬼症（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 739630
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-739630
+  - source: cheapshark
+    product_key: steam-739630
+- id: 803
+  key: steam-2183900
+  name: 战锤 40,000：星际战士 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2183900
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2183900
+  - source: cheapshark
+    product_key: steam-2183900
+- id: 804
+  key: steam-686060
+  name: 喵喵的结合（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 686060
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-686060
+  - source: cheapshark
+    product_key: steam-686060
+- id: 805
+  key: steam-1790600
+  name: 七龙珠 电光炸裂！ZERO（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1790600
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1790600
+  - source: cheapshark
+    product_key: steam-1790600
+- id: 806
+  key: steam-632360
+  name: 雨中冒险 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 632360
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-632360
+  - source: cheapshark
+    product_key: steam-632360
+- id: 807
+  key: steam-594650
+  name: 猎杀：对决 1896（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 594650
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-594650
+  - source: cheapshark
+    product_key: steam-594650
+- id: 808
+  key: steam-949230
+  name: 都市：天际线 II（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 949230
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-949230
+  - source: cheapshark
+    product_key: steam-949230
+- id: 809
+  key: steam-812140
+  name: 刺客信条：奥德赛（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 812140
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-812140
+  - source: cheapshark
+    product_key: steam-812140
+- id: 810
+  key: steam-1562430
+  name: 渔帆暗涌（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1562430
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1562430
+  - source: cheapshark
+    product_key: steam-1562430
+- id: 811
+  key: steam-2344520
+  name: 暗黑破坏神 IV（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2344520
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2344520
+  - source: cheapshark
+    product_key: steam-2344520
+- id: 812
+  key: steam-1142710
+  name: 全面战争：战锤 III（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1142710
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1142710
+  - source: cheapshark
+    product_key: steam-1142710
+- id: 813
+  key: steam-548430
+  name: 深岩银河（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 548430
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-548430
+  - source: cheapshark
+    product_key: steam-548430
+- id: 814
+  key: steam-3241660
+  name: R.E.P.O.（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 3241660
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-3241660
+  - source: cheapshark
+    product_key: steam-3241660
+- id: 815
+  key: steam-787480
+  name: 逆转裁判 123 成步堂精选集（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 787480
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-787480
+  - source: cheapshark
+    product_key: steam-787480
+- id: 816
+  key: steam-284160
+  name: BeamNG.drive（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 284160
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-284160
+  - source: cheapshark
+    product_key: steam-284160
+- id: 817
+  key: steam-3527290
+  name: PEAK（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 3527290
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-3527290
+  - source: cheapshark
+    product_key: steam-3527290
+- id: 818
+  key: steam-960090
+  name: 气球塔防 6（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 960090
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-960090
+  - source: cheapshark
+    product_key: steam-960090
+- id: 819
+  key: steam-1371980
+  name: 恶意不息（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1371980
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1371980
+  - source: cheapshark
+    product_key: steam-1371980
+- id: 820
+  key: steam-1217060
+  name: 枪火重生（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1217060
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1217060
+  - source: cheapshark
+    product_key: steam-1217060
+- id: 821
+  key: steam-311210
+  name: 使命召唤：黑色行动 III（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 311210
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-311210
+  - source: cheapshark
+    product_key: steam-311210
+- id: 822
+  key: steam-1527950
+  name: 战争传说（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1527950
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1527950
+  - source: cheapshark
+    product_key: steam-1527950
+- id: 823
+  key: steam-1778820
+  name: 铁拳 8（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1778820
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1778820
+  - source: cheapshark
+    product_key: steam-1778820
+- id: 824
+  key: steam-613100
+  name: 房产达人（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 613100
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-613100
+  - source: cheapshark
+    product_key: steam-613100
+- id: 825
+  key: steam-1501750
+  name: 堕落之主（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1501750
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1501750
+  - source: cheapshark
+    product_key: steam-1501750
+- id: 826
+  key: steam-2300320
+  name: 模拟农场 25（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2300320
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2300320
+  - source: cheapshark
+    product_key: steam-2300320
+- id: 827
+  key: steam-2688950
+  name: 过山车之星 2（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2688950
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2688950
+  - source: cheapshark
+    product_key: steam-2688950
+- id: 828
+  key: steam-1055540
+  name: A Short Hike（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 1055540
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-1055540
+  - source: cheapshark
+    product_key: steam-1055540
+- id: 829
+  key: steam-433340
+  name: 史莱姆牧场（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 433340
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-433340
+  - source: cheapshark
+    product_key: steam-433340
+- id: 830
+  key: steam-546560
+  name: 半衰期：爱莉克斯（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 546560
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-546560
+  - source: cheapshark
+    product_key: steam-546560
+- id: 831
+  key: steam-2231450
+  name: 披萨塔（Steam 标准版）
+  category_key: games
+  risk_level: normal
+  spec:
+    steam_appid: 2231450
+    platform: steam
+  bindings:
+  - source: steam
+    product_key: steam-2231450
+  - source: cheapshark
+    product_key: steam-2231450
+- id: 832
+  key: vps-vultr-vc2-6c-16gb
+  name: Vultr vc2-6c-16gb
+  category_key: vps
+  risk_level: normal
+  spec:
+    duration_days: 30
+    vcpu: 6
+    ram_gb: 16
+    disk_gb: 320
+  bindings:
+  - source: vultr
+    product_key: vps-vultr-vc2-6c-16gb
+- id: 833
+  key: vps-vultr-vc2-8c-32gb
+  name: Vultr vc2-8c-32gb
+  category_key: vps
+  risk_level: normal
+  spec:
+    duration_days: 30
+    vcpu: 8
+    ram_gb: 32
+    disk_gb: 640
+  bindings:
+  - source: vultr
+    product_key: vps-vultr-vc2-8c-32gb
+- id: 834
+  key: vps-vultr-vc2-16c-64gb
+  name: Vultr vc2-16c-64gb
+  category_key: vps
+  risk_level: normal
+  spec:
+    duration_days: 30
+    vcpu: 16
+    ram_gb: 64
+    disk_gb: 1280
+  bindings:
+  - source: vultr
+    product_key: vps-vultr-vc2-16c-64gb
+- id: 835
+  key: vps-vultr-vc2-24c-96gb
+  name: Vultr vc2-24c-96gb
+  category_key: vps
+  risk_level: normal
+  spec:
+    duration_days: 30
+    vcpu: 24
+    ram_gb: 96
+    disk_gb: 1600
+  bindings:
+  - source: vultr
+    product_key: vps-vultr-vc2-24c-96gb
+- id: 836
+  key: vps-linode-standard-16gb
+  name: Linode Standard 16GB
+  category_key: vps
+  risk_level: normal
+  spec:
+    duration_days: 30
+    vcpu: 6
+    ram_gb: 16
+    disk_gb: 320
+  bindings:
+  - source: linode
+    product_key: vps-linode-standard-16gb
+- id: 837
+  key: vps-linode-standard-32gb
+  name: Linode Standard 32GB
+  category_key: vps
+  risk_level: normal
+  spec:
+    duration_days: 30
+    vcpu: 8
+    ram_gb: 32
+    disk_gb: 640
+  bindings:
+  - source: linode
+    product_key: vps-linode-standard-32gb
+- id: 838
+  key: vps-linode-standard-64gb
+  name: Linode Standard 64GB
+  category_key: vps
+  risk_level: normal
+  spec:
+    duration_days: 30
+    vcpu: 16
+    ram_gb: 64
+    disk_gb: 1280
+  bindings:
+  - source: linode
+    product_key: vps-linode-standard-64gb
+- id: 839
+  key: vps-linode-standard-96gb
+  name: Linode Standard 96GB
+  category_key: vps
+  risk_level: normal
+  spec:
+    duration_days: 30
+    vcpu: 20
+    ram_gb: 96
+    disk_gb: 1920
+  bindings:
+  - source: linode
+    product_key: vps-linode-standard-96gb
+- id: 840
+  key: a40-48gb-hour
+  name: A40 48GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: A40 48GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: a40-48gb-hour
+- id: 841
+  key: a30-24gb-hour
+  name: A30 24GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: A30 24GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: a30-24gb-hour
+  - source: mofcloud
+    product_key: a30-24gb-hour
+- id: 842
+  key: h100-nvl-94gb-hour
+  name: H100 NVL 94GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: H100 NVL 94GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: h100-nvl-94gb-hour
+- id: 843
+  key: gh200-96gb-hour
+  name: GH200 96GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: GH200 96GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: gh200-96gb-hour
+- id: 844
+  key: p40-24gb-hour
+  name: P40 24GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: P40 24GB
+    unit: gpu_hour
+  bindings:
+  - source: mofcloud
+    product_key: p40-24gb-hour
+- id: 845
+  key: rtx3060-12gb-hour
+  name: RTX 3060 12GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: RTX 3060 12GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: rtx3060-12gb-hour
+- id: 846
+  key: rtx4070-12gb-hour
+  name: RTX 4070 12GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: RTX 4070 12GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: rtx4070-12gb-hour
+- id: 847
+  key: rtx4080-16gb-hour
+  name: RTX 4080 16GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: RTX 4080 16GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: rtx4080-16gb-hour
+- id: 848
+  key: rtx6000-ada-48gb-hour
+  name: RTX 6000 Ada 48GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: RTX 6000 Ada 48GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: rtx6000-ada-48gb-hour
+- id: 849
+  key: rtx5000-ada-32gb-hour
+  name: RTX 5000 Ada 32GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: RTX 5000 Ada 32GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: rtx5000-ada-32gb-hour
+- id: 850
+  key: rtx5070-ti-16gb-hour
+  name: RTX 5070 Ti 16GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: RTX 5070 Ti 16GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: rtx5070-ti-16gb-hour
+- id: 851
+  key: rtx3090-ti-24gb-hour
+  name: RTX 3090 Ti 24GB 单卡每小时
+  category_key: compute
+  risk_level: normal
+  spec:
+    gpu: RTX 3090 Ti 24GB
+    unit: gpu_hour
+  bindings:
+  - source: united_compute
+    product_key: rtx3090-ti-24gb-hour
+- id: 852
+  key: domain-ai-registration
+  name: .ai 普通域名新注册（年价，2年起）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: ai
+    operation: registration
+    years: 1
+    minimum_years: 2
+  bindings:
+  - source: porkbun
+    product_key: domain-ai-registration
+  - source: dnsimple
+    product_key: domain-ai-registration
+- id: 853
+  key: domain-ai-renewal
+  name: .ai 普通域名续费（年价，2年起）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: ai
+    operation: renewal
+    years: 1
+    minimum_years: 2
+  bindings:
+  - source: porkbun
+    product_key: domain-ai-renewal
+  - source: dnsimple
+    product_key: domain-ai-renewal
+- id: 854
+  key: domain-space-registration
+  name: .space 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: space
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-space-registration
+  - source: dnsimple
+    product_key: domain-space-registration
+- id: 855
+  key: domain-space-renewal
+  name: .space 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: space
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-space-renewal
+  - source: dnsimple
+    product_key: domain-space-renewal
+- id: 856
+  key: domain-studio-registration
+  name: .studio 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: studio
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-studio-registration
+  - source: dnsimple
+    product_key: domain-studio-registration
+- id: 857
+  key: domain-studio-renewal
+  name: .studio 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: studio
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-studio-renewal
+  - source: dnsimple
+    product_key: domain-studio-renewal
+- id: 858
+  key: domain-fun-registration
+  name: .fun 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: fun
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-fun-registration
+  - source: dnsimple
+    product_key: domain-fun-registration
+- id: 859
+  key: domain-fun-renewal
+  name: .fun 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: fun
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-fun-renewal
+  - source: dnsimple
+    product_key: domain-fun-renewal
+- id: 860
+  key: domain-wiki-registration
+  name: .wiki 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: wiki
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-wiki-registration
+  - source: dnsimple
+    product_key: domain-wiki-registration
+- id: 861
+  key: domain-wiki-renewal
+  name: .wiki 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: wiki
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-wiki-renewal
+  - source: dnsimple
+    product_key: domain-wiki-renewal
+- id: 862
+  key: domain-link-registration
+  name: .link 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: link
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-link-registration
+  - source: dnsimple
+    product_key: domain-link-registration
+- id: 863
+  key: domain-link-renewal
+  name: .link 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: link
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-link-renewal
+  - source: dnsimple
+    product_key: domain-link-renewal
+- id: 864
+  key: domain-design-registration
+  name: .design 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: design
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-design-registration
+  - source: dnsimple
+    product_key: domain-design-registration
+- id: 865
+  key: domain-design-renewal
+  name: .design 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: design
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-design-renewal
+  - source: dnsimple
+    product_key: domain-design-renewal
+- id: 866
+  key: domain-work-registration
+  name: .work 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: work
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-work-registration
+  - source: dnsimple
+    product_key: domain-work-registration
+- id: 867
+  key: domain-work-renewal
+  name: .work 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: work
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-work-renewal
+  - source: dnsimple
+    product_key: domain-work-renewal
+- id: 868
+  key: domain-world-registration
+  name: .world 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: world
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-world-registration
+  - source: dnsimple
+    product_key: domain-world-registration
+- id: 869
+  key: domain-world-renewal
+  name: .world 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: world
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-world-renewal
+  - source: dnsimple
+    product_key: domain-world-renewal
+- id: 870
+  key: domain-club-registration
+  name: .club 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: club
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-club-registration
+  - source: dnsimple
+    product_key: domain-club-registration
+- id: 871
+  key: domain-club-renewal
+  name: .club 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: club
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-club-renewal
+  - source: dnsimple
+    product_key: domain-club-renewal
+- id: 872
+  key: domain-one-registration
+  name: .one 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: one
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-one-registration
+  - source: dnsimple
+    product_key: domain-one-registration
+- id: 873
+  key: domain-one-renewal
+  name: .one 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: one
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-one-renewal
+  - source: dnsimple
+    product_key: domain-one-renewal
+- id: 874
+  key: domain-live-registration
+  name: .live 普通域名新注册（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: live
+    operation: registration
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-live-registration
+  - source: dnsimple
+    product_key: domain-live-registration
+- id: 875
+  key: domain-live-renewal
+  name: .live 普通域名续费（1年）
+  category_key: domains
+  risk_level: normal
+  spec:
+    tld: live
+    operation: renewal
+    years: 1
+  bindings:
+  - source: porkbun
+    product_key: domain-live-renewal
+  - source: dnsimple
+    product_key: domain-live-renewal
