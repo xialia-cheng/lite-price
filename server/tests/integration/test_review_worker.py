@@ -1,0 +1,344 @@
+"""Exercise the scheduler, a real SQLite cache and the unmodified public contract."""
+
+import json
+
+import httpx
+import pytest
+from apscheduler.schedulers.blocking import BlockingScheduler
+from pydantic import SecretStr
+from sqlalchemy import insert, select, update
+
+from app import life_deals, worker
+from app.core.config import settings
+from app.core.db import transaction
+from app.core.schema import (
+    ai_review_cache,
+    audit_log,
+    official_prices,
+    quotes,
+    raw_offers,
+    sources,
+)
+from app.core.security import now
+from app.normalize import ai_review
+from app.normalize import review_worker as job
+from app.normalize.pipeline import ingest
+
+BASE = "https://review.example/v1"
+KEY = "synthetic-review-key"
+
+
+@pytest.fixture
+def configured(client, monkeypatch):
+    monkeypatch.setattr(settings, "ai_review_enabled", True)
+    monkeypatch.setattr(settings, "ai_api_base", BASE)
+    monkeypatch.setattr(settings, "ai_api_key", SecretStr(KEY))
+    monkeypatch.setattr(settings, "ai_model", "mock")
+    monkeypatch.setattr(settings, "ai_review_batch_size", 20)
+    with transaction() as db:
+        db.execute(
+            update(sources)
+            .where(sources.c.key.in_(["xianbao", "kkam", "steam"]))
+            .values(enabled=1)
+        )
+    return client
+
+
+def source(db, key):
+    return db.execute(select(sources).where(sources.c.key == key)).one()
+
+
+def raw(db, title, currency="CNY", key="kkam"):
+    db.execute(
+        insert(raw_offers).values(
+            source_id=source(db, key).id,
+            raw_title=title,
+            raw_price_cents=314,
+            raw_payload={"currency": currency, "private": "never-export-this"},
+            normalize_status="unmatched",
+            payload_hash="raw-hash",
+            fetched_at=now(),
+        )
+    )
+
+
+def headlines(db, *titles):
+    t = now()
+    items = [
+        (
+            "life",
+            {
+                "id": f"xianbao:{i}",
+                "title": title,
+                "source_url": f"https://new.xianbao.fun/haodan/{i}.html",
+                "published_at": t - 10,
+            },
+        )
+        for i, title in enumerate(titles, 1)
+    ]
+    life_deals.replace_snapshot(db, source(db, "xianbao"), items, t)
+
+
+def decision(item):
+    reject = item["title"] == "广告" or item["source_type"] == "life_deal"
+    return {
+        "id": item["id"],
+        "verdict": "reject" if reject else "accept",
+        "suggested_spu_key": None if reject else "chatgpt-plus",
+        "category": None if reject else "subscription",
+        "reason": "advertisement" if reject else "ok",
+    }
+
+
+def inputs(req):
+    return json.loads(json.loads(req.content)["messages"][-1]["content"])["items"]
+
+
+def answer(req):
+    payload = json.dumps({"items": [decision(x) for x in reversed(inputs(req))]})
+    return httpx.Response(200, json={"choices": [{"message": {"content": payload}}]})
+
+
+def test_schedule_and_no_key(configured, monkeypatch):
+    def scheduled():
+        scheduler = BlockingScheduler()
+        worker.register_jobs(scheduler)
+        return [j for j in scheduler.get_jobs() if j.func is job.review_pending]
+
+    [scheduled_job] = scheduled()
+    assert scheduled_job.max_instances == 1 and scheduled_job.coalesce
+    monkeypatch.setattr(settings, "ai_api_key", SecretStr(""))
+    assert not scheduled()
+    job.review_pending(transport=httpx.MockTransport(lambda _: pytest.fail("No key")))
+    monkeypatch.setattr(settings, "ai_api_key", SecretStr(KEY))
+    monkeypatch.setattr(settings, "ai_review_enabled", False)
+    assert not scheduled()
+
+
+def test_review_cache_risk_etag_and_no_promotion(configured, caplog):
+    with transaction() as db:
+        raw(db, "Ｃhat GPT Plus")
+        raw(db, "chatgptplus")
+        raw(db, "chatgptplus", currency="USD")
+        raw(db, "chatgptplus", key="steam")
+        raw(db, "共享号")
+        raw(db, "成 品 号")
+        raw(db, "裸账号")
+        raw(db, "卖号")
+        raw(db, "广告")
+        raw(db, "电话 138 1234 5678")
+        raw(db, "联系 private@example.com")
+        raw(db, "访问 https://secret.example")
+        headlines(db, "CHAT GPT PLUS", "共享号")
+        # An explicit T1 offer and official anchor must never enter this lane.
+        steam = source(db, "steam")
+        ingest(
+            db,
+            steam,
+            [
+                (
+                    "quote",
+                    dict(
+                        title="official game",
+                        product_key="steam-1091500",
+                        price_cents=999,
+                    ),
+                ),
+                (
+                    "official",
+                    dict(
+                        product_key="official",
+                        region="CN",
+                        channel="official",
+                        price_minor=1300,
+                        currency="CNY",
+                    ),
+                ),
+            ],
+            now(),
+        )
+        offers = db.execute(select(quotes)).all()
+        anchors = db.execute(select(official_prices)).all()
+        assert offers and anchors
+
+    def latest(**extra):
+        return configured.get("/v1/life-deals", headers={**configured.admin, **extra})
+
+    first = latest()
+    assert len(first.json()["items"]) == 1
+    requested = []
+
+    def send(req):
+        # If HTTP ran inside a write transaction this step would deadlock.
+        worker.heartbeat()
+        requested.append(inputs(req))
+        return answer(req)
+
+    transport = httpx.MockTransport(send)
+    job.review_pending(transport=transport)
+    assert len(requested) == 1
+    batch = requested[0]
+    assert len(batch) == 5
+    assert {r["title"] for r in batch} == {"chatgptplus", "广告"}
+    assert all(set(r) == {"id", "title", "currency", "source_type"} for r in batch)
+    assert {(r["source_type"], r["currency"]) for r in batch} == {
+        ("life_deal", "XXX"),
+        ("kawang", "CNY"),
+        ("kawang", "USD"),
+        ("open_data", "CNY"),
+    }
+    second = latest(**{"If-None-Match": first.headers["etag"]})
+    assert second.status_code == 200 and second.json() == {"items": []}
+    with transaction() as db:
+        assert db.execute(select(quotes)).all() == offers
+        assert db.execute(select(official_prices)).all() == anchors
+        cache = db.execute(select(ai_review_cache)).all()
+        assert len(cache) == 5
+        suggested = next(
+            r
+            for r in cache
+            if r.content_hash
+            == ai_review.content_hash("chat GPT plus", "kawang", "CNY")
+        )
+        assert (suggested.suggested_spu_key, suggested.category) == (
+            "chatgpt-plus",
+            "subscription",
+        )
+        rejected = set(
+            db.scalars(
+                select(raw_offers.c.raw_title).where(
+                    raw_offers.c.normalize_status == "rejected"
+                )
+            )
+        )
+        assert rejected == {"成 品 号", "裸账号", "共享号", "卖号", "广告"}
+        assert all(
+            row.spu_id is None
+            for row in db.execute(
+                select(raw_offers).where(raw_offers.c.normalize_status == "unmatched")
+            )
+        )
+        headlines(db, "Chat gpt PLUS")
+        raw(db, "广 告")
+    # Snapshot replacement and a fresh unmatched row reuse the cache immediately.
+    assert latest().json()["items"] == []
+    job.review_pending(transport=transport)
+    assert len(requested) == 1
+    with transaction(False) as db:
+        assert (
+            db.scalar(
+                select(raw_offers.c.normalize_status).where(
+                    raw_offers.c.raw_title == "广 告"
+                )
+            )
+            == "rejected"
+        )
+        audit = list(
+            db.scalars(
+                select(audit_log.c.detail).where(audit_log.c.action == "ai_review")
+            )
+        )
+        assert len(audit) == 2
+        assert json.loads(audit[0])["verdicts"] == {"accept": 3, "reject": 2}
+        for forbidden in [
+            BASE,
+            KEY,
+            "chatgptplus",
+            "never-export-this",
+            "private@example.com",
+        ]:
+            assert forbidden not in "".join(audit) + caplog.text
+
+
+@pytest.mark.parametrize("failure", ["timeout", "throttle", "malformed"])
+def test_rules_survive_outage_and_retry(configured, monkeypatch, caplog, failure):
+    t = now()
+    calls = []
+
+    def fail(req):
+        calls.append(1)
+        if failure == "timeout":
+            raise httpx.ReadTimeout(BASE + KEY)
+        if failure == "throttle":
+            return httpx.Response(429, text=KEY)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": "not JSON"}}]}
+        )
+
+    with transaction() as db:
+        raw(db, "pending")
+        headlines(db, "免费早餐")
+    monkeypatch.setattr(job, "now", lambda: t)
+    for _ in range(2):
+        job.review_pending(transport=httpx.MockTransport(fail))
+    assert calls == [1]
+    with transaction(False) as db:
+        assert len(life_deals.latest(db, t)) == 1
+        assert db.execute(select(raw_offers)).one().normalize_status == "unmatched"
+        assert not db.execute(select(ai_review_cache)).all()
+        audit = db.scalar(
+            select(audit_log.c.detail).where(audit_log.c.action == "ai_review")
+        )
+        assert json.loads(audit)["fallback"]
+        assert BASE not in audit + caplog.text and KEY not in audit + caplog.text
+    monkeypatch.setattr(job, "now", lambda: t + 301)
+    job.review_pending(transport=httpx.MockTransport(answer))
+    with transaction(False) as db:
+        assert len(db.execute(select(ai_review_cache)).all()) == 2
+
+
+def test_cursor_and_batches(configured, monkeypatch):
+    monkeypatch.setattr(job, "PAGE", 2)
+    monkeypatch.setattr(settings, "ai_review_batch_size", 1)
+    with transaction() as db:
+        for title in ["A", "a", "B", "C", "D", "D"]:
+            raw(db, title)
+    batches = []
+
+    def send(req):
+        batches.append([r["title"] for r in inputs(req)])
+        return answer(req)
+
+    for _ in range(9):
+        job.review_pending(transport=httpx.MockTransport(send))
+    assert batches == [["a"], ["b"], ["c"], ["d"]]
+
+
+def test_stale_reply_cannot_overwrite_concurrent_match(configured):
+    with transaction() as db:
+        raw(db, "广告")
+
+    def send(req):
+        with transaction() as db:
+            db.execute(update(raw_offers).values(normalize_status="matched", spu_id=1))
+        return answer(req)
+
+    job.review_pending(transport=httpx.MockTransport(send))
+    with transaction(False) as db:
+        assert db.execute(select(raw_offers)).one().normalize_status == "matched"
+
+
+def test_failed_batch_rotates_and_disable_preserves_reject(configured, monkeypatch):
+    t = now()
+    monkeypatch.setattr(settings, "ai_review_batch_size", 1)
+    monkeypatch.setattr(job, "now", lambda: t)
+    with transaction() as db:
+        headlines(db, "优惠")
+        raw(db, "another")
+    requested = []
+
+    def reply(req):
+        requested.append(inputs(req)[0]["title"])
+        if len(requested) == 1:
+            return httpx.Response(200, json={})
+        return answer(req)
+
+    transport = httpx.MockTransport(reply)
+    job.review_pending(transport=transport)
+    t += 301
+    job.review_pending(transport=transport)
+    job.review_pending(transport=transport)
+    assert requested == ["优惠", "another", "优惠"]
+    monkeypatch.setattr(settings, "ai_review_enabled", False)
+    with transaction(False) as db:
+        assert not life_deals.latest(db, t)

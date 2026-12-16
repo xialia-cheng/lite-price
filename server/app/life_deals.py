@@ -9,7 +9,8 @@ from xml.etree import ElementTree
 
 from sqlalchemy import delete, insert, select
 
-from app.core.schema import life_deals, sources
+from app.core.schema import ai_review_cache, life_deals, sources
+from app.normalize.ai_review import content_hash, normalize_title
 from app.normalize.title_risk import has_credential_title
 
 API = "https://new.xianbao.fun/api/v1/"
@@ -150,7 +151,7 @@ def replace_snapshot(db, source, records, t):
     return len(rows)
 
 
-def latest(db, t):
+def active(db, t):
     c = life_deals.c
     return (
         db.execute(
@@ -174,3 +175,31 @@ def latest(db, t):
         .mappings()
         .all()
     )
+
+
+def review_key(title):
+    # Deliberately separate from open_data offers; a headline has no currency.
+    return content_hash(title, "life_deal", "XXX")
+
+
+def latest(db, t):
+    """Apply cached rejections to the current title, even after a re-fetch.
+
+    The endpoint is read-only: no model calls, and no waiting for uncached rows.
+    """
+    items = [
+        (review_key(row["title"]), row)
+        for row in active(db, t)
+        if not has_credential_title(normalize_title(row["title"]), allow_topup=False)
+    ]
+    if not items:
+        return []
+    c = ai_review_cache.c
+    denied = set(
+        db.scalars(
+            select(c.content_hash).where(
+                c.verdict == "reject", c.content_hash.in_([k for k, _ in items])
+            )
+        )
+    )
+    return [row for k, row in items if k not in denied]
