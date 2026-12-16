@@ -7,12 +7,14 @@ from urllib.parse import quote, urlsplit
 
 from app.catalog.registry import (
     ACG_FAKA_HOSTS,
+    DUJIAO_NEXT_HOSTS,
     IKUNLOVE_HOSTS,
     PUBLIC_PRODUCTS_HOSTS,
     html_search,
     validate_card_url,
 )
 from app.normalize.ai_review import normalize_title, safe_title
+from app.normalize.card_terms import card_duration
 from app.normalize.title_risk import has_credential_title
 
 from .catalogs import public_link
@@ -23,6 +25,19 @@ from .membership import (
     Storefront,
     membership_rows,
 )
+
+
+def matches_keyword(keyword, title):
+    needle = normalize_title(keyword)
+    compact = normalize_title(title)
+    aliases = {
+        "哔哩哔哩": ("b站", "bilibili"),
+        "百度网盘": ("百度云盘",),
+        "阿里云盘": ("阿里网盘",),
+    }
+    return bool(needle) and any(
+        word in compact for word in (needle, *aliases.get(needle, ()))
+    )
 
 
 def _id(value):
@@ -80,7 +95,11 @@ def _dujiao(product):
         uid = str(product["id"])
         spec = ""
         if skus:
-            if not _public(item) or item.get("is_active") is not True:
+            if (
+                not _public(item)
+                or not _guest_cny(item, assume_cny=True)
+                or item.get("is_active") is not True
+            ):
                 continue
             uid += ":" + str(item["id"])
             spec = _spec(item.get("spec_values"))
@@ -169,6 +188,7 @@ def entries(key, payload):
             cdk = bool(re.search("卡密|兑换码|激活码|cdk", title))
             if direct != cdk:
                 entry["delivery"] = "direct" if direct else "cdk"
+            entry["duration_days"] = card_duration(title)
             yield entry
 
 
@@ -255,7 +275,7 @@ def _html_entries(template, text, endpoint, keyword):
     for item in parser.rows:
         title = item["title"]
         compact = "".join(title.casefold().split())
-        if keyword.casefold() not in compact:
+        if not matches_keyword(keyword, compact):
             continue
         matched = True
         visible = [a or b for a, b in MONEY.findall(title)]
@@ -299,7 +319,7 @@ def _html_entries(template, text, endpoint, keyword):
             "url": href,
             "title": " ".join(title.strip(" ¥").split()),
             "price": item["price"],
-            "duration_days": 30 if "月付" in compact else None,
+            "duration_days": card_duration(compact),
             "stock": stock,
             "delivery": "unknown" if direct == cdk else ("direct" if direct else "cdk"),
         }
@@ -416,13 +436,18 @@ def _custom_entry(key, row, endpoint):
     return {"id": str(uid), "title": title, "price": price, "stock": stock, "url": href}
 
 
-def _ai_entries(key, payload, endpoint, keyword):
+def _candidates(key, payload, endpoint):
     if not isinstance(payload, dict) or payload.get("success", True) is not True:
         raise PublicListingsUnavailable("invalid_card_page")
     data = payload.get("data")
     layers = [payload]
     acg = key in ACG_FAKA_HOSTS
-    if acg:
+    dujiao = key in DUJIAO_NEXT_HOSTS
+    if dujiao:
+        if type(payload.get("status_code")) is not int or payload["status_code"] != 0:
+            raise PublicListingsUnavailable("invalid_card_page")
+        rows = data
+    elif acg:
         if type(payload.get("code")) is not int or payload["code"] != 200:
             raise PublicListingsUnavailable("invalid_card_page")
         rows = data
@@ -448,18 +473,26 @@ def _ai_entries(key, payload, endpoint, keyword):
     for row in rows:
         if not isinstance(row, dict):
             raise PublicListingsUnavailable("invalid_card_page")
-        # ACG uses the same yuan guest price as its existing deployment.
-        # Other APIs require explicit currency evidence in the response.
-        if not _guest_cny(*layers, row, assume_cny=acg):
+        # The curated yuan stores omit currency in their list payloads.
+        # Explicit conflicts at any level always take precedence.
+        if not _guest_cny(*layers, row, assume_cny=acg or dujiao):
             continue
-        if acg:
-            entry = next(_acg(row), None) if _public(row) else None
+        if dujiao:
+            if _public(row):
+                yield from _dujiao(row)
+        elif acg:
+            if _public(row):
+                yield from _acg(row)
         else:
-            entry = _custom_entry(key, row, endpoint)
+            yield _custom_entry(key, row, endpoint)
+
+
+def _ai_entries(key, payload, endpoint, keyword):
+    for entry in _candidates(key, payload, endpoint):
         if not entry or not entry["title"]:
             continue
         compact = normalize_title(entry["title"])
-        if normalize_title(keyword) not in compact:
+        if not matches_keyword(keyword, compact):
             # A keyword parameter silently ignored by a catalog is NOT search.
             raise PublicListingsUnavailable("unfiltered_card_page")
         if (
@@ -483,7 +516,7 @@ def _ai_entries(key, payload, endpoint, keyword):
         entry["delivery"] = (
             "unknown" if direct == cdk else ("direct" if direct else "cdk")
         )
-        entry["duration_days"] = 30 if "月付" in compact else None
+        entry["duration_days"] = card_duration(compact)
         yield entry
 
 
@@ -493,7 +526,11 @@ def collect_ai(adapter, key, urls, keywords, quality):
     endpoint = urls[0]
     validate_card_url(key, endpoint)
     unique = {}
-    for term in keywords:
+    for index, term in enumerate(keywords):
+        if adapter.remaining < adapter.attempts_per_read:
+            if quality is not None:
+                quality["skipped_keywords"] = len(keywords) - index
+            break
         payload = adapter.read(endpoint, card_keyword=term, decimal_json=True)
         for entry in _ai_entries(key, payload, endpoint, term):
             if unique.setdefault(entry["id"], entry) != entry:

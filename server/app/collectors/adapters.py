@@ -14,6 +14,13 @@ from urllib.parse import urlsplit
 import httpx
 
 from app import life_deals
+from app.catalog.card_candidates import DOMESTIC_CANDIDATES
+from app.catalog.domestic import (
+    DOMESTIC_GUEST_HOSTS,
+    DOMESTIC_POST_HOSTS,
+    EXTRA_KEYWORDS,
+    matches_term,
+)
 from app.catalog.registry import (
     ACG_FAKA_HOSTS,
     AI_CARD_HOSTS,
@@ -21,6 +28,7 @@ from app.catalog.registry import (
     CARD_PATHS,
     DIY_HOSTS,
     DIY_PATH,
+    DUJIAO_NEXT_HOSTS,
     GUEST_HOSTS,
     GUEST_SOURCES,
     HTML_CARD_HOSTS,
@@ -31,6 +39,7 @@ from app.catalog.registry import (
     relay_protocol,
     validate_card_url,
 )
+from app.collectors.official import OFFICIAL_SITES
 from app.core.config import settings
 from app.pricing.kernel import relay, rounded
 
@@ -43,7 +52,8 @@ from .membership import (
 )
 
 KKAM_URLS = {
-    key: f"https://{GUEST_HOSTS[key]}/inside/getGoods" for key in ("kkam", "kbb_xmang")
+    key: f"https://{GUEST_HOSTS[key]}/inside/getGoods"
+    for key in ("kkam", "kbb_xmang", *DOMESTIC_POST_HOSTS)
 }
 # Keep channel-specific searches small; a valid empty first page is not a failure.
 AI_CARD_KEYWORDS = (
@@ -73,7 +83,7 @@ XMANG_KEYWORDS = (
     "京东",
     "88VIP",
 )
-# Historical import retained, but both POST shops now use the domestic list.
+# Historical import retained; all POST shops use a domestic list.
 KKAM_KEYWORDS = XMANG_KEYWORDS
 # Keep the existing HTML search breadth independent from the JSON shops.
 HTML_CARD_KEYWORDS = (
@@ -90,28 +100,36 @@ HTML_CARD_KEYWORDS = (
     "Midjourney",
     "Perplexity",
 )
-POST_KEYWORDS = dict.fromkeys(KKAM_URLS.values(), XMANG_KEYWORDS)
+DOMESTIC_KEYWORDS = (*XMANG_KEYWORDS, *EXTRA_KEYWORDS)
+POST_KEYWORDS = {
+    url: DOMESTIC_KEYWORDS if key in DOMESTIC_POST_HOSTS else XMANG_KEYWORDS
+    for key, url in KKAM_URLS.items()
+}
 # Diagnostics use only public product terms, never arbitrary titles, IDs or credentials.
-KKAM_TERMS = XMANG_KEYWORDS + AI_CARD_KEYWORDS + (
-    "腾讯音乐",
-    "B站",
-    "Office",
-    "Google",
-    "VIP",
-    "Plus",
-    "Pro",
-    "Max",
-    "月卡",
-    "季卡",
-    "年卡",
-    "直充",
-    "卡密",
-    "白金",
-    "钻石",
-    "连续包月",
-    "积分",
-    "生图",
-    "基础课",
+KKAM_TERMS = (
+    XMANG_KEYWORDS
+    + AI_CARD_KEYWORDS
+    + (
+        "腾讯音乐",
+        "B站",
+        "Office",
+        "Google",
+        "VIP",
+        "Plus",
+        "Pro",
+        "Max",
+        "月卡",
+        "季卡",
+        "年卡",
+        "直充",
+        "卡密",
+        "白金",
+        "钻石",
+        "连续包月",
+        "积分",
+        "生图",
+        "基础课",
+    )
 )
 DIY_URLS = {f"https://{host}{DIY_PATH}": key for key, host in DIY_HOSTS.items()}
 # Sinan's public snapshot is ~20MB; only its fx/models sections are parsed.
@@ -150,6 +168,12 @@ def _diy_query(keyword):
         category_id="",
         gcategory_id="",
     )
+
+
+def card_terms(key):
+    if key == "dujiao_next" or AI_CARD_HOSTS.get(key) in DOMESTIC_CANDIDATES:
+        return XMANG_KEYWORDS
+    return AI_CARD_KEYWORDS
 
 
 class Adapter:
@@ -236,6 +260,7 @@ class Adapter:
         text=False,
         decimal_json=False,
         storefront=False,
+        feed=False,
     ):
         # This data-only search is the sole public POST; never post to a detail/order URL.
         if form is not None and (
@@ -251,7 +276,12 @@ class Adapter:
             if (
                 not self.guest
                 or url not in DIY_URLS
-                or diy_keyword not in XMANG_KEYWORDS
+                or diy_keyword
+                not in (
+                    DOMESTIC_KEYWORDS
+                    if DIY_URLS[url] in DOMESTIC_GUEST_HOSTS
+                    else XMANG_KEYWORDS
+                )
                 or params is not None
                 or form is not None
             ):
@@ -291,14 +321,13 @@ class Adapter:
             if (
                 not self.guest
                 or card is None
-                or card_keyword
-                not in (XMANG_KEYWORDS if card == "dujiao_next" else AI_CARD_KEYWORDS)
+                or card_keyword not in card_terms(card)
                 or form is not None
                 or params is not None
             ):
                 raise ValueError("Expected a public card keyword search")
             validate_card_url(card, url)
-            if card == "dujiao_next":
+            if card == "dujiao_next" or card in DUJIAO_NEXT_HOSTS:
                 params = {"search": card_keyword, "page": 1, "page_size": 20}
             elif card == "acg_faka" or card in ACG_FAKA_HOSTS:
                 params = {"keywords": card_keyword, "page": 1, "limit": 20}
@@ -312,7 +341,11 @@ class Adapter:
             else "application/json",
             "Accept-Encoding": "identity",
         }
-        for delay in (None,) if self.probe else RETRY_DELAYS:
+        if feed:
+            headers["Accept"] = (
+                "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"
+            )
+        for delay in (None,) if self.probe or feed else RETRY_DELAYS:
             with self._budget_lock:
                 if not self.remaining:
                     raise ValueError("Request budget exhausted")
@@ -602,14 +635,27 @@ def _kkam(adapter, key, url, quality):
     # One budget across all searches, including transport and server retries.
     adapter.remaining = min(adapter.remaining, 25)
     entries = {}
-    for keyword in _budgeted(adapter, POST_KEYWORDS[endpoint], quality):
+    domestic = key in DOMESTIC_POST_HOSTS
+    keywords = ("爱奇艺",) if domestic and adapter.probe else POST_KEYWORDS[endpoint]
+    for keyword in _budgeted(adapter, keywords, quality):
         response = adapter.read(
             endpoint,
             form=_kkam_form(keyword),
             storefront=True,
         )
         try:
+            if domestic:
+                # Never interpret an HTML login response or an unrelated catalog
+                # as verified public results from a new shop.
+                payload = response.json()
+                if not isinstance(payload, dict) or "goodsList" not in payload:
+                    raise PublicListingsUnavailable("json_no_list")
+                page = payload["goodsList"]
+                if page is not None and (not isinstance(page, list) or len(page) > 20):
+                    raise PublicListingsUnavailable("unfiltered_card_page")
             for entry in listings("kkam", response.text):
+                if domestic and not matches_term(keyword, entry["title"]):
+                    raise PublicListingsUnavailable("unfiltered_card_page")
                 if entry.get("id") not in (None, ""):
                     entries.setdefault(str(entry["id"]), entry)
         except PublicListingsUnavailable as exc:
@@ -630,7 +676,16 @@ def _kkam(adapter, key, url, quality):
                 {"term": term, "count": count} for term, count in terms.most_common(10)
             ],
         )
-    if not records:
+    return _guest_results(records, domestic and adapter.probe)
+
+
+def _guest_results(records, require_public):
+    if not records or (
+        require_public
+        and not any(
+            row.get("source_url") and not row.get("credential") for _, row in records
+        )
+    ):
         raise PublicListingsUnavailable("no_matching_products")
     return records
 
@@ -640,7 +695,11 @@ def _diy(adapter, key, urls, quality):
         raise ValueError("Unexpected DIY guest search URL")
     endpoint = urls[0]
     entries = {}
-    for keyword in _budgeted(adapter, XMANG_KEYWORDS, quality):
+    domestic = key in DOMESTIC_GUEST_HOSTS
+    terms = DOMESTIC_KEYWORDS if domestic else XMANG_KEYWORDS
+    if domestic and adapter.probe:
+        terms = ("爱奇艺",)
+    for keyword in _budgeted(adapter, terms, quality):
         response = adapter.read(endpoint, diy_keyword=keyword, storefront=True)
         try:
             envelope = response.json()
@@ -651,7 +710,11 @@ def _diy(adapter, key, urls, quality):
         data = envelope.get("data")
         if not isinstance(data, dict) or not isinstance(data.get("list"), list):
             raise PublicListingsUnavailable("diy_invalid_response")
+        if domestic and len(data["list"]) > 12:
+            raise PublicListingsUnavailable("unfiltered_card_page")
         for entry in listings(key, response.text):
+            if domestic and not matches_term(keyword, entry["title"]):
+                raise PublicListingsUnavailable("unfiltered_card_page")
             gid = entry.get("id")
             if (
                 type(gid) in (int, str)
@@ -663,27 +726,36 @@ def _diy(adapter, key, urls, quality):
     if quality is not None:
         quality["fetched"] = len(entries)
     records = list(membership_rows(key, entries.values(), endpoint))
-    if not records:
-        raise PublicListingsUnavailable("no_matching_products")
-    return records
+    return _guest_results(records, domestic and adapter.probe)
 
 
 def collect(key, urls, client, official_url="", *, quality=None, probe=False):
     adapter = Adapter(client, guest=key in GUEST_SOURCES)
+    adapter.probe = probe
+    if key in OFFICIAL_SITES:
+        if urls != [OFFICIAL_SITES[key].url]:
+            raise ValueError("Unexpected official subscription page")
+        params = {"gl": "US", "hl": "en-US"} if key == "official_google" else None
+        return list(
+            catalogs.official_plans(
+                key, adapter.read(urls[0], text=True, params=params)
+            )
+        )
     if key in HTML_CARD_HOSTS:
         return card_catalogs.collect_html(
             adapter, key, urls, HTML_CARD_KEYWORDS, quality
         )
     if key in AI_CARD_HOSTS:
-        adapter.probe = probe
-        terms = AI_CARD_KEYWORDS[:1] if probe else AI_CARD_KEYWORDS
-        return card_catalogs.collect_ai(adapter, key, urls, terms, quality)
+        terms = card_terms(key)
+        return card_catalogs.collect_ai(
+            adapter, key, urls, terms[:1] if probe else terms, quality
+        )
     if key in CARD_PATHS:
-        terms = XMANG_KEYWORDS if key == "dujiao_next" else AI_CARD_KEYWORDS
+        terms = card_terms(key)
         return card_catalogs.collect(adapter, key, urls, terms, quality)
     params = settings.collector_params.get(key, {})
     if key in life_deals.LIFE_URLS:
-        return life_deals.collect(adapter, key, urls)
+        return life_deals.collect(adapter, key, urls, quality)
     protocol = relay_protocol(key)
     if protocol == "new_api":
         return _new_api(adapter, urls, params)

@@ -59,8 +59,7 @@ def _raw_key(row):
 
 def _batch(db, t, cursor, attempted):
     # Keyset paging advances past duplicate, already reviewed and unsafe titles.
-    # The life feed itself is bounded to 100 live headlines. Review it first as
-    # its lifetime is considerably shorter than that of an unmatched raw row.
+    # life_deals.active() bounds headlines, but a full pool must not starve raw offers.
     raw = db.execute(
         _unmatched()
         .where(raw_offers.c.id > cursor)
@@ -103,7 +102,15 @@ def _batch(db, t, cursor, attempted):
     # Rotate past a malformed batch after cooldown, including short-lived
     # headlines, rather than letting one bad response starve the entire queue.
     offset = int(meta(db, OFFSET, 0)) % len(pending) if pending else 0
-    batch = (pending[offset:] + pending[:offset])[: settings.ai_review_batch_size]
+    rotated = pending[offset:] + pending[:offset]
+    size = settings.ai_review_batch_size
+    # Reserve at least half for raw offers under contention. Unused slots
+    # return to either pool. For a single slot alternate within a busy tick.
+    raw_queue = [item for item in rotated if item["source_type"] != "life_deal"]
+    life_queue = [item for item in rotated if item["source_type"] == "life_deal"]
+    reserved = (size + 1) // 2 if size > 1 else (offset + len(attempted)) % 2
+    take_raw = min(len(raw_queue), max(reserved, size - len(life_queue)))
+    batch = raw_queue[:take_raw] + life_queue[: size - take_raw]
     # Stay on this page until all misses have been handled. Subsequent ticks
     # take the next batch from the cache-filtered list, not the same prefix.
     after = (

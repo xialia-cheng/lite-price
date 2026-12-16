@@ -12,6 +12,18 @@ _CREDENTIAL_MARKERS = (
     "共享",
     "独享号",
     "拼车",
+    "合租",
+    "代下",
+    "黑卡",
+    "尼区",
+    "尼日利亚区",
+    "土区",
+    "土耳其区",
+    "印区",
+    "印度区",
+    "菲区",
+    "菲律宾区",
+    "巴基斯坦区",
     "卖号",
     "号池",
     "国内直连",
@@ -32,3 +44,14 @@ def has_credential_title(compact: str, *, allow_topup: bool = True) -> bool:
     # Break, rather than join, the surrounding text when ignoring a phrase.
     remaining = _BUYER_TOPUP.sub(" ", compact) if allow_topup else compact
     return any(word in remaining for word in _ACCOUNT_WORDS)
+
+
+# A short top-up is not proof of account resale. It is still never comparable
+# or eligible for the review queue, even when mixed with "月卡" in the title.
+_SHORT_OR_TRIAL = re.compile(
+    r"试用|体验卡|日抛|周卡|(?<![0-9])(?:1|3|7|一|三|七)[天日]|(?:单|一)日卡"
+)
+
+
+def short_or_trial(compact: str) -> bool:
+    return bool(_SHORT_OR_TRIAL.search(compact))

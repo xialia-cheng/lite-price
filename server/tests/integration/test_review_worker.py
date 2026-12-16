@@ -440,3 +440,28 @@ def test_review_cancellation_is_not_a_provider_failure(configured):
     with transaction(False) as db:
         assert not job.meta(db, job.COOLDOWN, 0)
         assert not db.execute(select(ai_review_cache)).all()
+
+
+@pytest.mark.parametrize("size", [1, 2, 5, 20])
+def test_raw_offers_keep_capacity_under_headline_burst(configured, monkeypatch, size):
+    monkeypatch.setattr(settings, "ai_review_batch_size", size)
+    with transaction() as db:
+        headlines(db, *(f"外卖优惠{i}" for i in range(40)))
+        for i in range(250):
+            raw(db, f"测试会员{i}月卡")
+    batches = []
+
+    def send(req):
+        batches.append(inputs(req))
+        return answer(req)
+
+    job.review_pending(transport=httpx.MockTransport(send))
+    assert len(batches) == job.MAX_BATCHES
+    assert all(len(batch) == size for batch in batches)
+    submitted = [item for batch in batches for item in batch]
+    assert len({item["id"] for item in submitted}) == len(submitted)
+    assert (
+        sum(item["source_type"] == "kawang" for item in submitted)
+        >= len(submitted) // 2
+    )
+    assert any(item["source_type"] == "life_deal" for item in submitted)

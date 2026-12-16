@@ -68,11 +68,14 @@ def sites(monkeypatch):
 
 
 def test_source_identity_and_no_duplicate_legacy_route(client, sites, monkeypatch):
-    assert len(registry.ACG_FAKA_HOSTS) == 30
-    assert len(registry.AI_CARD_KEYS) == len(registry.AI_CARD_HOSTS) == 33
+    from app.catalog.card_candidates import ACG_CANDIDATES, DUJIAO_CANDIDATES
+
+    total = 33 + len(ACG_CANDIDATES) + len(DUJIAO_CANDIDATES)
+    assert len(registry.ACG_FAKA_HOSTS) == 30 + len(ACG_CANDIDATES)
+    assert len(registry.AI_CARD_KEYS) == len(registry.AI_CARD_HOSTS) == total
     assert not registry.HTML_CARD_KEYS.keys() & registry.AI_CARD_KEYS.keys()
     assert registry.AI_CARD_HOSTS.keys() <= jobs.DAILY_SOURCES
-    assert len({jobs.round_key(k) for k in registry.AI_CARD_HOSTS}) == 33
+    assert len({jobs.round_key(k) for k in registry.AI_CARD_HOSTS}) == total
     monkeypatch.setattr(settings, "acg_faka_url", registry.AI_CARD_URLS[ACG])
     monkeypatch.setattr(settings, "acg_faka_currency", "CNY")
     urls = registry.endpoints()
@@ -257,15 +260,16 @@ def test_custom_catalog_requires_cny_and_never_accepts_cross_host_links(
         adapters.collect(PUBLIC, registry.endpoints()[PUBLIC], c, probe=True)
 
 
-def test_migrated_keys_retain_history_but_not_current_quotes(client, sites):
+@pytest.mark.parametrize("old_host", ["aisou.pro", "burstpro-ai.online", "98-xj.com"])
+def test_migrated_keys_retain_history_but_not_current_quotes(client, sites, old_host):
     with engine.begin() as db:
         registry.sync(db)
         old_id = db.execute(
             insert(sources).values(
-                key="card_aisou_pro",
+                key="card_" + old_host.replace(".", "_").replace("-", "_"),
                 type="kawang",
                 name="retired",
-                base_url="https://aisou.pro",
+                base_url="https://" + old_host,
                 health="healthy",
                 enabled=True,
                 schedule_tier="A",
@@ -311,3 +315,156 @@ def test_migrated_keys_retain_history_but_not_current_quotes(client, sites):
         assert not db.execute(market_rows(quotes)).all()
         assert db.scalar(select(collector_runs.c.source_id)) == old_id
         assert not db.exec_driver_sql("PRAGMA foreign_key_check").all()
+
+
+def guest_product(title):
+    return {
+        "id": 3,
+        "title": {"zh-CN": title},
+        "slug": "public-plan",
+        "purchase_type": "guest",
+        "min_purchase_quantity": 1,
+        "price_amount": "0.01",
+        "skus": [
+            {
+                "id": 7,
+                "is_active": True,
+                "price_amount": "99.98",
+                "stock_status": "in_stock",
+                "spec_values": {"时长": "月卡"},
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize("domestic", [True, False])
+def test_multisite_dujiao_keyword_probe_and_quota(client, sites, monkeypatch, domestic):
+    key = registry.AI_CARD_KEYS["burstpro-ai.online"]
+    assert key in registry.DUJIAO_NEXT_HOSTS and key in jobs.PROBE_SOURCES
+    host = registry.AI_CARD_HOSTS[key]
+    url = registry.AI_CARD_URLS[key]
+    monkeypatch.setattr(settings, "dujiao_next_currency", "CNY")
+    monkeypatch.setattr(settings, "dujiao_next_url", url)
+    assert registry.endpoints()["dujiao_next"] == []
+    assert jobs.round_key(key) == jobs.round_key("dujiao_next")
+    if domestic:
+        monkeypatch.setattr(adapters, "DOMESTIC_CANDIDATES", {host})
+    keywords = adapters.XMANG_KEYWORDS if domestic else adapters.AI_CARD_KEYWORDS
+    sent = []
+
+    def reply(request):
+        term = request.url.params["search"]
+        sent.append((term, sum(sites)))
+        assert (
+            request.url.host == host and request.url.path == "/api/v1/public/products"
+        )
+        assert dict(request.url.params) == {
+            "search": term,
+            "page": "1",
+            "page_size": "20",
+        }
+        assert not {"cookie", "authorization", "sign"} & set(request.headers)
+        rows = []
+        if term == keywords[0]:
+            product = guest_product(
+                "百度网盘超级会员直充" if domestic else "ChatGPT Plus 直充"
+            )
+            rows = [
+                product,
+                dict(product, id=4, purchase_type="member"),
+                dict(
+                    product, id=5, skus=[dict(product["skus"][0], requiresLogin=True)]
+                ),
+                dict(
+                    product, id=6, skus=[dict(product["skus"][0], currencyCode="USD")]
+                ),
+            ]
+        elif term == "哔哩哔哩":
+            rows = [dict(guest_product("Ｂ站大会员直充"), id=17)]
+        return httpx.Response(200, json={"status_code": 0, "data": rows})
+
+    jobs.run(key, httpx.MockTransport(reply))
+    assert [term for term, _ in sent] == [keywords[0]]
+    with engine.begin() as db:
+        src = db.execute(select(sources).where(sources.c.key == key)).one()
+        assert src.health == "healthy" and src.last_ok_at and src.enabled
+        row = db.execute(
+            select(raw_offers).where(raw_offers.c.source_id == src.id)
+        ).one()
+        assert (
+            row.raw_price_cents == 9998
+            and row.raw_payload["source_url"]
+            == "https://" + host + "/products/public-plan"
+        )
+    jobs.run(key, httpx.MockTransport(lambda _: pytest.fail("second daily round")))
+    monkeypatch.setattr(jobs, "now", lambda: src.last_ok_at + 86400)
+    jobs.run(key, httpx.MockTransport(reply))
+    assert tuple(term for term, _ in sent[1:]) == keywords
+    assert all(b[1] - a[1] >= 5 - 1e-9 for a, b in pairwise(sent))
+    with engine.begin() as db:
+        latest = db.execute(
+            select(collector_runs)
+            .where(collector_runs.c.source_id == src.id)
+            .order_by(collector_runs.c.started_at.desc())
+        ).first()
+        assert latest.fetched_count == (2 if domestic else 1)
+
+
+@pytest.mark.parametrize(
+    "failure", [403, 404, "ignored", "member", "no-currency-match"]
+)
+def test_new_site_single_probe_rejects_non_guest_and_unfiltered_catalog(
+    client, sites, failure
+):
+    key = registry.AI_CARD_KEYS["burstpro-ai.online"]
+    calls = []
+
+    def respond(req):
+        calls.append(req)
+        if type(failure) is int:
+            return httpx.Response(failure)
+        product = guest_product(
+            "爱奇艺月卡" if failure == "ignored" else "ChatGPT Plus 月卡"
+        )
+        if failure == "member":
+            product["purchase_type"] = "member"
+        if failure == "no-currency-match":
+            product["currency"] = "USD"
+        return httpx.Response(200, json={"status_code": 0, "data": [product]})
+
+    jobs.run(key, httpx.MockTransport(respond))
+    assert len(calls) == 1
+    with engine.begin() as db:
+        registry.sync(db)
+        src = db.execute(select(sources).where(sources.c.key == key)).one()
+        assert (
+            not src.enabled
+            and src.health == "disabled"
+            and src.last_error == "probe_unavailable"
+        )
+    jobs.run(
+        key, httpx.MockTransport(lambda _: pytest.fail("disabled source reactivated"))
+    )
+
+
+def test_json_domestic_retry_budget_and_acg_alias(sites, monkeypatch):
+    monkeypatch.setattr(adapters, "DOMESTIC_CANDIDATES", {registry.AI_CARD_HOSTS[ACG]})
+    terms = []
+
+    def respond(req):
+        term = req.url.params["keywords"]
+        terms.append(term)
+        if len(terms) % 4:
+            return httpx.Response(429)
+        rows = [product(ACG, name="B站大会员月卡直充")] if term == "哔哩哔哩" else []
+        return httpx.Response(200, json=page(ACG, rows))
+
+    quality = {}
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        rows = adapters.collect(ACG, registry.endpoints()[ACG], http, quality=quality)
+    assert len(rows) == 1 and quality["fetched"] == 1
+    assert (
+        len(terms) == 48
+        and quality["skipped_keywords"] == len(adapters.XMANG_KEYWORDS) - 12
+    )
+    assert set(terms) <= set(adapters.XMANG_KEYWORDS)

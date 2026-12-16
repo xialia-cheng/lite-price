@@ -10,11 +10,23 @@ from urllib.parse import quote, unquote_to_bytes, urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 from app.catalog.registry import PRODUCTS
+from app.collectors import official
 from app.pricing.kernel import relay, rounded
 
 GAMES = {
     str(p["spec"]["steam_appid"]): p for p in PRODUCTS if p["category_key"] == "games"
 }
+
+
+def official_plans(key, html):
+    """Explicit product identifiers only; no fuzzy match or hidden SPU creation."""
+    products = {p["key"]: p for p in PRODUCTS if p["risk_level"] == "normal"}
+    for kind, row in official.parse(key, html):
+        sku = row["product_key"]
+        product = products.get(sku)
+        expected_days = 365 if sku.endswith("-annual") else 30
+        if product and product["spec"].get("duration_days") == expected_days:
+            yield kind, row
 
 
 def number(value):

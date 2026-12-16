@@ -13,7 +13,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.core.config import public_review_ip, settings
-from app.normalize.title_risk import has_credential_title
+from app.normalize.title_risk import has_credential_title, short_or_trial
 
 # Keep a stalled system resolver out of the event loop's shutdown wait.
 _DNS = ThreadPoolExecutor(max_workers=1, thread_name_prefix="review-dns")
@@ -43,6 +43,7 @@ def safe_title(title: str) -> bool:
         and not _PRIVATE.search(compact)
         and not any(unicodedata.category(c) in ("Cc", "Cf", "Cs") for c in compact)
         and not has_credential_title(compact)
+        and not short_or_trial(compact)
     )
 
 

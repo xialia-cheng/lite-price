@@ -9,6 +9,7 @@ import httpx
 from sqlalchemy import insert, select, update
 
 from app import life_deals
+from app.catalog.domestic import DOMESTIC_GUEST_HOSTS, DOMESTIC_POST_HOSTS
 from app.catalog.registry import (
     AI_CARD_HOSTS,
     CARD_PATHS,
@@ -25,6 +26,7 @@ from app.catalog.registry import (
     sync,
     validate_card_url,
 )
+from app.collectors.official import OFFICIAL_SITES
 from app.core.config import settings
 from app.core.db import engine, transaction
 from app.core.schema import (
@@ -47,6 +49,11 @@ from .membership import PublicListingsUnavailable
 logger = logging.getLogger(__name__)
 
 KKAM_SOURCES = {"kkam"}
+PROBE_SOURCES = (
+    frozenset(AI_CARD_HOSTS)
+    | frozenset(DOMESTIC_GUEST_HOSTS)
+    | frozenset(DOMESTIC_POST_HOSTS)
+)
 
 
 def round_key(key):
@@ -64,6 +71,7 @@ def round_key(key):
 # Open/reference feeds in this batch run at most one round per site per day.
 DAILY_SOURCES = (
     set(GUEST_SOURCES)
+    | set(OFFICIAL_SITES)
     | VALIDATORS
     | REFERENCE
     | {"mofcloud", "united_compute", "genai_prices", "steam", "cheapshark", "porkbun"}
@@ -157,14 +165,16 @@ def run(key, transport=None, manual=False):
     collection_quality = (
         {}
         if key in KKAM_SOURCES
+        or key in DOMESTIC_POST_HOSTS
         or key in DIY_HOSTS
         or key in AI_CARD_HOSTS
         or key in CARD_PATHS
         or key in HTML_CARD_HOSTS
+        or key in life_deals.FEED_NAMES
         or key in {"tokenprice", "cheapshark"}
         else None
     )
-    probing = key in AI_CARD_HOSTS and src.last_ok_at is None
+    probing = key in PROBE_SOURCES and src.last_ok_at is None
     try:
         with httpx.Client(transport=transport) as client:
             records = collect(
@@ -178,11 +188,10 @@ def run(key, transport=None, manual=False):
         # A valid search is sufficient evidence of a working source, even if
         # every listing needs classification. Never retire it for a DB error.
         probing = False
-        # A valid daily deals page may contain none of our selected games.
-        no_overlap = (
-            key == "cheapshark"
-            and not records
-            and collection_quality.get("fetched", 0) > 0
+        # Valid XML may contain no offers matching the local filter.
+        no_overlap = not records and (
+            key in life_deals.LIFE_URLS
+            or (key == "cheapshark" and collection_quality.get("fetched", 0) > 0)
         )
         if not records and not no_overlap:
             raise ValueError("Empty response")
@@ -206,7 +215,9 @@ def run(key, transport=None, manual=False):
             elif (
                 src.schedule_tier == "A"
                 and key not in GUEST_SOURCES
+                and key not in OFFICIAL_SITES
                 and key != "frankfurter"
+                and key not in life_deals.LIFE_URLS
                 and t - int(meta(db, "changed:" + key, t)) >= 259200
             ):
                 reason = "开放数据连续三天未更新"
@@ -216,11 +227,16 @@ def run(key, transport=None, manual=False):
                 matched = 1
             elif key in life_deals.LIFE_URLS:
                 matched = life_deals.replace_snapshot(db, src, records, t)
+                if key in life_deals.FEED_NAMES:
+                    # A live publication with no recent discount is not an
+                    # unhealthy source. An entirely stale XML feed still is.
+                    latest_article = collection_quality["latest_publication"]
+                    no_overlap = t - 7 * life_deals.DAY < latest_article <= t + 300
             else:
                 matched = ingest(db, src, records, t, unchanged, counts=counts)
             if not meta(db, "first:" + str(src.id)):
                 set_meta(db, "first:" + str(src.id), t)
-            if key in life_deals.LIFE_URLS:
+            if key in life_deals.LIFE_URLS or key in OFFICIAL_SITES:
                 fresh, total = matched, fetched
             else:
                 table = relay_quotes if src.schedule_tier == "B" else quotes

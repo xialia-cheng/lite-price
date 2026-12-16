@@ -165,7 +165,15 @@ def test_reclassified_gid_replaces_only_its_old_exact_quote(client, monkeypatch)
     monkeypatch.setattr("app.catalog.routes.now", lambda: t)
     [(_, short)] = parse(item("百度网盘超级会员 月卡 1日", SalePrice="0.45"))
     [(_, monthly)] = parse(item("百度网盘超级会员 30天 卡密", Gid=2, SalePrice=20))
-    legacy = dict(short, duration_days=30, risk_flags=[], source_url=None)
+    # Seed a previously exact offer with the same Gid. A misleading 1日 title
+    # is now detected even when the upstream metadata claims 30 days.
+    legacy = dict(
+        short,
+        title="百度网盘超级会员 月卡",
+        duration_days=30,
+        risk_flags=[],
+        source_url=None,
+    )
     with engine.begin() as db:
         sync(db)
         source = db.execute(select(sources).where(sources.c.key == "kkam")).one()

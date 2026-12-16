@@ -261,7 +261,8 @@ def test_untrusted_replies_and_concurrent_changes_do_not_promote(enabled):
         rows = json.loads(json.loads(request.content)["messages"][-1]["content"])[
             "items"
         ]
-        assert len(rows) == 5 and "共享" not in request.content.decode()
+        assert len(rows) == 4
+        assert not any("共享" in r["title"] or "7天" in r["title"] for r in rows)
         results = [
             dict(
                 id=x["id"],
@@ -281,7 +282,7 @@ def test_untrusted_replies_and_concurrent_changes_do_not_promote(enabled):
 
     review_worker.review_pending(transport=httpx.MockTransport(respond))
     with transaction(False) as db:
-        assert len(list(db.scalars(select(ai_review_cache.c.content_hash)))) == 5
+        assert len(list(db.scalars(select(ai_review_cache.c.content_hash)))) == 4
         assert not db.execute(select(quotes)).all()
 
 

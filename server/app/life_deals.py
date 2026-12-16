@@ -7,17 +7,36 @@ from email.utils import parsedate_to_datetime
 from html import unescape
 from xml.etree import ElementTree
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, func, insert, select
 
+from app.core.config import Settings
 from app.core.schema import ai_review_cache, life_deals, sources
 from app.normalize.ai_review import content_hash, normalize_title
-from app.normalize.title_risk import has_credential_title
+from app.normalize.title_risk import has_credential_title, short_or_trial
 
 API = "https://new.xianbao.fun/api/v1/"
 RSS = "https://new.xianbao.fun/feed.php"
 ATOM = "https://www.v2ex.com/feed/free.xml"
-LIFE_URLS = {"xianbao": {API + "meta", RSS}, "v2ex_free": {ATOM}}
-# Keep the general membership fallback last; dedicated daily terms take priority.
+FEED_NAMES = {
+    "v2ex_deals": "V2EX 好物",
+    "v2ex_share": "V2EX 分享",
+    "sspai": "少数派",
+    "appinn": "小众软件",
+    "iplaysoft": "异次元软件世界",
+    "ghxi": "果核剥壳",
+    "ithome": "IT之家",
+    "ifanr": "爱范儿",
+    "xianbaoju": "线报局",
+    "kejimiaozai": "科技喵仔",
+}
+# Keep the allowlist independent of environment overrides. Operators may
+# disable a feed but cannot reroute a trusted channel to an arbitrary URL.
+LIFE_URLS = {
+    "xianbao": {API + "meta", RSS},
+    "v2ex_free": {ATOM},
+    **{k: {Settings.model_fields[k + "_url"].default} for k in FEED_NAMES},
+}
+# Public XML channels are fetched once. Only Xianbao's search API receives q.
 SEARCH_TERMS = (
     "外卖",
     "话费",
@@ -28,17 +47,74 @@ SEARCH_TERMS = (
     "淘宝",
     "优惠券",
     "云盘",
-    "VPS",
+    "打车",
+    "水电",
+    "水费",
+    "电费",
+    "咖啡",
+    "茶饮",
+    "奶茶",
+    "饮品",
+    "电影票",
+    "音乐会员",
+    "办公会员",
+    "商超",
+    "生鲜",
+    "超市",
+    "牛奶",
+    "鸡蛋",
+    "小麦粉",
+    "水果",
+    "食用油",
+    "洗衣液",
+    "纸巾",
+    "卫生巾",
+    "矿泉水",
+    "天猫",
     "会员",
+    "限免",
+    "免费领取",
+    "免费赠送",
+    "限时免费",
+    "满减",
+    "折扣",
+    "半价",
+    "优惠",
 )
+COMMON_OFFER = re.compile(
+    r"红包|满减|优惠|立减|减免|直降|返现|折扣|半价|赠送|首发价|限免|免费|"
+    r"秒杀|特价|好价|领券|补贴|福利|大促|白嫖|券后|[0-9]折|[0-9]元"
+)
+OFF_TOPIC = re.compile(
+    r"vps|gog|epic|破解|特别版|激活码交易|换号|收购|求购|求助|广告|引流"
+)
+ACTIVE_LIMIT = 40
 DAY = 86400
 # Only canonical discussion/article pages. No ads, embedded links or redirects.
+V2EX_LINK = re.compile(r"https://www\.v2ex\.com/t/([1-9][0-9]{0,17})(?:#reply[0-9]+)?")
+SLUG = r"(?!(?:ad|ads|go|jump|out|redirect|url|link)(?:/|\.))[a-z0-9][a-z0-9_-]{0,119}"
 LINKS = {
     "xianbao": re.compile(
         r"https://new\.xianbao\.fun/[a-zA-Z0-9_-]{1,50}/([1-9][0-9]{0,17})\.html"
     ),
-    "v2ex_free": re.compile(
-        r"https://www\.v2ex\.com/t/([1-9][0-9]{0,17})(?:#reply[0-9]+)?"
+    "v2ex_free": V2EX_LINK,
+    "v2ex_deals": V2EX_LINK,
+    "v2ex_share": V2EX_LINK,
+    "xianbaoju": re.compile(r"https://xianbaoju\.com/p/([1-9][0-9]{0,15})"),
+    "kejimiaozai": re.compile(
+        r"https://www\.kejimiaozai\.com/archives/([1-9][0-9]{0,12})"
+    ),
+    "sspai": re.compile(r"https://sspai\.com/post/([1-9][0-9]{0,12})"),
+    "appinn": re.compile(rf"https://www\.appinn\.com/({SLUG})/"),
+    "iplaysoft": re.compile(
+        rf"https://www\.iplaysoft\.com/({SLUG}\.html|news/[1-9][0-9]{{0,12}})"
+    ),
+    "ghxi": re.compile(rf"https://www\.ghxi\.com/({SLUG})\.html"),
+    "ithome": re.compile(
+        r"https://www\.ithome\.com/([0-9]{1,3}/[0-9]{3}/[0-9]{3})\.htm"
+    ),
+    "ifanr": re.compile(
+        r"https://www\.ifanr\.com/([1-9][0-9]{0,12})(?:\?utm_source=rss&utm_medium=rss&utm_campaign)?"
     ),
 }
 UNSAFE = re.compile(r"[<>@]|://|www\.|\b(?:cookie|password|token)\s*[:=]|1[3-9]\d{9}")
@@ -61,13 +137,15 @@ def _headline(key, row):
         not 0 < len(title) <= 180
         or any(unicodedata.category(c) in ("Cc", "Cf", "Cs") for c in title)
         or UNSAFE.search(compact)
+        or OFF_TOPIC.search(compact)
+        or (short_or_trial(compact) and ("会员" in compact or "卡" in compact))
         or has_credential_title(compact, allow_topup=False)
     ):
         return None
     return dict(
         id=f"{key}:{match[1]}",
         title=title,
-        source_url=link.partition("#")[0],
+        source_url=link.partition("#")[0].partition("?")[0],
         published_at=stamp,
     )
 
@@ -91,8 +169,7 @@ def _api_rows(adapter):
         ("feed", {"cate": "haodan", "limit": 20}),
         *(("search", {"q": term, "page": 1, "limit": 20}) for term in SEARCH_TERMS),
     ):
-        # 13 normal calls. Even if every read retries three times, stop
-        # before the optional last term instead of exhausting the 50-call cap.
+        # Reserve the entire retry allowance before starting another term.
         if adapter.remaining < adapter.attempts_per_read:
             break
         items = _data(adapter.read(API + path, params=params)).get("items")
@@ -109,13 +186,15 @@ def _xml_rows(key, body):
     if "\0" in text or re.search(r"<!\s*(?:DOCTYPE|ENTITY)", text, re.IGNORECASE):
         raise ValueError("Unsupported feed declarations")
     root = ElementTree.fromstring(text)
-    atom = key == "v2ex_free"
+    atom = key.startswith("v2ex_")
     if root.tag != ("{http://www.w3.org/2005/Atom}feed" if atom else "rss"):
         raise ValueError("Unexpected feed format")
     for item in root.findall("{*}entry" if atom else "channel/item")[:50]:
         try:
             if atom:
-                date = datetime.fromisoformat(item.findtext("{*}published"))
+                date = datetime.fromisoformat(
+                    item.findtext("{*}published") or item.findtext("{*}updated")
+                )
                 link = next(
                     (
                         e.get("href")
@@ -135,19 +214,41 @@ def _xml_rows(key, body):
         yield dict(title=item.findtext("{*}title"), url=link, published_at=stamp)
 
 
-def collect(adapter, key, urls):
+def collect(adapter, key, urls, quality=None):
     if len(urls) != 1 or urls[0] not in LIFE_URLS[key]:
         raise ValueError("Unexpected public feed URL")
     url = urls[0]
-    rows = (
-        _api_rows(adapter)
-        if url == API + "meta"
-        else _xml_rows(key, adapter.read(url, text=True, storefront=True).content)
-    )
+    xml = url != API + "meta"
+    if xml:
+        body = adapter.read(url, text=True, storefront=True, feed=True).content
+        rows = _xml_rows(key, body)
+    else:
+        rows = _api_rows(adapter)
     headlines = {}
+    last_article = 0
     for row in rows:
-        if isinstance(row, dict) and (item := _headline(key, row)):
-            headlines.setdefault(item["id"], ("life", item))
+        if not isinstance(row, dict):
+            continue
+        if xml and isinstance(row["url"], str) and LINKS[key].fullmatch(row["url"]):
+            last_article = max(last_article, row["published_at"])
+        item = _headline(key, row)
+        if not item:
+            continue
+        if xml:
+            compact = item["title"].replace(" ", "").casefold()
+            if not COMMON_OFFER.search(compact) or not any(
+                term in compact for term in SEARCH_TERMS
+            ):
+                continue
+        headlines.setdefault(item["id"], ("life", item))
+    # A parseable feed with no relevant offers is a successful empty snapshot.
+    # A changed feed layout is not: preserve the last unexpired snapshot on error.
+    if xml and not last_article:
+        raise ValueError("No canonical feed entries")
+    if xml and quality is not None:
+        quality["latest_publication"] = last_article
+    if not xml and not headlines:
+        raise ValueError("Empty public search")
     return list(headlines.values())
 
 
@@ -171,24 +272,34 @@ def replace_snapshot(db, source, records, t):
 
 def active(db, t):
     c = life_deals.c
+    # V2EX topics can move between nodes. Collapse links before bounding the
+    # pool shared by the API and the review queue.
+    live = (
+        select(
+            c.id,
+            c.title,
+            sources.c.name.label("source"),
+            c.source_url,
+            c.published_at,
+            func.row_number()
+            .over(partition_by=c.source_url, order_by=(c.published_at.desc(), c.id))
+            .label("position"),
+        )
+        .join(sources)
+        .where(
+            sources.c.enabled == 1,
+            sources.c.key.in_(LIFE_URLS),
+            c.expires_at > t,
+            c.published_at <= t,
+        )
+        .subquery()
+    ).c
     return (
         db.execute(
-            select(
-                c.id,
-                c.title,
-                sources.c.name.label("source"),
-                c.source_url,
-                c.published_at,
-            )
-            .join(sources)
-            .where(
-                sources.c.enabled == 1,
-                sources.c.key.in_(LIFE_URLS),
-                c.expires_at > t,
-                c.published_at <= t,
-            )
-            .order_by(c.published_at.desc(), c.id)
-            .limit(100)
+            select(live.id, live.title, live.source, live.source_url, live.published_at)
+            .where(live.position == 1)
+            .order_by(live.published_at.desc(), live.id)
+            .limit(ACTIVE_LIMIT)
         )
         .mappings()
         .all()

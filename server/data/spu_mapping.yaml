@@ -2,7 +2,7 @@ spus:
 - id: 1
   key: chatgpt-plus
   name: ChatGPT Plus
-  review_aliases: [gptplus, chatgptplus会员, gptplus会员]
+  review_aliases: [gptplus, chatgptplus会员, gptplus会员, chatgpt升级版plus, chatgptplus]
   category_key: subscription
   risk_level: normal
   spec:
@@ -34,7 +34,7 @@ spus:
 - id: 2
   key: claude-pro
   name: Claude Pro
-  review_aliases: [claudepro会员, claude专业版, 克劳德pro]
+  review_aliases: [claudepro会员, claude专业版, 克劳德pro, 克劳德专业版, claudepro]
   category_key: subscription
   risk_level: normal
   spec:
@@ -64,7 +64,7 @@ spus:
 - id: 3
   key: cursor-pro
   name: Cursor Pro
-  review_aliases: [cursorpro会员, cursor专业版]
+  review_aliases: [cursorpro会员, cursor专业版, cursorpro]
   category_key: subscription
   risk_level: normal
   spec:
@@ -92,7 +92,7 @@ spus:
 - id: 4
   key: gemini-pro
   name: Google AI Pro
-  review_aliases: [geminipro, geminiadvanced, googleaiadvanced, googleoneai, gemini会员, gemini高级版]
+  review_aliases: [geminipro, geminiadvanced, googleaiadvanced, googleoneai, gemini会员, gemini高级版, 谷歌ai专业版, googleaipro]
   category_key: subscription
   risk_level: normal
   spec:
@@ -122,7 +122,7 @@ spus:
 - id: 5
   key: perplexity-pro
   name: Perplexity Pro
-  review_aliases: [perplexitypro会员, perplexity专业版, pplxpro]
+  review_aliases: [perplexitypro会员, perplexity专业版, pplxpro, perplexitypro]
   category_key: subscription
   risk_level: normal
   spec:
@@ -149,6 +149,7 @@ spus:
 - id: 6
   key: baidu-svip
   name: 百度网盘超级会员
+  review_aliases: [百度网盘svip, baidunetdisksvip]
   category_key: storage
   risk_level: normal
   spec:
@@ -186,6 +187,7 @@ spus:
 - id: 7
   key: quark-vip
   name: 夸克网盘会员
+  review_aliases: [夸克网盘vip, quarkdrivevip]
   category_key: storage
   risk_level: normal
   spec:
@@ -215,6 +217,7 @@ spus:
 - id: 8
   key: aliyun-vip
   name: 阿里云盘会员
+  review_aliases: [阿里云盘vip, aliyundrivevip]
   category_key: storage
   risk_level: normal
   spec:
@@ -244,6 +247,7 @@ spus:
 - id: 9
   key: xunlei-vip
   name: 迅雷会员
+  review_aliases: [迅雷vip, xunleivip]
   category_key: storage
   risk_level: normal
   spec:
@@ -273,6 +277,7 @@ spus:
 - id: 10
   key: wps-pro
   name: WPS 超级会员 Pro
+  review_aliases: [wps超级会员pro, wpspro]
   category_key: office
   risk_level: normal
   spec:
@@ -302,7 +307,7 @@ spus:
 - id: 11
   key: notion-plus
   name: Notion Plus
-  review_aliases: [notionplus会员, notion进阶版, notion个人进阶版]
+  review_aliases: [notionplus会员, notion进阶版, notion个人进阶版, notionplus]
   category_key: office
   risk_level: normal
   spec:
@@ -329,6 +334,7 @@ spus:
 - id: 12
   key: microsoft-365
   name: Microsoft 365 个人版
+  review_aliases: [微软365个人版, microsoft365personal]
   category_key: office
   risk_level: normal
   spec:
@@ -355,6 +361,7 @@ spus:
 - id: 13
   key: bilibili
   name: 哔哩哔哩大会员
+  review_aliases: [b站大会员, bilibilipremium]
   category_key: media
   risk_level: normal
   spec:
@@ -392,6 +399,7 @@ spus:
 - id: 14
   key: iqiyi
   name: 爱奇艺黄金会员
+  review_aliases: [爱奇艺黄金vip, iqiyigoldvip]
   category_key: media
   risk_level: normal
   spec:
@@ -429,6 +437,7 @@ spus:
 - id: 15
   key: tencent-video
   name: 腾讯视频 VIP
+  review_aliases: [腾讯视频会员, tencentvideovip]
   category_key: media
   risk_level: normal
   spec:
@@ -466,6 +475,7 @@ spus:
 - id: 16
   key: youku
   name: 优酷 VIP
+  review_aliases: [优酷会员, youkuvip]
   category_key: media
   risk_level: normal
   spec:
@@ -606,7 +616,7 @@ spus:
 - id: 301
   key: chatgpt-pro
   name: ChatGPT Pro
-  review_aliases: [gptpro, chatgptpro会员, gptpro会员]
+  review_aliases: [gptpro, chatgptpro会员, gptpro会员, chatgpt专业版pro, chatgptpro]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -614,6 +624,7 @@ spus:
 - id: 302
   key: github-copilot-pro
   name: GitHub Copilot Pro
+  review_aliases: [githubcopilot专业版, githubcopilotpro]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -621,7 +632,7 @@ spus:
 - id: 303
   key: midjourney-basic
   name: Midjourney Basic
-  review_aliases: [midjourney基础版, mjbasic, mj基础版]
+  review_aliases: [midjourney基础版, mjbasic, mj基础版, midjourneybasic]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -629,7 +640,7 @@ spus:
 - id: 304
   key: perplexity-max
   name: Perplexity Max
-  review_aliases: [pplxmax]
+  review_aliases: [pplxmax, perplexity旗舰版max, perplexitymax]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -637,7 +648,7 @@ spus:
 - id: 305
   key: qq-music-green-deluxe
   name: QQ音乐绿钻豪华版
-  review_aliases: [qq音乐豪华绿钻]
+  review_aliases: [qq音乐豪华绿钻, qqmusicdeluxegreen]
   category_key: media
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -645,7 +656,7 @@ spus:
 - id: 306
   key: netease-cloud-black-vip
   name: 网易云音乐黑胶VIP
-  review_aliases: [网易云黑胶vip, 网易云音乐黑胶会员]
+  review_aliases: [网易云黑胶vip, 网易云音乐黑胶会员, neteasecloudmusicblackvip]
   category_key: media
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -653,6 +664,7 @@ spus:
 - id: 307
   key: kugou-deluxe-vip
   name: 酷狗音乐豪华VIP
+  review_aliases: [酷狗豪华vip, kugoumusicdeluxevip]
   category_key: media
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -660,6 +672,7 @@ spus:
 - id: 308
   key: kuwo-deluxe-vip
   name: 酷我音乐豪华VIP
+  review_aliases: [酷我豪华vip, kuwomusicdeluxevip]
   category_key: media
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -667,6 +680,7 @@ spus:
 - id: 309
   key: mango-tv-vip
   name: 芒果TV VIP
+  review_aliases: [芒果tv会员, mangotvvip]
   category_key: media
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -674,6 +688,7 @@ spus:
 - id: 310
   key: 115-vip
   name: 115网盘VIP
+  review_aliases: [115网盘会员, 115drivevip]
   category_key: storage
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -681,7 +696,7 @@ spus:
 - id: 311
   key: quark-svip
   name: 夸克网盘超级会员
-  review_aliases: [夸克网盘svip, 夸克svip]
+  review_aliases: [夸克网盘svip, 夸克svip, quarkdrivesvip]
   category_key: storage
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -689,6 +704,7 @@ spus:
 - id: 312
   key: baidu-wenku-vip
   name: 百度文库VIP
+  review_aliases: [百度文库会员, baiduwenkuvip]
   category_key: office
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -696,6 +712,7 @@ spus:
 - id: 313
   key: jinshan-docs-vip
   name: 金山文档会员
+  review_aliases: [金山文档vip, kdocspro]
   category_key: office
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -774,7 +791,7 @@ spus:
 - id: 323
   key: chatgpt-team
   name: ChatGPT Team
-  review_aliases: [gptteam]
+  review_aliases: [gptteam, chatgpt团队版, chatgptteam]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -782,7 +799,7 @@ spus:
 - id: 324
   key: claude-max-5x
   name: Claude Max 5x
-  review_aliases: [claudemax5倍, claude5x]
+  review_aliases: [claudemax5倍, claude5x, 克劳德max5倍, claudemax5x]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any, multiplier: 5}
@@ -791,7 +808,7 @@ spus:
 - id: 325
   key: claude-max-20x
   name: Claude Max 20x
-  review_aliases: [claudemax20倍, claude20x]
+  review_aliases: [claudemax20倍, claude20x, 克劳德max20倍, claudemax20x]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any, multiplier: 20}
@@ -799,7 +816,7 @@ spus:
 - id: 326
   key: supergrok
   name: SuperGrok
-  review_aliases: [grokplus, grokpro, grok会员, xgrok]
+  review_aliases: [grokplus, grokpro, grok会员, xgrok, supergrok]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -807,6 +824,7 @@ spus:
 - id: 327
   key: jd-plus
   name: 京东 PLUS
+  review_aliases: [京东plus会员, jdplus]
   category_key: member
   risk_level: normal
   spec: {duration_days: 365, delivery: any}
@@ -814,7 +832,7 @@ spus:
 - id: 328
   key: taobao-88vip
   name: 淘宝 88VIP
-  review_aliases: [88vip]
+  review_aliases: [88vip, 淘宝88vip, taobao88vip]
   category_key: member
   risk_level: normal
   spec: {duration_days: 365, delivery: any}
@@ -822,7 +840,7 @@ spus:
 - id: 329
   key: chatgpt-go
   name: ChatGPT Go
-  review_aliases: [gptgo, chatgptgo会员, gptgo会员]
+  review_aliases: [gptgo, chatgptgo会员, gptgo会员, chatgpt轻享版go, chatgptgo]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -830,7 +848,7 @@ spus:
 - id: 330
   key: gemini-ultra
   name: Google AI Ultra
-  review_aliases: [geminiultra, googleaiultra, geminiultra会员]
+  review_aliases: [geminiultra, googleaiultra, geminiultra会员, 谷歌ai旗舰版]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -838,7 +856,7 @@ spus:
 - id: 331
   key: cursor-ultra
   name: Cursor Ultra
-  review_aliases: [cursorultra, cursorultra会员]
+  review_aliases: [cursorultra, cursorultra会员, cursor旗舰版ultra]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -846,7 +864,7 @@ spus:
 - id: 332
   key: midjourney-standard
   name: Midjourney Standard
-  review_aliases: [midjourney标准版, mjstandard, mj标准版]
+  review_aliases: [midjourney标准版, mjstandard, mj标准版, midjourneystandard]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -854,7 +872,7 @@ spus:
 - id: 333
   key: midjourney-pro
   name: Midjourney Pro
-  review_aliases: [midjourney专业版, mjpro, mj专业版]
+  review_aliases: [midjourney专业版, mjpro, mj专业版, midjourneypro]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -862,7 +880,7 @@ spus:
 - id: 334
   key: midjourney-mega
   name: Midjourney Mega
-  review_aliases: [mjmega, midjourney旗舰版]
+  review_aliases: [mjmega, midjourney旗舰版, mj旗舰版, midjourneymega]
   category_key: subscription
   risk_level: normal
   spec: {duration_days: 30, delivery: any}
@@ -1406,3 +1424,1435 @@ spus:
   spec: {tld: dev, operation: renewal, years: 1}
   bindings:
   - {source: porkbun, product_key: domain-dev-renewal}
+
+# Distinct subscription editions. Catalog membership alone never asserts price or availability.
+- id: 401
+  key: windsurf-pro
+  name: Windsurf Pro
+  review_aliases: [windsurf专业版, windsurfpro]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 402
+  key: github-copilot-pro-plus
+  name: GitHub Copilot Pro+
+  review_aliases: [githubcopilot专业增强版, githubcopilotproplus]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 403
+  key: notion-business
+  name: Notion Business
+  review_aliases: [notion商业版, notionbusiness]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 404
+  key: notion-ai
+  name: Notion AI 附加包
+  review_aliases: [notionai附加包, notionaiaddon]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 405
+  key: iqiyi-platinum
+  name: 爱奇艺白金会员
+  review_aliases: [爱奇艺白金vip, iqiyiplatinumvip]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 406
+  key: iqiyi-diamond
+  name: 爱奇艺钻石会员
+  review_aliases: [爱奇艺钻石vip, iqiyidiamondvip]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 407
+  key: youku-svip
+  name: 优酷 SVIP
+  review_aliases: [优酷超级会员, youkusvip]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 408
+  key: mango-tv-all
+  name: 芒果TV 全屏会员
+  review_aliases: [芒果tv全屏vip, mangotvallvip]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 409
+  key: bilibili-tv-joint
+  name: 哔哩哔哩电视大会员联合会员
+  review_aliases: [b站电视联合会员, bilibilitvbundle]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 410
+  key: bilibili-tv
+  name: 哔哩哔哩电视大会员
+  review_aliases: [b站电视大会员, bilibilitvpremium]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 411
+  key: qq-music-svip
+  name: QQ音乐超级会员
+  review_aliases: [qq音乐svip, qqmusicsvip]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 412
+  key: netease-cloud-svip
+  name: 网易云音乐黑胶SVIP
+  review_aliases: [网易云黑胶svip, neteasecloudmusicblacksvip]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 413
+  key: ximalaya-vip
+  name: 喜马拉雅 VIP
+  review_aliases: [喜马拉雅会员, ximalayavip]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 414
+  key: ximalaya-svip
+  name: 喜马拉雅超级会员
+  review_aliases: [喜马拉雅svip, ximalayasvip]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 415
+  key: apple-music
+  name: Apple Music 个人版
+  review_aliases: [苹果音乐个人版, applemusicindividual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 416
+  key: apple-music-family
+  name: Apple Music 家庭版
+  review_aliases: [苹果音乐家庭版, applemusicfamily]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 417
+  key: aliyun-svip
+  name: 阿里云盘超级会员
+  review_aliases: [阿里云盘svip, aliyundrivesvip]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 418
+  key: xunlei-svip
+  name: 迅雷超级会员
+  review_aliases: [迅雷svip, xunleisvip]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 419
+  key: microsoft-365-family
+  name: Microsoft 365 家庭版
+  review_aliases: [微软365家庭版, microsoft365family]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 420
+  key: wps-premium
+  name: WPS 超级会员
+  review_aliases: [wps超级会员基础版, wpssupervip]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 421
+  key: baidu-wenku-svip
+  name: 百度文库超级会员
+  review_aliases: [百度文库svip, baiduwenkusvip]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 422
+  key: tencent-docs-vip
+  name: 腾讯文档会员
+  review_aliases: [腾讯文档vip, tencentdocsvip]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 423
+  key: meituan-vip
+  name: 美团外卖会员
+  review_aliases: [美团外卖vip, meituanwaimaivip]
+  category_key: member
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 424
+  key: eleme-vip
+  name: 饿了么超级吃货卡
+  review_aliases: [饿了么吃货卡, elemesuperfoodie]
+  category_key: member
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+
+# 年卡: no automatic conversion from the monthly quote.
+- id: 425
+  key: chatgpt-plus-annual
+  name: ChatGPT Plus 年卡
+  review_aliases: [chatgpt升级版plus年卡, chatgptplusannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: chatgpt-plus, period: annual}
+  bindings: []
+- id: 426
+  key: claude-pro-annual
+  name: Claude Pro 年卡
+  review_aliases: [克劳德专业版年卡, claudeproannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: claude-pro, period: annual}
+  bindings: []
+- id: 427
+  key: cursor-pro-annual
+  name: Cursor Pro 年卡
+  review_aliases: [cursor专业版年卡, cursorproannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: cursor-pro, period: annual}
+  bindings: []
+- id: 428
+  key: gemini-pro-annual
+  name: Google AI Pro 年卡
+  review_aliases: [谷歌ai专业版年卡, googleaiproannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: gemini-pro, period: annual}
+  bindings: []
+- id: 429
+  key: perplexity-pro-annual
+  name: Perplexity Pro 年卡
+  review_aliases: [perplexity专业版年卡, perplexityproannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: perplexity-pro, period: annual}
+  bindings: []
+- id: 430
+  key: baidu-svip-annual
+  name: 百度网盘超级会员 年卡
+  review_aliases: [百度网盘svip年卡, baidunetdisksvipannual]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: baidu-svip, period: annual}
+  bindings: []
+- id: 431
+  key: quark-vip-annual
+  name: 夸克网盘会员 年卡
+  review_aliases: [夸克网盘vip年卡, quarkdrivevipannual]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: quark-vip, period: annual}
+  bindings: []
+- id: 432
+  key: aliyun-vip-annual
+  name: 阿里云盘会员 年卡
+  review_aliases: [阿里云盘vip年卡, aliyundrivevipannual]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: aliyun-vip, period: annual}
+  bindings: []
+- id: 433
+  key: xunlei-vip-annual
+  name: 迅雷会员 年卡
+  review_aliases: [迅雷vip年卡, xunleivipannual]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: xunlei-vip, period: annual}
+  bindings: []
+- id: 434
+  key: wps-pro-annual
+  name: WPS 超级会员 Pro 年卡
+  review_aliases: [wps超级会员pro年卡, wpsproannual]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: wps-pro, period: annual}
+  bindings: []
+- id: 435
+  key: notion-plus-annual
+  name: Notion Plus 年卡
+  review_aliases: [notion进阶版年卡, notionplusannual]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: notion-plus, period: annual}
+  bindings: []
+- id: 436
+  key: microsoft-365-annual
+  name: Microsoft 365 个人版 年卡
+  review_aliases: [微软365个人版年卡, microsoft365personalannual]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: microsoft-365, period: annual}
+  bindings: []
+- id: 437
+  key: bilibili-annual
+  name: 哔哩哔哩大会员 年卡
+  review_aliases: [b站大会员年卡, bilibilipremiumannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: bilibili, period: annual}
+  bindings: []
+- id: 438
+  key: iqiyi-annual
+  name: 爱奇艺黄金会员 年卡
+  review_aliases: [爱奇艺黄金vip年卡, iqiyigoldvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: iqiyi, period: annual}
+  bindings: []
+- id: 439
+  key: tencent-video-annual
+  name: 腾讯视频 VIP 年卡
+  review_aliases: [腾讯视频会员年卡, tencentvideovipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: tencent-video, period: annual}
+  bindings: []
+- id: 440
+  key: youku-annual
+  name: 优酷 VIP 年卡
+  review_aliases: [优酷会员年卡, youkuvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: youku, period: annual}
+  bindings: []
+- id: 441
+  key: chatgpt-pro-annual
+  name: ChatGPT Pro 年卡
+  review_aliases: [chatgpt专业版pro年卡, chatgptproannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: chatgpt-pro, period: annual}
+  bindings: []
+- id: 442
+  key: github-copilot-pro-annual
+  name: GitHub Copilot Pro 年卡
+  review_aliases: [githubcopilot专业版年卡, githubcopilotproannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: github-copilot-pro, period: annual}
+  bindings: []
+- id: 443
+  key: midjourney-basic-annual
+  name: Midjourney Basic 年卡
+  review_aliases: [mj基础版年卡, midjourneybasicannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: midjourney-basic, period: annual}
+  bindings: []
+- id: 444
+  key: perplexity-max-annual
+  name: Perplexity Max 年卡
+  review_aliases: [perplexity旗舰版max年卡, perplexitymaxannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: perplexity-max, period: annual}
+  bindings: []
+- id: 445
+  key: qq-music-green-deluxe-annual
+  name: QQ音乐绿钻豪华版 年卡
+  review_aliases: [qq音乐豪华绿钻年卡, qqmusicdeluxegreenannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: qq-music-green-deluxe, period: annual}
+  bindings: []
+- id: 446
+  key: netease-cloud-black-vip-annual
+  name: 网易云音乐黑胶VIP 年卡
+  review_aliases: [网易云黑胶vip年卡, neteasecloudmusicblackvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: netease-cloud-black-vip, period: annual}
+  bindings: []
+- id: 447
+  key: kugou-deluxe-vip-annual
+  name: 酷狗音乐豪华VIP 年卡
+  review_aliases: [酷狗豪华vip年卡, kugoumusicdeluxevipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: kugou-deluxe-vip, period: annual}
+  bindings: []
+- id: 448
+  key: kuwo-deluxe-vip-annual
+  name: 酷我音乐豪华VIP 年卡
+  review_aliases: [酷我豪华vip年卡, kuwomusicdeluxevipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: kuwo-deluxe-vip, period: annual}
+  bindings: []
+- id: 449
+  key: mango-tv-vip-annual
+  name: 芒果TV VIP 年卡
+  review_aliases: [芒果tv会员年卡, mangotvvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: mango-tv-vip, period: annual}
+  bindings: []
+- id: 450
+  key: 115-vip-annual
+  name: 115网盘VIP 年卡
+  review_aliases: [115网盘会员年卡, 115drivevipannual]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: 115-vip, period: annual}
+  bindings: []
+- id: 451
+  key: quark-svip-annual
+  name: 夸克网盘超级会员 年卡
+  review_aliases: [夸克svip年卡, quarkdrivesvipannual]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: quark-svip, period: annual}
+  bindings: []
+- id: 452
+  key: baidu-wenku-vip-annual
+  name: 百度文库VIP 年卡
+  review_aliases: [百度文库会员年卡, baiduwenkuvipannual]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: baidu-wenku-vip, period: annual}
+  bindings: []
+- id: 453
+  key: jinshan-docs-vip-annual
+  name: 金山文档会员 年卡
+  review_aliases: [金山文档vip年卡, kdocsproannual]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: jinshan-docs-vip, period: annual}
+  bindings: []
+- id: 454
+  key: chatgpt-team-annual
+  name: ChatGPT Team 年卡
+  review_aliases: [chatgpt团队版年卡, chatgptteamannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: chatgpt-team, period: annual}
+  bindings: []
+- id: 455
+  key: claude-max-5x-annual
+  name: Claude Max 5x 年卡
+  review_aliases: [克劳德max5倍年卡, claudemax5xannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: claude-max-5x, period: annual}
+  bindings: []
+- id: 456
+  key: claude-max-20x-annual
+  name: Claude Max 20x 年卡
+  review_aliases: [克劳德max20倍年卡, claudemax20xannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: claude-max-20x, period: annual}
+  bindings: []
+- id: 457
+  key: supergrok-annual
+  name: SuperGrok 年卡
+  review_aliases: [grok会员年卡, supergrokannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: supergrok, period: annual}
+  bindings: []
+- id: 458
+  key: chatgpt-go-annual
+  name: ChatGPT Go 年卡
+  review_aliases: [chatgpt轻享版go年卡, chatgptgoannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: chatgpt-go, period: annual}
+  bindings: []
+- id: 459
+  key: gemini-ultra-annual
+  name: Google AI Ultra 年卡
+  review_aliases: [谷歌ai旗舰版年卡, googleaiultraannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: gemini-ultra, period: annual}
+  bindings: []
+- id: 460
+  key: cursor-ultra-annual
+  name: Cursor Ultra 年卡
+  review_aliases: [cursor旗舰版ultra年卡, cursorultraannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: cursor-ultra, period: annual}
+  bindings: []
+- id: 461
+  key: midjourney-standard-annual
+  name: Midjourney Standard 年卡
+  review_aliases: [mj标准版年卡, midjourneystandardannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: midjourney-standard, period: annual}
+  bindings: []
+- id: 462
+  key: midjourney-pro-annual
+  name: Midjourney Pro 年卡
+  review_aliases: [mj专业版年卡, midjourneyproannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: midjourney-pro, period: annual}
+  bindings: []
+- id: 463
+  key: midjourney-mega-annual
+  name: Midjourney Mega 年卡
+  review_aliases: [mj旗舰版年卡, midjourneymegaannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: midjourney-mega, period: annual}
+  bindings: []
+- id: 464
+  key: windsurf-pro-annual
+  name: Windsurf Pro 年卡
+  review_aliases: [windsurf专业版年卡, windsurfproannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: windsurf-pro, period: annual}
+  bindings: []
+- id: 465
+  key: github-copilot-pro-plus-annual
+  name: GitHub Copilot Pro+ 年卡
+  review_aliases: [githubcopilot专业增强版年卡, githubcopilotproplusannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: github-copilot-pro-plus, period: annual}
+  bindings: []
+- id: 466
+  key: notion-business-annual
+  name: Notion Business 年卡
+  review_aliases: [notion商业版年卡, notionbusinessannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: notion-business, period: annual}
+  bindings: []
+- id: 467
+  key: notion-ai-annual
+  name: Notion AI 附加包 年卡
+  review_aliases: [notionai附加包年卡, notionaiaddonannual]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: notion-ai, period: annual}
+  bindings: []
+- id: 468
+  key: iqiyi-platinum-annual
+  name: 爱奇艺白金会员 年卡
+  review_aliases: [爱奇艺白金vip年卡, iqiyiplatinumvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: iqiyi-platinum, period: annual}
+  bindings: []
+- id: 469
+  key: iqiyi-diamond-annual
+  name: 爱奇艺钻石会员 年卡
+  review_aliases: [爱奇艺钻石vip年卡, iqiyidiamondvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: iqiyi-diamond, period: annual}
+  bindings: []
+- id: 470
+  key: youku-svip-annual
+  name: 优酷 SVIP 年卡
+  review_aliases: [优酷超级会员年卡, youkusvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: youku-svip, period: annual}
+  bindings: []
+- id: 471
+  key: mango-tv-all-annual
+  name: 芒果TV 全屏会员 年卡
+  review_aliases: [芒果tv全屏vip年卡, mangotvallvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: mango-tv-all, period: annual}
+  bindings: []
+- id: 472
+  key: bilibili-tv-joint-annual
+  name: 哔哩哔哩电视大会员联合会员 年卡
+  review_aliases: [b站电视联合会员年卡, bilibilitvbundleannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: bilibili-tv-joint, period: annual}
+  bindings: []
+- id: 473
+  key: bilibili-tv-annual
+  name: 哔哩哔哩电视大会员 年卡
+  review_aliases: [b站电视大会员年卡, bilibilitvpremiumannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: bilibili-tv, period: annual}
+  bindings: []
+- id: 474
+  key: qq-music-svip-annual
+  name: QQ音乐超级会员 年卡
+  review_aliases: [qq音乐svip年卡, qqmusicsvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: qq-music-svip, period: annual}
+  bindings: []
+- id: 475
+  key: netease-cloud-svip-annual
+  name: 网易云音乐黑胶SVIP 年卡
+  review_aliases: [网易云黑胶svip年卡, neteasecloudmusicblacksvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: netease-cloud-svip, period: annual}
+  bindings: []
+- id: 476
+  key: ximalaya-vip-annual
+  name: 喜马拉雅 VIP 年卡
+  review_aliases: [喜马拉雅会员年卡, ximalayavipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: ximalaya-vip, period: annual}
+  bindings: []
+- id: 477
+  key: ximalaya-svip-annual
+  name: 喜马拉雅超级会员 年卡
+  review_aliases: [喜马拉雅svip年卡, ximalayasvipannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: ximalaya-svip, period: annual}
+  bindings: []
+- id: 478
+  key: apple-music-annual
+  name: Apple Music 个人版 年卡
+  review_aliases: [苹果音乐个人版年卡, applemusicindividualannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: apple-music, period: annual}
+  bindings: []
+- id: 479
+  key: apple-music-family-annual
+  name: Apple Music 家庭版 年卡
+  review_aliases: [苹果音乐家庭版年卡, applemusicfamilyannual]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: apple-music-family, period: annual}
+  bindings: []
+- id: 480
+  key: aliyun-svip-annual
+  name: 阿里云盘超级会员 年卡
+  review_aliases: [阿里云盘svip年卡, aliyundrivesvipannual]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: aliyun-svip, period: annual}
+  bindings: []
+- id: 481
+  key: xunlei-svip-annual
+  name: 迅雷超级会员 年卡
+  review_aliases: [迅雷svip年卡, xunleisvipannual]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: xunlei-svip, period: annual}
+  bindings: []
+- id: 482
+  key: microsoft-365-family-annual
+  name: Microsoft 365 家庭版 年卡
+  review_aliases: [微软365家庭版年卡, microsoft365familyannual]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: microsoft-365-family, period: annual}
+  bindings: []
+- id: 483
+  key: wps-premium-annual
+  name: WPS 超级会员 年卡
+  review_aliases: [wps超级会员基础版年卡, wpssupervipannual]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: wps-premium, period: annual}
+  bindings: []
+- id: 484
+  key: baidu-wenku-svip-annual
+  name: 百度文库超级会员 年卡
+  review_aliases: [百度文库svip年卡, baiduwenkusvipannual]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: baidu-wenku-svip, period: annual}
+  bindings: []
+- id: 485
+  key: tencent-docs-vip-annual
+  name: 腾讯文档会员 年卡
+  review_aliases: [腾讯文档vip年卡, tencentdocsvipannual]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: tencent-docs-vip, period: annual}
+  bindings: []
+- id: 486
+  key: meituan-vip-annual
+  name: 美团外卖会员 年卡
+  review_aliases: [美团外卖vip年卡, meituanwaimaivipannual]
+  category_key: member
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: meituan-vip, period: annual}
+  bindings: []
+- id: 487
+  key: eleme-vip-annual
+  name: 饿了么超级吃货卡 年卡
+  review_aliases: [饿了么吃货卡年卡, elemesuperfoodieannual]
+  category_key: member
+  risk_level: normal
+  spec: {duration_days: 365, delivery: any, edition: eleme-vip, period: annual}
+  bindings: []
+
+# 季卡: no automatic conversion from the monthly quote.
+- id: 488
+  key: chatgpt-plus-quarterly
+  name: ChatGPT Plus 季卡
+  review_aliases: [chatgpt升级版plus季卡, chatgptplusquarterly]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: chatgpt-plus, period: quarterly}
+  bindings: []
+- id: 489
+  key: claude-pro-quarterly
+  name: Claude Pro 季卡
+  review_aliases: [克劳德专业版季卡, claudeproquarterly]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: claude-pro, period: quarterly}
+  bindings: []
+- id: 490
+  key: cursor-pro-quarterly
+  name: Cursor Pro 季卡
+  review_aliases: [cursor专业版季卡, cursorproquarterly]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: cursor-pro, period: quarterly}
+  bindings: []
+- id: 491
+  key: gemini-pro-quarterly
+  name: Google AI Pro 季卡
+  review_aliases: [谷歌ai专业版季卡, googleaiproquarterly]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: gemini-pro, period: quarterly}
+  bindings: []
+- id: 492
+  key: perplexity-pro-quarterly
+  name: Perplexity Pro 季卡
+  review_aliases: [perplexity专业版季卡, perplexityproquarterly]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: perplexity-pro, period: quarterly}
+  bindings: []
+- id: 493
+  key: baidu-svip-quarterly
+  name: 百度网盘超级会员 季卡
+  review_aliases: [百度网盘svip季卡, baidunetdisksvipquarterly]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: baidu-svip, period: quarterly}
+  bindings: []
+- id: 494
+  key: quark-vip-quarterly
+  name: 夸克网盘会员 季卡
+  review_aliases: [夸克网盘vip季卡, quarkdrivevipquarterly]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: quark-vip, period: quarterly}
+  bindings: []
+- id: 495
+  key: aliyun-vip-quarterly
+  name: 阿里云盘会员 季卡
+  review_aliases: [阿里云盘vip季卡, aliyundrivevipquarterly]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: aliyun-vip, period: quarterly}
+  bindings: []
+- id: 496
+  key: xunlei-vip-quarterly
+  name: 迅雷会员 季卡
+  review_aliases: [迅雷vip季卡, xunleivipquarterly]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: xunlei-vip, period: quarterly}
+  bindings: []
+- id: 497
+  key: wps-pro-quarterly
+  name: WPS 超级会员 Pro 季卡
+  review_aliases: [wps超级会员pro季卡, wpsproquarterly]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: wps-pro, period: quarterly}
+  bindings: []
+- id: 498
+  key: notion-plus-quarterly
+  name: Notion Plus 季卡
+  review_aliases: [notion进阶版季卡, notionplusquarterly]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: notion-plus, period: quarterly}
+  bindings: []
+- id: 499
+  key: microsoft-365-quarterly
+  name: Microsoft 365 个人版 季卡
+  review_aliases: [微软365个人版季卡, microsoft365personalquarterly]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: microsoft-365, period: quarterly}
+  bindings: []
+- id: 500
+  key: bilibili-quarterly
+  name: 哔哩哔哩大会员 季卡
+  review_aliases: [b站大会员季卡, bilibilipremiumquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: bilibili, period: quarterly}
+  bindings: []
+- id: 501
+  key: iqiyi-quarterly
+  name: 爱奇艺黄金会员 季卡
+  review_aliases: [爱奇艺黄金vip季卡, iqiyigoldvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: iqiyi, period: quarterly}
+  bindings: []
+- id: 502
+  key: tencent-video-quarterly
+  name: 腾讯视频 VIP 季卡
+  review_aliases: [腾讯视频会员季卡, tencentvideovipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: tencent-video, period: quarterly}
+  bindings: []
+- id: 503
+  key: youku-quarterly
+  name: 优酷 VIP 季卡
+  review_aliases: [优酷会员季卡, youkuvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: youku, period: quarterly}
+  bindings: []
+- id: 504
+  key: chatgpt-pro-quarterly
+  name: ChatGPT Pro 季卡
+  review_aliases: [chatgpt专业版pro季卡, chatgptproquarterly]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: chatgpt-pro, period: quarterly}
+  bindings: []
+- id: 505
+  key: qq-music-green-deluxe-quarterly
+  name: QQ音乐绿钻豪华版 季卡
+  review_aliases: [qq音乐豪华绿钻季卡, qqmusicdeluxegreenquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: qq-music-green-deluxe, period: quarterly}
+  bindings: []
+- id: 506
+  key: netease-cloud-black-vip-quarterly
+  name: 网易云音乐黑胶VIP 季卡
+  review_aliases: [网易云黑胶vip季卡, neteasecloudmusicblackvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: netease-cloud-black-vip, period: quarterly}
+  bindings: []
+- id: 507
+  key: kugou-deluxe-vip-quarterly
+  name: 酷狗音乐豪华VIP 季卡
+  review_aliases: [酷狗豪华vip季卡, kugoumusicdeluxevipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: kugou-deluxe-vip, period: quarterly}
+  bindings: []
+- id: 508
+  key: kuwo-deluxe-vip-quarterly
+  name: 酷我音乐豪华VIP 季卡
+  review_aliases: [酷我豪华vip季卡, kuwomusicdeluxevipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: kuwo-deluxe-vip, period: quarterly}
+  bindings: []
+- id: 509
+  key: mango-tv-vip-quarterly
+  name: 芒果TV VIP 季卡
+  review_aliases: [芒果tv会员季卡, mangotvvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: mango-tv-vip, period: quarterly}
+  bindings: []
+- id: 510
+  key: 115-vip-quarterly
+  name: 115网盘VIP 季卡
+  review_aliases: [115网盘会员季卡, 115drivevipquarterly]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: 115-vip, period: quarterly}
+  bindings: []
+- id: 511
+  key: quark-svip-quarterly
+  name: 夸克网盘超级会员 季卡
+  review_aliases: [夸克svip季卡, quarkdrivesvipquarterly]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: quark-svip, period: quarterly}
+  bindings: []
+- id: 512
+  key: baidu-wenku-vip-quarterly
+  name: 百度文库VIP 季卡
+  review_aliases: [百度文库会员季卡, baiduwenkuvipquarterly]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: baidu-wenku-vip, period: quarterly}
+  bindings: []
+- id: 513
+  key: jinshan-docs-vip-quarterly
+  name: 金山文档会员 季卡
+  review_aliases: [金山文档vip季卡, kdocsproquarterly]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: jinshan-docs-vip, period: quarterly}
+  bindings: []
+- id: 514
+  key: iqiyi-platinum-quarterly
+  name: 爱奇艺白金会员 季卡
+  review_aliases: [爱奇艺白金vip季卡, iqiyiplatinumvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: iqiyi-platinum, period: quarterly}
+  bindings: []
+- id: 515
+  key: iqiyi-diamond-quarterly
+  name: 爱奇艺钻石会员 季卡
+  review_aliases: [爱奇艺钻石vip季卡, iqiyidiamondvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: iqiyi-diamond, period: quarterly}
+  bindings: []
+- id: 516
+  key: youku-svip-quarterly
+  name: 优酷 SVIP 季卡
+  review_aliases: [优酷超级会员季卡, youkusvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: youku-svip, period: quarterly}
+  bindings: []
+- id: 517
+  key: mango-tv-all-quarterly
+  name: 芒果TV 全屏会员 季卡
+  review_aliases: [芒果tv全屏vip季卡, mangotvallvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: mango-tv-all, period: quarterly}
+  bindings: []
+- id: 518
+  key: bilibili-tv-joint-quarterly
+  name: 哔哩哔哩电视大会员联合会员 季卡
+  review_aliases: [b站电视联合会员季卡, bilibilitvbundlequarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: bilibili-tv-joint, period: quarterly}
+  bindings: []
+- id: 519
+  key: bilibili-tv-quarterly
+  name: 哔哩哔哩电视大会员 季卡
+  review_aliases: [b站电视大会员季卡, bilibilitvpremiumquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: bilibili-tv, period: quarterly}
+  bindings: []
+- id: 520
+  key: qq-music-svip-quarterly
+  name: QQ音乐超级会员 季卡
+  review_aliases: [qq音乐svip季卡, qqmusicsvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: qq-music-svip, period: quarterly}
+  bindings: []
+- id: 521
+  key: netease-cloud-svip-quarterly
+  name: 网易云音乐黑胶SVIP 季卡
+  review_aliases: [网易云黑胶svip季卡, neteasecloudmusicblacksvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: netease-cloud-svip, period: quarterly}
+  bindings: []
+- id: 522
+  key: ximalaya-vip-quarterly
+  name: 喜马拉雅 VIP 季卡
+  review_aliases: [喜马拉雅会员季卡, ximalayavipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: ximalaya-vip, period: quarterly}
+  bindings: []
+- id: 523
+  key: ximalaya-svip-quarterly
+  name: 喜马拉雅超级会员 季卡
+  review_aliases: [喜马拉雅svip季卡, ximalayasvipquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: ximalaya-svip, period: quarterly}
+  bindings: []
+- id: 524
+  key: apple-music-quarterly
+  name: Apple Music 个人版 季卡
+  review_aliases: [苹果音乐个人版季卡, applemusicindividualquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: apple-music, period: quarterly}
+  bindings: []
+- id: 525
+  key: apple-music-family-quarterly
+  name: Apple Music 家庭版 季卡
+  review_aliases: [苹果音乐家庭版季卡, applemusicfamilyquarterly]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: apple-music-family, period: quarterly}
+  bindings: []
+- id: 526
+  key: aliyun-svip-quarterly
+  name: 阿里云盘超级会员 季卡
+  review_aliases: [阿里云盘svip季卡, aliyundrivesvipquarterly]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: aliyun-svip, period: quarterly}
+  bindings: []
+- id: 527
+  key: xunlei-svip-quarterly
+  name: 迅雷超级会员 季卡
+  review_aliases: [迅雷svip季卡, xunleisvipquarterly]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: xunlei-svip, period: quarterly}
+  bindings: []
+- id: 528
+  key: microsoft-365-family-quarterly
+  name: Microsoft 365 家庭版 季卡
+  review_aliases: [微软365家庭版季卡, microsoft365familyquarterly]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: microsoft-365-family, period: quarterly}
+  bindings: []
+- id: 529
+  key: wps-premium-quarterly
+  name: WPS 超级会员 季卡
+  review_aliases: [wps超级会员基础版季卡, wpssupervipquarterly]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: wps-premium, period: quarterly}
+  bindings: []
+- id: 530
+  key: baidu-wenku-svip-quarterly
+  name: 百度文库超级会员 季卡
+  review_aliases: [百度文库svip季卡, baiduwenkusvipquarterly]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: baidu-wenku-svip, period: quarterly}
+  bindings: []
+- id: 531
+  key: tencent-docs-vip-quarterly
+  name: 腾讯文档会员 季卡
+  review_aliases: [腾讯文档vip季卡, tencentdocsvipquarterly]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: tencent-docs-vip, period: quarterly}
+  bindings: []
+- id: 532
+  key: meituan-vip-quarterly
+  name: 美团外卖会员 季卡
+  review_aliases: [美团外卖vip季卡, meituanwaimaivipquarterly]
+  category_key: member
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: meituan-vip, period: quarterly}
+  bindings: []
+- id: 533
+  key: eleme-vip-quarterly
+  name: 饿了么超级吃货卡 季卡
+  review_aliases: [饿了么吃货卡季卡, elemesuperfoodiequarterly]
+  category_key: member
+  risk_level: normal
+  spec: {duration_days: 90, delivery: any, edition: eleme-vip, period: quarterly}
+  bindings: []
+
+# 连续包月: no automatic conversion from the monthly quote.
+- id: 534
+  key: baidu-svip-recurring
+  name: 百度网盘超级会员 连续包月
+  review_aliases: [百度网盘svip连续包月, baidunetdisksviprecurring]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: baidu-svip, period: recurring}
+  bindings: []
+- id: 535
+  key: quark-vip-recurring
+  name: 夸克网盘会员 连续包月
+  review_aliases: [夸克网盘vip连续包月, quarkdriveviprecurring]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: quark-vip, period: recurring}
+  bindings: []
+- id: 536
+  key: aliyun-vip-recurring
+  name: 阿里云盘会员 连续包月
+  review_aliases: [阿里云盘vip连续包月, aliyundriveviprecurring]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: aliyun-vip, period: recurring}
+  bindings: []
+- id: 537
+  key: xunlei-vip-recurring
+  name: 迅雷会员 连续包月
+  review_aliases: [迅雷vip连续包月, xunleiviprecurring]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: xunlei-vip, period: recurring}
+  bindings: []
+- id: 538
+  key: wps-pro-recurring
+  name: WPS 超级会员 Pro 连续包月
+  review_aliases: [wps超级会员pro连续包月, wpsprorecurring]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: wps-pro, period: recurring}
+  bindings: []
+- id: 539
+  key: notion-plus-recurring
+  name: Notion Plus 连续包月
+  review_aliases: [notion进阶版连续包月, notionplusrecurring]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: notion-plus, period: recurring}
+  bindings: []
+- id: 540
+  key: microsoft-365-recurring
+  name: Microsoft 365 个人版 连续包月
+  review_aliases: [微软365个人版连续包月, microsoft365personalrecurring]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: microsoft-365, period: recurring}
+  bindings: []
+- id: 541
+  key: bilibili-recurring
+  name: 哔哩哔哩大会员 连续包月
+  review_aliases: [b站大会员连续包月, bilibilipremiumrecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: bilibili, period: recurring}
+  bindings: []
+- id: 542
+  key: iqiyi-recurring
+  name: 爱奇艺黄金会员 连续包月
+  review_aliases: [爱奇艺黄金vip连续包月, iqiyigoldviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: iqiyi, period: recurring}
+  bindings: []
+- id: 543
+  key: tencent-video-recurring
+  name: 腾讯视频 VIP 连续包月
+  review_aliases: [腾讯视频会员连续包月, tencentvideoviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: tencent-video, period: recurring}
+  bindings: []
+- id: 544
+  key: youku-recurring
+  name: 优酷 VIP 连续包月
+  review_aliases: [优酷会员连续包月, youkuviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: youku, period: recurring}
+  bindings: []
+- id: 545
+  key: qq-music-green-deluxe-recurring
+  name: QQ音乐绿钻豪华版 连续包月
+  review_aliases: [qq音乐豪华绿钻连续包月, qqmusicdeluxegreenrecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: qq-music-green-deluxe, period: recurring}
+  bindings: []
+- id: 546
+  key: netease-cloud-black-vip-recurring
+  name: 网易云音乐黑胶VIP 连续包月
+  review_aliases: [网易云黑胶vip连续包月, neteasecloudmusicblackviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: netease-cloud-black-vip, period: recurring}
+  bindings: []
+- id: 547
+  key: kugou-deluxe-vip-recurring
+  name: 酷狗音乐豪华VIP 连续包月
+  review_aliases: [酷狗豪华vip连续包月, kugoumusicdeluxeviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: kugou-deluxe-vip, period: recurring}
+  bindings: []
+- id: 548
+  key: kuwo-deluxe-vip-recurring
+  name: 酷我音乐豪华VIP 连续包月
+  review_aliases: [酷我豪华vip连续包月, kuwomusicdeluxeviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: kuwo-deluxe-vip, period: recurring}
+  bindings: []
+- id: 549
+  key: mango-tv-vip-recurring
+  name: 芒果TV VIP 连续包月
+  review_aliases: [芒果tv会员连续包月, mangotvviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: mango-tv-vip, period: recurring}
+  bindings: []
+- id: 550
+  key: 115-vip-recurring
+  name: 115网盘VIP 连续包月
+  review_aliases: [115网盘会员连续包月, 115driveviprecurring]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: 115-vip, period: recurring}
+  bindings: []
+- id: 551
+  key: quark-svip-recurring
+  name: 夸克网盘超级会员 连续包月
+  review_aliases: [夸克svip连续包月, quarkdrivesviprecurring]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: quark-svip, period: recurring}
+  bindings: []
+- id: 552
+  key: baidu-wenku-vip-recurring
+  name: 百度文库VIP 连续包月
+  review_aliases: [百度文库会员连续包月, baiduwenkuviprecurring]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: baidu-wenku-vip, period: recurring}
+  bindings: []
+- id: 553
+  key: jinshan-docs-vip-recurring
+  name: 金山文档会员 连续包月
+  review_aliases: [金山文档vip连续包月, kdocsprorecurring]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: jinshan-docs-vip, period: recurring}
+  bindings: []
+- id: 554
+  key: iqiyi-platinum-recurring
+  name: 爱奇艺白金会员 连续包月
+  review_aliases: [爱奇艺白金vip连续包月, iqiyiplatinumviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: iqiyi-platinum, period: recurring}
+  bindings: []
+- id: 555
+  key: iqiyi-diamond-recurring
+  name: 爱奇艺钻石会员 连续包月
+  review_aliases: [爱奇艺钻石vip连续包月, iqiyidiamondviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: iqiyi-diamond, period: recurring}
+  bindings: []
+- id: 556
+  key: youku-svip-recurring
+  name: 优酷 SVIP 连续包月
+  review_aliases: [优酷超级会员连续包月, youkusviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: youku-svip, period: recurring}
+  bindings: []
+- id: 557
+  key: mango-tv-all-recurring
+  name: 芒果TV 全屏会员 连续包月
+  review_aliases: [芒果tv全屏vip连续包月, mangotvallviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: mango-tv-all, period: recurring}
+  bindings: []
+- id: 558
+  key: bilibili-tv-joint-recurring
+  name: 哔哩哔哩电视大会员联合会员 连续包月
+  review_aliases: [b站电视联合会员连续包月, bilibilitvbundlerecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: bilibili-tv-joint, period: recurring}
+  bindings: []
+- id: 559
+  key: bilibili-tv-recurring
+  name: 哔哩哔哩电视大会员 连续包月
+  review_aliases: [b站电视大会员连续包月, bilibilitvpremiumrecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: bilibili-tv, period: recurring}
+  bindings: []
+- id: 560
+  key: qq-music-svip-recurring
+  name: QQ音乐超级会员 连续包月
+  review_aliases: [qq音乐svip连续包月, qqmusicsviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: qq-music-svip, period: recurring}
+  bindings: []
+- id: 561
+  key: netease-cloud-svip-recurring
+  name: 网易云音乐黑胶SVIP 连续包月
+  review_aliases: [网易云黑胶svip连续包月, neteasecloudmusicblacksviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: netease-cloud-svip, period: recurring}
+  bindings: []
+- id: 562
+  key: ximalaya-vip-recurring
+  name: 喜马拉雅 VIP 连续包月
+  review_aliases: [喜马拉雅会员连续包月, ximalayaviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: ximalaya-vip, period: recurring}
+  bindings: []
+- id: 563
+  key: ximalaya-svip-recurring
+  name: 喜马拉雅超级会员 连续包月
+  review_aliases: [喜马拉雅svip连续包月, ximalayasviprecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: ximalaya-svip, period: recurring}
+  bindings: []
+- id: 564
+  key: apple-music-recurring
+  name: Apple Music 个人版 连续包月
+  review_aliases: [苹果音乐个人版连续包月, applemusicindividualrecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: apple-music, period: recurring}
+  bindings: []
+- id: 565
+  key: apple-music-family-recurring
+  name: Apple Music 家庭版 连续包月
+  review_aliases: [苹果音乐家庭版连续包月, applemusicfamilyrecurring]
+  category_key: media
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: apple-music-family, period: recurring}
+  bindings: []
+- id: 566
+  key: aliyun-svip-recurring
+  name: 阿里云盘超级会员 连续包月
+  review_aliases: [阿里云盘svip连续包月, aliyundrivesviprecurring]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: aliyun-svip, period: recurring}
+  bindings: []
+- id: 567
+  key: xunlei-svip-recurring
+  name: 迅雷超级会员 连续包月
+  review_aliases: [迅雷svip连续包月, xunleisviprecurring]
+  category_key: storage
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: xunlei-svip, period: recurring}
+  bindings: []
+- id: 568
+  key: microsoft-365-family-recurring
+  name: Microsoft 365 家庭版 连续包月
+  review_aliases: [微软365家庭版连续包月, microsoft365familyrecurring]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: microsoft-365-family, period: recurring}
+  bindings: []
+- id: 569
+  key: wps-premium-recurring
+  name: WPS 超级会员 连续包月
+  review_aliases: [wps超级会员基础版连续包月, wpssuperviprecurring]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: wps-premium, period: recurring}
+  bindings: []
+- id: 570
+  key: baidu-wenku-svip-recurring
+  name: 百度文库超级会员 连续包月
+  review_aliases: [百度文库svip连续包月, baiduwenkusviprecurring]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: baidu-wenku-svip, period: recurring}
+  bindings: []
+- id: 571
+  key: tencent-docs-vip-recurring
+  name: 腾讯文档会员 连续包月
+  review_aliases: [腾讯文档vip连续包月, tencentdocsviprecurring]
+  category_key: office
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: tencent-docs-vip, period: recurring}
+  bindings: []
+- id: 572
+  key: meituan-vip-recurring
+  name: 美团外卖会员 连续包月
+  review_aliases: [美团外卖vip连续包月, meituanwaimaiviprecurring]
+  category_key: member
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: meituan-vip, period: recurring}
+  bindings: []
+- id: 573
+  key: eleme-vip-recurring
+  name: 饿了么超级吃货卡 连续包月
+  review_aliases: [饿了么吃货卡连续包月, elemesuperfoodierecurring]
+  category_key: member
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any, edition: eleme-vip, period: recurring}
+  bindings: []
+- id: 601
+  key: chatgpt-pro-100
+  name: ChatGPT Pro 100
+  review_aliases: [chatgptpro100档, chatgptpro100]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 602
+  key: chatgpt-pro-200
+  name: ChatGPT Pro 200
+  review_aliases: [chatgptpro200档, chatgptpro200]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 603
+  key: chatgpt-pro-500
+  name: ChatGPT Pro 500
+  review_aliases: [chatgptpro500档, chatgptpro500]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 604
+  key: claude-ultra
+  name: Claude Ultra
+  review_aliases: [克劳德ultra, claudeultra]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []
+- id: 605
+  key: github-copilot-max
+  name: GitHub Copilot Max
+  review_aliases: [githubcopilot旗舰版max, githubcopilotmax]
+  category_key: subscription
+  risk_level: normal
+  spec: {duration_days: 30, delivery: any}
+  bindings: []

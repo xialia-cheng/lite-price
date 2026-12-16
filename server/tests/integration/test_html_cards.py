@@ -8,8 +8,8 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from app.catalog import registry
 from app.catalog.registry import (
-    GUEST_SOURCES,
     HTML_CARD_HOSTS,
     HTML_CARD_KEYS,
     endpoints,
@@ -25,7 +25,21 @@ from app.core.schema import collector_runs, quotes, raw_offers, sources
 from app.normalize.policy import market_rows
 
 FILES = Path("tests/fixtures/html_cards")
-CLASSIC, KAMI = list(HTML_CARD_KEYS)[:2]
+CLASSIC, KAMI = "classic.example.org", "kami.example.org"
+
+
+@pytest.fixture(autouse=True)
+def synthetic_html_hosts(monkeypatch):
+    for host in (CLASSIC, KAMI):
+        key = "card_" + host.replace(".", "_")
+        monkeypatch.setitem(HTML_CARD_HOSTS, key, host)
+        monkeypatch.setitem(HTML_CARD_KEYS, host, key)
+    guest_sources = registry.GUEST_SOURCES | frozenset(HTML_CARD_HOSTS)
+    for module in (registry, jobs, adapters):
+        monkeypatch.setattr(module, "GUEST_SOURCES", guest_sources)
+    monkeypatch.setattr(jobs, "DAILY_SOURCES", jobs.DAILY_SOURCES | guest_sources)
+
+
 SPEC = {
     "template": "dujiao_classic",
     "currency": "CNY",
@@ -117,15 +131,15 @@ def test_site_round_and_visible_guest_prices(client, searches, host):
 
 
 def test_config_is_opt_in_and_host_scoped(client, monkeypatch):
-    assert len(HTML_CARD_HOSTS) == 9
-    assert HTML_CARD_HOSTS.keys() <= GUEST_SOURCES
+    assert len(HTML_CARD_HOSTS) == 2
+    assert HTML_CARD_HOSTS.keys() <= registry.GUEST_SOURCES
     assert HTML_CARD_HOSTS.keys() <= jobs.DAILY_SOURCES
     assert not (HTML_CARD_HOSTS.keys() & endpoints().keys())
     monkeypatch.setattr(settings, "collector_enabled", True)
     monkeypatch.setattr(
         settings, "card_html_searches", json.dumps(dict.fromkeys(HTML_CARD_KEYS, SPEC))
     )
-    assert len({jobs.round_key(k) for k in HTML_CARD_HOSTS}) == 9
+    assert len({jobs.round_key(k) for k in HTML_CARD_HOSTS}) == 2
     for key, host in HTML_CARD_HOSTS.items():
         assert endpoints()[key] == ["https://" + host + SPEC["path"]]
     key = HTML_CARD_KEYS[KAMI]

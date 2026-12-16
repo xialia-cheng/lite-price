@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 
 from app import worker
 from app.catalog import query
+from app.catalog.domestic import DOMESTIC_GUEST_HOSTS
 from app.catalog.registry import (
     DIY_HOSTS,
     DIY_OPTIONAL_HOSTS,
@@ -70,6 +71,8 @@ def feeds(client, monkeypatch):
         default = Settings.model_fields[field].default
         domain = GUEST_HOSTS.get(key, key.replace("_", "-") + ".example.org")
         url = default or f"https://{domain}/fixture"
+        if key in DOMESTIC_GUEST_HOSTS:
+            monkeypatch.setattr(settings, key + "_sign_key", SecretStr("offline"))
         if key in DIY_HOSTS:
             url = "https://" + DIY_HOSTS[key] + DIY_PATH
         if key == "kkam" or key.startswith("kbb"):
@@ -137,15 +140,14 @@ def test_defaults_schedule_and_topology(feeds, monkeypatch):
         k for k in tasks if k.startswith(("new_api_", "sub2api_"))
     }
     assert hourly_keys <= set(tasks)
-    for i, (key, urls) in enumerate(endpoints().items()):
-        if not urls:
-            assert key not in tasks
-            continue
+    active = [k for k, urls in endpoints().items() if urls]
+    assert tasks.keys() == set(active)
+    for key, hour, minute, second in worker.collection_slots(active):
         fields = {field.name: str(field) for field in tasks[key].trigger.fields}
-        assert fields["minute"] == str(i * 10 % 60)
-        assert fields["hour"] == (
-            "*" if key in hourly_keys else str((2 + i * 10 // 60) % 24)
-        )
+        assert fields["minute"] == str(minute)
+        assert fields["hour"] == str(hour)
+        assert fields["second"] == str(second)
+        assert (hour == "*") == (key in hourly_keys)
     with engine.connect() as db:
         assert not db.exec_driver_sql("PRAGMA foreign_key_check").all()
         for src in db.execute(select(sources)):
@@ -378,9 +380,8 @@ def test_diy_get_ingests_once_per_day(feeds, monkeypatch, key):
     transport = httpx.MockTransport(handler)
     jobs.run(key, transport)
     jobs.run(key, transport)
-    assert calls == [
-        (word, idx * 5) for idx, word in enumerate(adapters.XMANG_KEYWORDS)
-    ]
+    expected = ("爱奇艺",) if key in DOMESTIC_GUEST_HOSTS else adapters.XMANG_KEYWORDS
+    assert calls == [(word, idx * 5) for idx, word in enumerate(expected)]
     assert (
         feeds.post(f"/v1/admin/collectors/{key}/run", headers=feeds.admin).status_code
         == 409
@@ -734,3 +735,30 @@ def test_open_data_sources_end_to_end(feeds):
     detail = feeds.get("/v1/spu/1", headers=feeds.admin).json()
     # Reference floors are inspectable but never become the lowest price.
     assert detail["deal"]["lowest_cents"] is None
+
+
+def test_large_worker_schedule_is_uniform_and_collision_free(feeds, monkeypatch):
+    daily = [f"day_{i}" for i in range(211)]
+    hourly = [f"hour_{i}" for i in range(73)]
+    active = {k: ["https://example.org/"] for k in [*daily, *hourly]}
+    monkeypatch.setattr(worker, "endpoints", lambda: {**active, "disabled": []})
+    monkeypatch.setattr(worker, "hourly_source", lambda k: k in hourly)
+    scheduler = BlockingScheduler(timezone="Asia/Shanghai")
+    worker.register_jobs(scheduler)
+    tasks = {job.args[0]: job for job in scheduler.get_jobs() if job.func == jobs.run}
+    assert tasks.keys() == active.keys()
+    times = {True: [], False: []}
+    for key, job in tasks.items():
+        fields = {field.name: str(field) for field in job.trigger.fields}
+        is_hourly = fields["hour"] == "*"
+        assert is_hourly == (key in hourly)
+        t = 60 * int(fields["minute"]) + int(fields["second"])
+        if not is_hourly:
+            t += int(fields["hour"]) * 3600
+        times[is_hourly].append(t)
+    for is_hourly, period in ((True, 3600), (False, 86400)):
+        starts = sorted(times[is_hourly])
+        gaps = [b - a for a, b in pairwise([*starts, starts[0] + period])]
+        assert min(gaps) > 0
+        assert max(gaps) - min(gaps) <= 2
+    assert {t % 3600 for t in times[False]}.isdisjoint(times[True])
