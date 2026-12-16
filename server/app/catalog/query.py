@@ -192,7 +192,7 @@ def detail(db, p, t, uid):
             fresh=row.ttl_expires_at > t,
             degraded=not kernel.trusted(row)
             or row.health != "healthy"
-            or row.delivery == "unknown"
+            or (row.delivery == "unknown" and row.price_type != "official")
             or row.is_outlier
             or row.stock_status == "unknown"
             or t - row.verified_at >= 14 * 86400,
@@ -200,9 +200,19 @@ def detail(db, p, t, uid):
         )
         quote = m.Quote(**fields)
         # Use the same eligibility as deals. Health and unknown delivery are
-        # display warnings, so prefer the healthier offer at an equal total.
+        # display warnings, so prefer the healthier and delivery-known offer at an equal total.
         eligible = bool(rankable([row], t, p.risk_level))
-        output.append(((not eligible, quote.total_cents, quote.degraded), quote))
+        output.append(
+            (
+                (
+                    not eligible,
+                    quote.total_cents,
+                    quote.degraded,
+                    row.delivery == "unknown",
+                ),
+                quote,
+            )
+        )
     output.sort(key=lambda item: item[0])  # Stable ties retain quote id order.
     past = history_rows(db, p.id)
     return m.Detail(

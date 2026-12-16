@@ -198,26 +198,34 @@ fun PriceCardItem(
                         contentColor = AppThemeTokens.colors.iconBadgeTint,
                     )
                 }
-                offer.deliveryType?.takeIf { it.isNotBlank() }?.let { delivery ->
-                    CardTagBadge(
-                        text = delivery,
-                        backgroundColor = AppThemeTokens.colors.neutralBg,
-                        contentColor = AppThemeTokens.colors.secondaryText,
-                    )
-                }
+                offer.deliveryType
+                    ?.takeIf { delivery ->
+                        delivery.isNotBlank() &&
+                            !(delivery == "待核验" && (offer.quoteLabel == "官方基准" || offer.specBadge.contains("待核验")))
+                    }
+                    ?.let { delivery ->
+                        CardTagBadge(
+                            text = delivery,
+                            backgroundColor = AppThemeTokens.colors.neutralBg,
+                            contentColor = AppThemeTokens.colors.secondaryText,
+                        )
+                    }
             }
-            if (offer.isNonStandardOrRisky) {
+            val warningLabel = when {
+                !offer.isNonStandardOrRisky -> null
+                offer.riskLevel == RiskLevel.HIGH -> "高风险"
+                offer.referenceOnly && offer.specBadge.contains("公开参考") -> null
+                offer.referenceOnly -> "参考报价"
+                else -> "非标/中风险"
+            }
+            if (warningLabel != null) {
                 CardTagBadge(
-                    text = when {
-                        offer.riskLevel == RiskLevel.HIGH -> "高风险"
-                        offer.referenceOnly -> "参考报价"
-                        else -> "非标/中风险"
-                    },
+                    text = warningLabel,
                     backgroundColor = GoogleRed.copy(alpha = 0.18f),
                     contentColor = AppThemeTokens.colors.redText,
                     leadingIcon = Icons.Rounded.WarningAmber,
                 )
-            } else if (offer.isNear30dLow) {
+            } else if (!offer.isNonStandardOrRisky && offer.isNear30dLow) {
                 CardTagBadge(
                     text = "接近30天低价",
                     backgroundColor = GoogleGreen.copy(alpha = 0.18f),
@@ -257,13 +265,15 @@ fun PriceCardItem(
                 maxLines = 1,
             )
         }
-        offer.attribution?.let {
+        offer.attribution?.let(::compactAttribution)?.takeIf { it.isNotBlank() }?.let { sourceSummary ->
             Spacer(Modifier.height(8.dp))
             Text(
-                text = it,
+                text = sourceSummary,
                 modifier = Modifier.padding(horizontal = 2.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppThemeTokens.colors.secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -301,6 +311,50 @@ private fun CardTagBadge(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+private val ATTRIBUTION_SOURCE_SPLIT = Regex("""(?<=\([A-Za-z0-9._-]+\))\s*·\s*""")
+private val ATTRIBUTION_HOST_SUFFIX = Regex("""\s*\(([A-Za-z0-9.-]+)\)\s*$""")
+private val ATTRIBUTION_EMAIL_PARENS = Regex("""[（(][^）)]*@[^）)]*[）)]""")
+private val ATTRIBUTION_EMAIL = Regex("""\b[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}\b""")
+private val ATTRIBUTION_URL = Regex("""https?://\S+""")
+private val ATTRIBUTION_LICENSE = Regex("""(?i)\b(?:CC\s*BY|MIT|Apache|GPL|BSD)\b""")
+
+internal fun compactAttribution(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    val sources = trimmed.split(ATTRIBUTION_SOURCE_SPLIT).mapNotNull { entry ->
+        val entryTrimmed = entry.trim()
+        if (entryTrimmed.isEmpty()) return@mapNotNull null
+        val hostMatch = ATTRIBUTION_HOST_SUFFIX.find(entryTrimmed)
+        val host = hostMatch?.groupValues?.get(1)
+        val body = (hostMatch?.let { entryTrimmed.substring(0, it.range.first) } ?: entryTrimmed).trim()
+        val cleanParts = body.split("·").mapNotNull { part ->
+            val cleaned = part
+                .replace(ATTRIBUTION_EMAIL_PARENS, "")
+                .replace(ATTRIBUTION_EMAIL, "")
+                .replace(ATTRIBUTION_URL, "")
+                .trim()
+                .trim('·', '，', ',')
+                .trim()
+            if (cleaned.isEmpty() || ATTRIBUTION_LICENSE.containsMatchIn(cleaned)) null else cleaned
+        }
+        Triple(host, cleanParts, entryTrimmed)
+    }
+    if (sources.isEmpty()) return trimmed
+    if (sources.size == 1) {
+        val (host, cleanParts, fallback) = sources.single()
+        return when {
+            cleanParts.isEmpty() -> host ?: fallback
+            cleanParts.size == 1 && host != null && !cleanParts[0].contains(host, ignoreCase = true) ->
+                "${cleanParts[0]} ($host)"
+            else -> cleanParts.joinToString(" · ")
+        }
+    }
+    return sources
+        .mapNotNull { (host, cleanParts, _) -> cleanParts.firstOrNull() ?: host }
+        .distinct()
+        .joinToString(" · ")
 }
 
 internal fun verifiedAge(minutes: Long): String = when {

@@ -121,6 +121,38 @@ class RemoteMarketTest {
         }
     }
 
+    @Test fun officialUnknownDeliveryDoesNotDegradeWhileGuestUnknownDegrades() {
+        val officialUnknown = quote(
+            14500,
+            extra = """, "trust_tier":"T1","price_type":"official" """,
+        ).replace(""""delivery":"直充"""", """"delivery":"unknown"""")
+        val officialDisplay = apiJson.decodeFromString<DetailDto>(
+            detail(officialUnknown, deal.replace("987", "14500")),
+        ).display(now, false)
+        assertFalse(officialDisplay.quotes.single().degraded)
+        assertFalse(officialDisplay.summary.referenceOnly)
+        assertEquals("AI订阅", officialDisplay.summary.specBadge)
+        assertTrue(officialDisplay.summary.hasDailyPrice)
+        assertEquals(9.45, requireNotNull(officialDisplay.summary.history30dLowPrice), 0.0001)
+        assertEquals("官方基准", officialDisplay.summary.quoteLabel)
+        assertEquals("待核验", officialDisplay.summary.deliveryType)
+
+        val guestUnknown = quote(
+            14500,
+            extra = """, "trust_tier":"T2","price_type":"guest_display" """,
+        ).replace(""""delivery":"直充"""", """"delivery":"unknown"""")
+        val guestDisplay = apiJson.decodeFromString<DetailDto>(
+            detail(guestUnknown, deal.replace("987", "14500")),
+        ).display(now, false)
+        assertTrue(guestDisplay.quotes.single().degraded)
+        assertTrue(guestDisplay.summary.referenceOnly)
+        assertEquals("公开参考 · 待核验", guestDisplay.summary.specBadge)
+        assertFalse(guestDisplay.summary.hasDailyPrice)
+        assertNull(guestDisplay.summary.history30dLowPrice)
+        assertEquals("游客参考", guestDisplay.summary.quoteLabel)
+        assertEquals("待核验", guestDisplay.summary.deliveryType)
+    }
+
     @Test fun detailSortPrioritizesRecommendableInStockAndBreaksPriceTies() {
         val row = apiJson.decodeFromString<DetailDto>(detail()).display(now, false).quotes.single()
         val normal = row.copy(totalPrice = 9.0)

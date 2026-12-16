@@ -142,7 +142,7 @@ internal class QuoteDto(
             comparable = spec == "exact" && flags.none {
                 it in setOf("bait", "outlier", "short_warranty", "nonstandard", "below_anchor", "below_median", "self_pay", "first_month", "reference")
             },
-            degraded = degraded || delivery == "unknown",
+            degraded = degraded || (delivery == "unknown" && priceType != "official"),
             quoteLabel = label,
             verifiedMinutesAgo = ((now - verified).coerceAtLeast(0) / 60).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         )
