@@ -173,7 +173,7 @@ def test_models_and_relays(enabled):
     assert (
         c.post(
             "/v1/relay/calc",
-            json=dict(recharge_price=3, group_ratio=0, model_key="gpt-4o"),
+            json={"recharge_price": 3, "group_ratio": 0, "model_key": "gpt-4o"},
             headers=c.admin,
         ).json()["rates"][0]["output_cny_per_m"]
         == 36
@@ -270,7 +270,7 @@ def test_boundary_and_personalization(enabled):
         c.post(
             "/v1/merchant-notes",
             headers=c.admin,
-            json=dict(merchant_key="one", label="blacklist", note=None),
+            json={"merchant_key": "one", "label": "blacklist", "note": None},
         ).status_code
         == 200
     )

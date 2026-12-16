@@ -30,9 +30,12 @@ def convert(db, row, t, *, fx=None):
                 Decimal(str(per_m)) * 100 if per_m is not None else row["price_minor"]
             )
             cents = rounded(minor * rate)
-    return dict(
-        price_cny_cents=cents, fx_rate=rate, fx_date=date, is_estimated=rate is not None
-    )
+    return {
+        "price_cny_cents": cents,
+        "fx_rate": rate,
+        "fx_date": date,
+        "is_estimated": rate is not None,
+    }
 
 
 def save_rate(db, observed, row, t):

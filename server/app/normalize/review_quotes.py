@@ -207,33 +207,33 @@ def promote(db, accepted, t):
             min(official[sid], default=None),
             [q.total_cents for q in others if q.spec_fingerprint == spec],
         )
-        values = dict(
-            spu_id=sid,
-            source_id=source.id,
-            merchant_key=merchant,
-            merchant_name=source.name,
-            trust_tier="T2",
-            price_type="guest_display",
-            source_url=row["source_url"],
-            spec_fingerprint=spec,
-            spec_match="exact",
-            stock_status="in_stock",
-            delivery=delivery,
-            warranty_days=row.get("warranty_days"),
-            risk_flags=[REVIEW_FLAG, *sorted(flags)],
-            is_outlier=bool(flags),
-            price_cents=raw.raw_price_cents,
-            fee_cents=row.get("fee_cents", 0),
-            shipping_cents=row.get("shipping_cents", 0),
-            total_cents=total,
-            baseline_cents=total
+        values = {
+            "spu_id": sid,
+            "source_id": source.id,
+            "merchant_key": merchant,
+            "merchant_name": source.name,
+            "trust_tier": "T2",
+            "price_type": "guest_display",
+            "source_url": row["source_url"],
+            "spec_fingerprint": spec,
+            "spec_match": "exact",
+            "stock_status": "in_stock",
+            "delivery": delivery,
+            "warranty_days": row.get("warranty_days"),
+            "risk_flags": [REVIEW_FLAG, *sorted(flags)],
+            "is_outlier": bool(flags),
+            "price_cents": raw.raw_price_cents,
+            "fee_cents": row.get("fee_cents", 0),
+            "shipping_cents": row.get("shipping_cents", 0),
+            "total_cents": total,
+            "baseline_cents": total
             if not flags
             else (old.baseline_cents if old else None),
-            collected_at=raw.fetched_at,
-            verified_at=row["verified_at"],
-            updated_at=t,
-            ttl_expires_at=row["verified_at"] + kernel.TTL_SECONDS["open_data"],
-        )
+            "collected_at": raw.fetched_at,
+            "verified_at": row["verified_at"],
+            "updated_at": t,
+            "ttl_expires_at": row["verified_at"] + kernel.TTL_SECONDS["open_data"],
+        }
         if old:
             db.execute(update(quotes).where(quotes.c.id == old.id).values(**values))
         else:

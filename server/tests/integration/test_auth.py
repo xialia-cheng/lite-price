@@ -34,7 +34,7 @@ def invite(c):
 def register(c, name=email, code=None):
     return c.post(
         auth + "register",
-        json=dict(email=name, password=password, invite_code=code or invite(c)),
+        json={"email": name, "password": password, "invite_code": code or invite(c)},
     )
 
 
@@ -45,25 +45,28 @@ def signup(c, name=email):
 
 
 def login(c, pw=password, name=email):
-    return c.post(auth + "login", json=dict(email=name, password=pw))
+    return c.post(auth + "login", json={"email": name, "password": pw})
 
 
 def request(c, name=email):
-    assert c.post(auth + "reset-request", json=dict(email=name)).json() == {"ok": True}
+    assert c.post(auth + "reset-request", json={"email": name}).json() == {"ok": True}
 
 
 def confirm(c, code, name=email):
     return c.post(
         auth + "reset-confirm",
-        json=dict(email=name, code=code, new_password="newpassword"),
+        json={"email": name, "code": code, "new_password": "newpassword"},
     )
 
 
 def test_health_and_errors(client):
     c = client
-    assert c.get("/health").json()["sources"] == dict(
-        healthy=0, degraded=0, down=0, disabled=len(endpoints())
-    )
+    assert c.get("/health").json()["sources"] == {
+        "healthy": 0,
+        "degraded": 0,
+        "down": 0,
+        "disabled": len(endpoints()),
+    }
     assert c.get("/docs").json()["code"] == "not_found"
     assert c.get(me).status_code == 401
     assert c.post(auth + "register", json={}).json()["code"] == "invalid_request"
@@ -112,7 +115,7 @@ def test_change_disable(client):
     r = c.post(
         me + "/change-password",
         headers=h,
-        json=dict(old_password=password, new_password="changed1"),
+        json={"old_password": password, "new_password": "changed1"},
     )
     fresh = {"Authorization": "Bearer " + r.json()["token"]}
     assert c.get(me, headers=h).status_code == 401
@@ -210,12 +213,16 @@ def test_private_data(client):
         for table, values in [
             (
                 ledger,
-                dict(
-                    title="a", merchant="b", paid_cents=1, status="active", created_at=0
-                ),
+                {
+                    "title": "a",
+                    "merchant": "b",
+                    "paid_cents": 1,
+                    "status": "active",
+                    "created_at": 0,
+                },
             ),
-            (favorites, dict(target_type="spu", target_id="1", created_at=0)),
-            (merchant_notes, dict(merchant_key="a", label="backup", updated_at=0)),
+            (favorites, {"target_type": "spu", "target_id": "1", "created_at": 0}),
+            (merchant_notes, {"merchant_key": "a", "label": "backup", "updated_at": 0}),
         ]:
             db.execute(insert(table).values(user_id=uid, **values))
             with pytest.raises(HTTPException) as exc:
@@ -255,12 +262,12 @@ def test_ip_limits_and_audit(client, caplog):
         db.execute(
             insert(login_attempts),
             [
-                dict(
-                    ip="testclient",
-                    email_hash=digest("email", email),
-                    success=0,
-                    created_at=routes.now(),
-                )
+                {
+                    "ip": "testclient",
+                    "email_hash": digest("email", email),
+                    "success": 0,
+                    "created_at": routes.now(),
+                }
                 for _ in range(20)
             ],
         )
@@ -320,20 +327,28 @@ def test_private_api_and_etags(client):
     assert c.get("/v1/admin/unmatched", headers=a).status_code == 403
     assert c.post("/v1/admin/collectors/litellm/run", headers=b).status_code == 403
     payloads = {
-        "ledger": dict(
-            title="会员",
-            merchant="one",
-            spu_id=1,
-            paid_cents=2000,
-            list_price_cents=None,
-            warranty_until=None,
-            expires_at=routes.now() + 3600,
-            order_no=None,
-            note=None,
-            status="active",
-        ),
-        "favorites": dict(target_type="spu", target_id="1", target_price_cents=None),
-        "merchant-notes": dict(merchant_key="one", label="trusted", note="private"),
+        "ledger": {
+            "title": "会员",
+            "merchant": "one",
+            "spu_id": 1,
+            "paid_cents": 2000,
+            "list_price_cents": None,
+            "warranty_until": None,
+            "expires_at": routes.now() + 3600,
+            "order_no": None,
+            "note": None,
+            "status": "active",
+        },
+        "favorites": {
+            "target_type": "spu",
+            "target_id": "1",
+            "target_price_cents": None,
+        },
+        "merchant-notes": {
+            "merchant_key": "one",
+            "label": "trusted",
+            "note": "private",
+        },
     }
     for name, body in payloads.items():
         url = "/v1/" + name
@@ -357,6 +372,6 @@ def test_private_api_and_etags(client):
                 ]
                 == 3000
             )
-        assert c.delete(url, params=dict(id=rid), headers=b).status_code == 404
-        assert c.delete(url, params=dict(id=rid), headers=a).status_code == 200
+        assert c.delete(url, params={"id": rid}, headers=b).status_code == 404
+        assert c.delete(url, params={"id": rid}, headers=a).status_code == 200
         assert not c.get(url, headers=a).json()["items"]

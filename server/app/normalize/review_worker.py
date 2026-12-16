@@ -72,9 +72,12 @@ def _batch(db, t, cursor, attempted):
 
     def add(key, title, source_type, currency):
         if key and ai_review.safe_title(title):
-            candidates[key] = dict(
-                id=key, title=title, source_type=source_type, currency=currency
-            )
+            candidates[key] = {
+                "id": key,
+                "title": title,
+                "source_type": source_type,
+                "currency": currency,
+            }
 
     for row in life_deals.active(db, t):
         title = ai_review.normalize_title(row["title"])
@@ -206,14 +209,14 @@ def _run_batch(transport, attempted, deadline):
         promoted = promote(db, accepted, t)
         if batch or rejected or promoted:
             # No raw data, provider text, URLs, exception messages or credentials.
-            detail = dict(
-                hashes=[item["id"] for item in batch],
-                verdicts=Counter(v["verdict"] for v in results.values()),
-                rejected_raw=rejected,
-                promoted=promoted,
-                unresolved=len(batch) - len(results),
-                fallback=bool(batch and not results),
-            )
+            detail = {
+                "hashes": [item["id"] for item in batch],
+                "verdicts": Counter(v["verdict"] for v in results.values()),
+                "rejected_raw": rejected,
+                "promoted": promoted,
+                "unresolved": len(batch) - len(results),
+                "fallback": bool(batch and not results),
+            }
             db.execute(
                 insert(audit_log).values(
                     action="ai_review",

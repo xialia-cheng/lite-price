@@ -269,11 +269,11 @@ def test_risky_titles_omitted(title):
     assert (
         life_deals._headline(
             "xianbao",
-            dict(
-                title=title,
-                url="https://new.xianbao.fun/weibo/123.html",
-                published_at=NOW,
-            ),
+            {
+                "title": title,
+                "url": "https://new.xianbao.fun/weibo/123.html",
+                "published_at": NOW,
+            },
         )
         is None
     )

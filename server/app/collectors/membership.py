@@ -296,13 +296,13 @@ class Storefront(HTMLParser):
             or CONTAINER.search(attrs.get("class") or "")
             or PRODUCT_CLASS.search(attrs.get("class") or "")
         ):
-            card = dict(
-                text=[],
-                price=price,
-                stock=inventory,
-                id=attrs.get("data-goods-id") or attrs.get("data-id"),
-                child=False,
-            )
+            card = {
+                "text": [],
+                "price": price,
+                "stock": inventory,
+                "id": attrs.get("data-goods-id") or attrs.get("data-id"),
+                "child": False,
+            }
             for parent_card in self.active():
                 parent_card["child"] = True
         elif not hidden and self.active():
@@ -312,7 +312,7 @@ class Storefront(HTMLParser):
                     if container[field] not in (None, value):
                         container["child"] = True
                     container[field] = value
-        node = dict(tag=tag, hidden=hidden, card=card)
+        node = {"tag": tag, "hidden": hidden, "card": card}
         self.stack.append(node)
         if not hidden:
             if tag == "a" and attrs.get("href"):
@@ -573,8 +573,8 @@ def listings(template, text):
                 and re.fullmatch(r"[1-9][0-9]{0,18}", str(raw_id))
             ):
                 link = "/goods?" + urlencode({"id": raw_id})
-        yield dict(
-            title=" ".join(
+        yield {
+            "title": " ".join(
                 str(x)
                 for x in (
                     name,
@@ -586,13 +586,13 @@ def listings(template, text):
                 )
                 if x
             ),
-            price=price,
-            stock=inventory,
-            id=raw_id,
-            url=link if isinstance(link, str) else None,
-            delivery=row.get("delivery"),
-            duration_days=row.get("duration_days"),
-        )
+            "price": price,
+            "stock": inventory,
+            "id": raw_id,
+            "url": link if isinstance(link, str) else None,
+            "delivery": row.get("delivery"),
+            "duration_days": row.get("duration_days"),
+        }
 
 
 def memberships(key, text, url):
@@ -797,13 +797,13 @@ def membership_rows(key, entries, url):
                 continue
             yield (
                 "official",
-                dict(
-                    product_key=products[0],
-                    region="CN",
-                    channel="official",
-                    currency="CNY",
-                    price_minor=price,
-                ),
+                {
+                    "product_key": products[0],
+                    "region": "CN",
+                    "channel": "official",
+                    "currency": "CNY",
+                    "price_minor": price,
+                },
             )
         else:
             raw_id = str(row["id"]) if row.get("id") is not None else None

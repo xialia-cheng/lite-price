@@ -230,7 +230,12 @@ def review_batch(candidates, *, transport=None, timeout_s=None):
                 return {}
             ids.add(identity)
             items.append(
-                dict(id=identity, title=title, source_type=source, currency=currency)
+                {
+                    "id": identity,
+                    "title": title,
+                    "source_type": source,
+                    "currency": currency,
+                }
             )
         products = {
             p["key"]: p["category_key"] for p in PRODUCTS if p["risk_level"] == "normal"

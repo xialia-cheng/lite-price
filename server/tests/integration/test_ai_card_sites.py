@@ -25,22 +25,32 @@ TITLE = "ChatGPT Plus 月卡 直充"
 
 def product(key, **extra):
     if key == ACG:
-        fields = dict(
-            id=7, name=TITLE, stock_state=2, status=1, price="19.995", user_price="0.50"
-        )
+        fields = {
+            "id": 7,
+            "name": TITLE,
+            "stock_state": 2,
+            "status": 1,
+            "price": "19.995",
+            "user_price": "0.50",
+        }
     elif key == PUBLIC:
-        fields = dict(
-            id=7, name=TITLE, stock=4, price="19.995", currency="CNY", url="/products/7"
-        )
+        fields = {
+            "id": 7,
+            "name": TITLE,
+            "stock": 4,
+            "price": "19.995",
+            "currency": "CNY",
+            "url": "/products/7",
+        }
     else:
-        fields = dict(
-            id=7,
-            title=TITLE,
-            stockCount=2,
-            isActive=True,
-            priceCents=2000,
-            currencyCode="CNY",
-        )
+        fields = {
+            "id": 7,
+            "title": TITLE,
+            "stockCount": 2,
+            "isActive": True,
+            "priceCents": 2000,
+            "currencyCode": "CNY",
+        }
     return fields | extra
 
 
@@ -308,14 +318,14 @@ def test_migrated_keys_retain_history_but_not_current_quotes(client, sites, old_
             [
                 (
                     "quote",
-                    dict(
-                        title=TITLE,
-                        product_key="chatgpt-plus",
-                        raw_id="7",
-                        price_cents=2000,
-                        stock_status="in_stock",
-                        duration_days=30,
-                    ),
+                    {
+                        "title": TITLE,
+                        "product_key": "chatgpt-plus",
+                        "raw_id": "7",
+                        "price_cents": 2000,
+                        "stock_status": "in_stock",
+                        "duration_days": 30,
+                    },
                 )
             ],
             jobs.now(),

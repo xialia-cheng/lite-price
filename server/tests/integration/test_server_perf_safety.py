@@ -28,7 +28,12 @@ def test_catalog_sql_budgets(client):
         db.execute(
             insert(favorites),
             [
-                dict(user_id=uid, target_type="spu", target_id=str(sid), created_at=1)
+                {
+                    "user_id": uid,
+                    "target_type": "spu",
+                    "target_id": str(sid),
+                    "created_at": 1,
+                }
                 for sid in products
             ],
         )

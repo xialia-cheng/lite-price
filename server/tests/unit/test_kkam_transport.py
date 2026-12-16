@@ -185,9 +185,13 @@ def test_adapter_hard_limit_for_forms(clock):
     with httpx.Client(transport=httpx.MockTransport(send)) as client:
         reader = adapters.Adapter(client, guest=True)
         for _ in range(50):
-            reader.read(URL, form={"NowPage": "1", "EveryPage": "20", "keyWord": "百度网盘"})
+            reader.read(
+                URL, form={"NowPage": "1", "EveryPage": "20", "keyWord": "百度网盘"}
+            )
         with pytest.raises(ValueError, match="budget"):
-            reader.read(URL, form={"NowPage": "1", "EveryPage": "20", "keyWord": "百度网盘"})
+            reader.read(
+                URL, form={"NowPage": "1", "EveryPage": "20", "keyWord": "百度网盘"}
+            )
     assert len(seen) == 50
 
 

@@ -21,9 +21,12 @@ def test_money():
     assert daily_cents(30, None) is daily_cents(30, 0) is None
     with pytest.raises(ValueError):
         total_cents(-1)
-    assert TTL_SECONDS == dict(
-        relay=10800, virtual=86400, open_data=172800, official=604800
-    )
+    assert TTL_SECONDS == {
+        "relay": 10800,
+        "virtual": 86400,
+        "open_data": 172800,
+        "official": 604800,
+    }
 
 
 def test_rates():
@@ -73,16 +76,16 @@ def test_stats():
         now,
         [(old, 1), (now - 86400, 10), (now, 15), (now, 100)],
     )
-    assert s == dict(
-        lowest_cents=100,
-        channel_count=2,
-        median_cents=102,
-        insufficient=True,
-        usual_cents=13,
-        low_30d_cents=10,
-        historical_low_cents=1,
-        historical_low_at=old,
-    )
+    assert s == {
+        "lowest_cents": 100,
+        "channel_count": 2,
+        "median_cents": 102,
+        "insufficient": True,
+        "usual_cents": 13,
+        "low_30d_cents": 10,
+        "historical_low_cents": 1,
+        "historical_low_at": old,
+    }
     assert not statistics([q] * 3, now)["insufficient"]
 
 

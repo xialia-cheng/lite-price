@@ -39,30 +39,30 @@ app = FastAPI(
 )
 app.include_router(router)
 app.include_router(business)
-messages = dict(
-    source_disabled="数据源未启用",
-    collector_busy="采集任务等待中",
-    invalid_cursor="分页游标无效",
-    invalid_invite="邀请码无效",
-    email_taken="邮箱已注册",
-    invalid_credentials="邮箱或密码错误",
-    unauthorized="请重新登录",
-    forbidden="没有权限",
-    not_found="资源不存在",
-    rate_limited="请求过于频繁",
-    invalid_reset_code="验证码无效",
-    reset_code_expired="验证码已过期",
-    invalid_request="请求参数错误",
-    internal="服务暂时不可用",
-    method_not_allowed="请求方法不支持",
-)
+messages = {
+    "source_disabled": "数据源未启用",
+    "collector_busy": "采集任务等待中",
+    "invalid_cursor": "分页游标无效",
+    "invalid_invite": "邀请码无效",
+    "email_taken": "邮箱已注册",
+    "invalid_credentials": "邮箱或密码错误",
+    "unauthorized": "请重新登录",
+    "forbidden": "没有权限",
+    "not_found": "资源不存在",
+    "rate_limited": "请求过于频繁",
+    "invalid_reset_code": "验证码无效",
+    "reset_code_expired": "验证码已过期",
+    "invalid_request": "请求参数错误",
+    "internal": "服务暂时不可用",
+    "method_not_allowed": "请求方法不支持",
+}
 logging.basicConfig(level=settings.log_level, format="%(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def failure(code, status, headers=None):
     return JSONResponse(
-        dict(code=code, message=messages[code]), status_code=status, headers=headers
+        {"code": code, "message": messages[code]}, status_code=status, headers=headers
     )
 
 
@@ -89,16 +89,18 @@ async def safe_log(request: Request, call_next):
     try:
         response = await call_next(request)
     except Exception as exc:  # noqa: BLE001 - boundary must not leak exception details
-        logger.error(json.dumps(dict(event="request_failed", error=type(exc).__name__)))
+        logger.error(
+            json.dumps({"event": "request_failed", "error": type(exc).__name__})
+        )
         response = failure("internal", 500)
     logger.info(
         json.dumps(
-            dict(
-                route=getattr(request.scope.get("route"), "path", "unknown"),
-                method=request.method,
-                status=response.status_code,
-                duration_ms=round((monotonic() - started) * 1000, 2),
-            )
+            {
+                "route": getattr(request.scope.get("route"), "path", "unknown"),
+                "method": request.method,
+                "status": response.status_code,
+                "duration_ms": round((monotonic() - started) * 1000, 2),
+            }
         )
     )
     response.headers.setdefault("Cache-Control", "no-store")
@@ -123,6 +125,8 @@ def health() -> Health:
                 select(app_meta.c.value).where(app_meta.c.key == "manual_version")
             )
     except SQLAlchemyError as exc:
-        logger.error(json.dumps(dict(event="health_failed", error=type(exc).__name__)))
+        logger.error(
+            json.dumps({"event": "health_failed", "error": type(exc).__name__})
+        )
         return failure("internal", 503)
     return Health(version="1.0.0", db=True, sources=counts, manual_version=version)

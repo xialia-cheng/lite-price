@@ -123,7 +123,7 @@ def register_jobs(scheduler):
 
 def report_job_failure(event):
     logger.error(
-        json.dumps(dict(event="worker_failed", error=type(event.exception).__name__))
+        json.dumps({"event": "worker_failed", "error": type(event.exception).__name__})
     )
 
 
