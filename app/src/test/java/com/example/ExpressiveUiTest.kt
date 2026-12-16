@@ -35,10 +35,12 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.example.data.model.EligibilityStatus
 import com.example.data.model.OfferFilterState
+import com.example.data.model.RiskLevel
 import com.example.data.repository.FakePriceRepository
 import com.example.data.repository.FakeStudentPerkRepository
 import com.example.data.repository.PriceRepository
 import com.example.ui.screens.compare.PriceCardItem
+import com.example.ui.screens.compare.compactAttribution
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.BottomNavTab
@@ -358,5 +360,86 @@ class ExpressiveUiTest {
         compose.waitForIdle()
         assertTrue(plot.fetchSemanticsNode().boundsInRoot.top < before)
         compose.onNodeWithTag("atlas_tooltip").assertDoesNotExist()
+    }
+
+    @Test fun compactAttributionStripsLicensesUrlsEmailsAndDuplicateHosts() {
+        assertEquals(
+            "AI价网 (aiprice.club)",
+            compactAttribution("AI价网 · https://aiprice.club/ · CC BY 4.0（筛选与价格换算） (aiprice.club)"),
+        )
+        assertEquals(
+            "Fei-Craft/real-api-pricing · 订阅真实单价参考",
+            compactAttribution("Fei-Craft/real-api-pricing · MIT，含 CC BY 4.0 上游（mahonzhan@gmail.com）· 订阅真实单价参考 (raw.githubusercontent.com)"),
+        )
+        assertEquals(
+            "vip.kkam.cn · 会员游客展示价",
+            compactAttribution("vip.kkam.cn · 会员游客展示价 (vip.kkam.cn)"),
+        )
+        assertEquals(
+            "Steam · 商店地区价",
+            compactAttribution("Steam · 商店地区价 (store.steampowered.com)"),
+        )
+        assertEquals(
+            "models.dev",
+            compactAttribution("models.dev · MIT (models.dev)"),
+        )
+        assertEquals(
+            "AI价网 · fk.ybkjs.top",
+            compactAttribution("AI价网 · https://aiprice.club/ · CC BY 4.0（筛选与价格换算） (aiprice.club) · fk.ybkjs.top · AI 订阅游客展示价 (fk.ybkjs.top)"),
+        )
+    }
+
+    @Test fun priceCardDeduplicatesOfficialAndReferenceBadgesAndShowsCompactAttribution() {
+        val base = runBlocking { FakePriceRepository().observeOffers("", OfferFilterState()).first().first() }
+        val offer = mutableStateOf(
+            base.copy(
+                specBadge = "AI订阅",
+                quoteLabel = "官方基准",
+                deliveryType = "待核验",
+                referenceOnly = false,
+                attribution = "AI价网 · https://aiprice.club/ · CC BY 4.0（筛选与价格换算） (aiprice.club)",
+            ),
+        )
+        compose.setContent {
+            AppTheme(darkTheme = false) {
+                PriceCardItem(offer.value, {}, {})
+            }
+        }
+        compose.onNodeWithText("AI订阅").assertIsDisplayed()
+        compose.onNodeWithText("官方基准").assertIsDisplayed()
+        compose.onNodeWithText("待核验").assertDoesNotExist()
+        compose.onNodeWithText("参考报价").assertDoesNotExist()
+        compose.onNodeWithText("AI价网 (aiprice.club)").assertIsDisplayed()
+
+        offer.value = base.copy(
+            specBadge = "公开参考 · 待核验",
+            quoteLabel = "游客参考",
+            deliveryType = "待核验",
+            referenceOnly = true,
+            history30dLowPrice = 100.0,
+            lowestInStockPrice = 100.0,
+            attribution = "vip.kkam.cn · 会员游客展示价 (vip.kkam.cn)",
+        )
+        compose.waitForIdle()
+        compose.onNodeWithText("公开参考 · 待核验").assertIsDisplayed()
+        compose.onNodeWithText("游客参考").assertIsDisplayed()
+        compose.onNodeWithText("待核验").assertDoesNotExist()
+        compose.onNodeWithText("参考报价").assertDoesNotExist()
+        compose.onNodeWithText("接近30天低价").assertDoesNotExist()
+        compose.onNodeWithText("vip.kkam.cn · 会员游客展示价").assertIsDisplayed()
+
+        offer.value = base.copy(
+            specBadge = "仅作风险观察",
+            isNonStandard = true,
+            riskLevel = RiskLevel.HIGH,
+            hasCurrentPrice = false,
+            quoteLabel = null,
+            deliveryType = null,
+            referenceOnly = false,
+            attribution = null,
+        )
+        compose.waitForIdle()
+        compose.onNodeWithText("仅作风险观察").assertIsDisplayed()
+        compose.onNodeWithText("高风险").assertIsDisplayed()
     }
 }

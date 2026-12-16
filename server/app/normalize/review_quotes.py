@@ -19,6 +19,7 @@ from app.normalize import ai_review
 from app.normalize.guest_evidence import REVIEW_FLAG, eligible, same_edition
 from app.normalize.pipeline import digest, match, product_keys, rankable, snapshot
 from app.normalize.policy import anchors, market_rows
+from app.normalize.title_risk import has_credential_title
 from app.pricing import kernel
 
 
@@ -100,6 +101,7 @@ def _candidates(db, accepted, t):
             or decision.content_hash
             != ai_review.content_hash(raw.raw_title, source.type, "CNY")
             or not isinstance(raw.raw_payload, dict)
+            or has_credential_title(ai_review.normalize_title(raw.raw_title))
         ):
             continue
         row = dict(raw.raw_payload, raw_id=raw.raw_id)

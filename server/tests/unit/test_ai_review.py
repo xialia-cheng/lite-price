@@ -128,10 +128,16 @@ def test_title_privacy_and_cache_identity():
     assert key != content_hash("Chat GPT Plus", "kawang", "CNY")
     assert key != content_hash("Chat GPT Plus", "open_data", "USD")
     assert safe_title("账号直充 月卡")
+    assert safe_title("开源镜像加速优惠")
     for title in [
         "成品号",
         "拼 车",
         "共享账号",
+        "号池站 1件也是代理价 ChatGPT Plus国内直连-月会员兑换码",
+        "镜像站月卡",
+        "镜像号",
+        "共享池",
+        "国 内 直 连",
         "付款密码：xxxx",
         "API Key=xx",
         "138 0000 0000",

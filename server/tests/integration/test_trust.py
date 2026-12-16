@@ -208,6 +208,7 @@ def test_detail_uses_deal_eligibility_total_and_stable_ties(client, feeds):
         "unknown",
         "fee",
     ]
+    assert rows[2]["degraded"] is False
     assert [r["total_cents"] for r in rows[4:]] == list(range(1, 7))
 
     # Old links must disappear immediately, before the next daily collection.
@@ -346,3 +347,39 @@ def test_late_anchor_preserves_later_valid_quote_on_same_day(feeds):
             select(spu_daily_stats).where(spu_daily_stats.c.date == "2026-12-13")
         ).one()
         assert (day.lowest_cents, day.avg_cents, day.channel_count) == (9000, 9000, 1)
+
+
+def test_unknown_delivery_degrades_guest_display_but_not_healthy_official(
+    client, feeds
+):
+    t = now()
+    with engine.begin() as db:
+        ingest(
+            db,
+            feeds[0],
+            [
+                offer(
+                    10000,
+                    "official_unknown",
+                    merchant_name="official_unknown",
+                    delivery="unknown",
+                )
+            ],
+            t,
+        )
+        ingest(
+            db,
+            feeds[1],
+            [
+                offer(
+                    10500,
+                    "guest_unknown",
+                    merchant_name="guest_unknown",
+                    delivery="unknown",
+                )
+            ],
+            t,
+        )
+    by_merchant = {r["merchant_name"]: r for r in get(client, "spu/1")["quotes"]}
+    assert by_merchant["official_unknown"]["degraded"] is False
+    assert by_merchant["guest_unknown"]["degraded"] is True

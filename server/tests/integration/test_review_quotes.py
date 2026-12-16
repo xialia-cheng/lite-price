@@ -22,8 +22,8 @@ from app.core.schema import (
     spu,
 )
 from app.core.security import now
-from app.normalize import ai_review, review_worker
-from app.normalize.pipeline import ingest
+from app.normalize import ai_review, review_quotes, review_worker
+from app.normalize.pipeline import digest, ingest
 from app.pricing.kernel import TTL_SECONDS
 
 TITLE = "ChatGPT Plus 单月直充"
@@ -455,3 +455,113 @@ def test_partial_response_promotes_only_valid_non_bait_rows(enabled):
         [q] = db.execute(select(quotes))
         assert (q.merchant_key, q.total_cents, q.trust_tier) == ("dayu:1", 1300, "T2")
         assert not review_worker.meta(db, review_worker.COOLDOWN, 0)
+
+
+def test_pool_title_blocked_and_does_not_starve_normal_quote(enabled):
+    t = now() - 60
+    pool_title = "号池站 1件也是代理价 ChatGPT Plus国内直连-月会员兑换码"
+    normal_title = "ChatGPT Plus 单月直充"
+    with transaction() as db:
+        db.execute(
+            update(sources)
+            .where(sources.c.key.in_(["acg_faka_shihuiai_cn", "acg_faka_fk_ybkjs_top"]))
+            .values(enabled=1, health="healthy")
+        )
+        shihuiai = feed(db, "acg_faka_shihuiai_cn")
+        fk_ybkjs = feed(db, "acg_faka_fk_ybkjs_top")
+        accept(db, title=pool_title)
+        accept(db, title=normal_title)
+
+        # 1) Historical pre-fix unmatched pool row with a cached accept verdict.
+        pool_payload = {
+            "title": pool_title,
+            "price_cents": 2900,
+            "stock_status": "in_stock",
+            "delivery": "cdk",
+            "source_url": "https://shihuiai.cn/goods?id=1",
+            "merchant_key": "acg_faka_shihuiai_cn:1",
+            "duration_days": 30,
+            "currency": "CNY",
+            "verified_at": t,
+        }
+        pool_raw_id = db.execute(
+            insert(raw_offers).values(
+                source_id=shihuiai.id,
+                raw_id="1",
+                raw_title=pool_title,
+                raw_price_cents=2900,
+                raw_payload=pool_payload,
+                truncated=0,
+                payload_hash=digest(pool_payload),
+                fetched_at=t,
+                normalize_status="unmatched",
+                spu_id=None,
+            )
+        ).inserted_primary_key[0]
+        pool_decision = db.execute(
+            select(ai_review_cache).where(
+                ai_review_cache.c.content_hash
+                == ai_review.content_hash(pool_title, "kawang", "CNY")
+            )
+        ).one()
+        assert review_quotes.promote(db, {pool_raw_id: pool_decision}, t) == []
+        assert db.execute(select(quotes)).all() == []
+
+        # 2) New ingest of the same pool title is rejected at staging time.
+        ingest(
+            db,
+            shihuiai,
+            [
+                (
+                    "quote",
+                    {
+                        "title": pool_title,
+                        "raw_id": "99",
+                        "merchant_key": "acg_faka_shihuiai_cn:99",
+                        "source_url": "https://shihuiai.cn/goods?id=99",
+                        "stock_status": "in_stock",
+                        "delivery": "cdk",
+                        "duration_days": 30,
+                        "price_cents": 2900,
+                    },
+                )
+            ],
+            t,
+        )
+        # 3) Normal ¥150 quote from fk.ybkjs.top arrives for review promotion.
+        ingest(
+            db,
+            fk_ybkjs,
+            [
+                (
+                    "quote",
+                    {
+                        "title": normal_title,
+                        "raw_id": "2",
+                        "merchant_key": "acg_faka_fk_ybkjs_top:2",
+                        "source_url": "https://fk.ybkjs.top/goods?id=2",
+                        "stock_status": "in_stock",
+                        "delivery": "direct",
+                        "duration_days": 30,
+                        "price_cents": 15000,
+                    },
+                )
+            ],
+            t,
+        )
+
+    cached()
+    with transaction(False) as db:
+        rows = db.execute(select(quotes)).all()
+        assert len(rows) == 1
+        assert (rows[0].spu_id, rows[0].merchant_key, rows[0].total_cents) == (
+            1,
+            "acg_faka_fk_ybkjs_top:2",
+            15000,
+        )
+        statuses = dict(
+            db.execute(select(raw_offers.c.raw_id, raw_offers.c.normalize_status)).all()
+        )
+        assert statuses["1"] == "rejected"
+        assert statuses[None] == "rejected"
+        assert statuses["2"] == "matched"
