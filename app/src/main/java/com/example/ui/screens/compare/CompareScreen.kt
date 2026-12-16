@@ -5,6 +5,7 @@ package com.example.ui.screens.compare
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,18 +21,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -46,13 +49,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.components.CapsuleTone
+import com.example.ui.components.CompactFilterMenu
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.ExpressiveFilterChip
 import com.example.ui.components.FilterChipGroup
 import com.example.ui.components.GoogleBlue
-import com.example.ui.components.StatusCapsule
 import com.example.ui.components.glassBorder
 import com.example.ui.components.glassSurfaceBrush
 import com.example.ui.theme.Accent
@@ -60,8 +62,6 @@ import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.CompareViewModel
 
 private val ControlShape = RoundedCornerShape(10.dp)
-private val CategoryPills = listOf("全部", "AI订阅", "云算力", "影音", "网盘", "办公", "★ 收藏")
-private val RemoteCategories = listOf("会员订阅", "游戏", "域名", "VPS", "风险观察")
 
 @Composable
 fun CompareScreen(
@@ -95,27 +95,31 @@ fun CompareScreen(
             ) {
                 item(key = "header", contentType = "header") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Title + Subtitle + V1 Pill
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
+                        val showOffers = uiState.selectedTabIndex == 0
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    text = "比价看板",
+                                    text = if (showOffers) "比价看板" else "中转站倍率榜",
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = AppThemeTokens.colors.primaryText,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                Text(
-                                    text = if (viewModel.isDemo) "本地演示 · 价格与库存均为示例" else "仅展示有效报价 · 参考报价请核对规格",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AppThemeTokens.colors.secondaryText,
-                                )
+                                val otherTab = if (showOffers) 1 else 0
+                                TextButton(
+                                    onClick = { viewModel.selectTab(otherTab) },
+                                    modifier = Modifier.testTag("compare_subtab_$otherTab"),
+                                ) {
+                                    Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Text(if (showOffers) "中转站倍率榜" else "订阅与会员", Modifier.padding(start = 4.dp))
+                                }
                             }
-                            StatusCapsule(
-                                text = "V1 自用版",
-                                tone = CapsuleTone.BRAND,
+                            Text(
+                                text = if (viewModel.isDemo) "本地演示 · 价格与库存均为示例" else "仅展示有效报价 · 参考报价请核对规格",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppThemeTokens.colors.secondaryText,
                             )
                         }
 
@@ -149,7 +153,7 @@ fun CompareScreen(
                                     placeholder = {
                                         Text(
                                             text = if (uiState.selectedTabIndex == 0) {
-                                                "搜索商品、分类或交付方式"
+                                                "搜商品、品类或交付"
                                             } else {
                                                 "搜索中转站名称或 ID"
                                             },
@@ -235,42 +239,49 @@ fun CompareScreen(
                             }
                         }
 
-                        FilterChipGroup(
-                            options = listOf("订阅与会员", "中转站倍率榜"),
-                            selectedIndex = uiState.selectedTabIndex,
-                            onSelected = viewModel::selectTab,
-                            testTagPrefix = "compare_subtab",
-                        )
-
-                        // Category Quick-Filter Row + Lightweight Glass Drawer (Subscriptions Tab Only)
-                        if (uiState.selectedTabIndex == 0) {
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth(),
+                        if (showOffers) {
+                            val filter = uiState.filter
+                            val categories = remember(viewModel.isDemo, filter.category == "影音办公") {
+                                buildMap {
+                                    put("全部", "全部")
+                                    put("AI 订阅", "AI订阅")
+                                    for (name in listOf("影音", "网盘", "办公")) put(name, name)
+                                    put("生活会员", "会员订阅")
+                                    for (name in listOf("游戏", "域名", "云算力")) put(name, name)
+                                    if (!viewModel.isDemo) {
+                                        put("VPS", "VPS")
+                                        put("风险观察", "风险观察")
+                                    }
+                                    // Preserve the combined category when arriving from Home.
+                                    if (filter.category == "影音办公") put("影音办公", "影音办公")
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                items(
-                                    items = buildList {
-                                        // Home's combined shortcut stays visible while it is selected.
-                                        if (uiState.filter.category == "影音办公") add("影音办公")
-                                        addAll(CategoryPills)
-                                        if (!viewModel.isDemo) addAll(RemoteCategories)
-                                    },
-                                    key = { it },
-                                ) { category ->
-                                    ExpressiveFilterChip(
-                                        label = category,
-                                        selected = uiState.filter.category == category,
-                                        accent = when (category) {
-                                            "AI订阅" -> Accent.RED
-                                            "网盘" -> Accent.GREEN
-                                            "★ 收藏" -> Accent.YELLOW
-                                            else -> Accent.BLUE
-                                        },
-                                        onClick = { viewModel.selectCategory(category) },
-                                        testTag = "compare_cat_$category",
-                                    )
-                                }
+                                CompactFilterMenu(
+                                    label = "品类",
+                                    options = categories,
+                                    selected = filter.category,
+                                    onSelect = viewModel::selectCategory,
+                                    modifier = Modifier.testTag("compare_category_menu"),
+                                )
+                                ExpressiveFilterChip(
+                                    label = "★ 收藏",
+                                    selected = uiState.favoritesOnly,
+                                    accent = Accent.YELLOW,
+                                    onClick = viewModel::toggleFavoritesOnly,
+                                    testTag = "compare_cat_★ 收藏",
+                                )
+                                ExpressiveFilterChip(
+                                    label = "隐藏非标",
+                                    selected = filter.hideNonStandard,
+                                    accent = Accent.GREEN,
+                                    onClick = { viewModel.setHideNonStandard(!filter.hideNonStandard) },
+                                    testTag = "compare_hide_non_standard",
+                                )
                             }
 
                             FilterDrawerPanel(
@@ -310,7 +321,7 @@ fun CompareScreen(
                         item(key = "offers_empty", contentType = "empty") {
                             EmptyStateCard(
                                 title = "暂无匹配的比价商品",
-                                subtitle = "尝试切换分类胶囊、重置筛查条件或清空搜索词",
+                                subtitle = "尝试切换品类、重置筛查条件或清空搜索词",
                                 actionLabel = "清空全部条件",
                                 onAction = viewModel::resetAllFilters,
                             )

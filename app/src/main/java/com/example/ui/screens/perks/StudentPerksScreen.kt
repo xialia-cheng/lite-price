@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +60,7 @@ import com.example.data.model.EligibilityStatus
 import com.example.data.model.StudentPerk
 import com.example.ui.components.BrandBadge
 import com.example.ui.components.CapsuleTone
+import com.example.ui.components.CompactFilterMenu
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.ExpressiveFilterChip
@@ -84,12 +84,12 @@ fun StudentPerksScreen(
     val coroutineScope = rememberCoroutineScope()
 
     val statusOptions = remember {
-        listOf(
-            null to "全部条件",
-            EligibilityStatus.ELIGIBLE to "可直接领",
-            EligibilityStatus.ONE_STEP_AWAY to "待补材料",
-            EligibilityStatus.NOT_ELIGIBLE to "暂不符合",
-            EligibilityStatus.UNVERIFIED to "待核验",
+        mapOf(
+            "全部条件" to null,
+            "可直接领" to EligibilityStatus.ELIGIBLE,
+            "待补材料" to EligibilityStatus.ONE_STEP_AWAY,
+            "暂不符合" to EligibilityStatus.NOT_ELIGIBLE,
+            "待核验" to EligibilityStatus.UNVERIFIED,
         )
     }
     val categoryOptions = remember {
@@ -173,18 +173,12 @@ fun StudentPerksScreen(
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "学生优惠",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = tokens.primaryText,
-                                    )
-                                    Text(
-                                        text = "高校教育权益核验清单 · 官方直达",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = tokens.secondaryText,
-                                    )
-                                }
+                                Text(
+                                    text = "学生优惠",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = tokens.primaryText,
+                                    modifier = Modifier.weight(1f),
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 StatusCapsule(
                                     text = "静态权益库 · 共 ${uiState.totalCatalogCount} 项",
@@ -193,43 +187,38 @@ fun StudentPerksScreen(
                                 )
                             }
 
-                            // Row 1: Personal Eligibility Filter
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(statusOptions, key = { it.second }) { (status, label) ->
-                                    val selected = uiState.selectedStatus == status
-                                    ExpressiveFilterChip(
-                                        label = label,
-                                        selected = selected,
-                                        accent = when (status) {
-                                            null -> Accent.BLUE
-                                            EligibilityStatus.ELIGIBLE -> Accent.GREEN
-                                            EligibilityStatus.ONE_STEP_AWAY -> Accent.YELLOW
-                                            EligibilityStatus.NOT_ELIGIBLE -> Accent.RED
-                                            EligibilityStatus.UNVERIFIED -> Accent.YELLOW
-                                        },
-                                        onClick = { viewModel.selectStatus(status) },
-                                        testTag = "perk_status_$label",
-                                    )
-                                }
+                            if (uiState.perks.any { it.isCatalogNotice() }) {
+                                Text(
+                                    text = "部分日期沿用客户端样本，资格和有效期以官方复核为准。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.secondaryText,
+                                )
                             }
-
-                            // Row 2: Category Filter
-                            LazyRow(
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                items(categoryOptions, key = { it.first }) { (value, label) ->
-                                    val selected = uiState.selectedCategory == value
-                                    ExpressiveFilterChip(
-                                        label = label,
-                                        selected = selected,
-                                        onClick = { viewModel.selectCategory(value) },
-                                        accent = perkAccent(value),
-                                        testTag = "perk_category_$label",
-                                    )
+                                CompactFilterMenu(
+                                    label = "条件",
+                                    options = statusOptions,
+                                    selected = uiState.selectedStatus,
+                                    onSelect = viewModel::selectStatus,
+                                    modifier = Modifier.testTag("perk_status_menu"),
+                                )
+                                LazyRow(
+                                    modifier = Modifier.weight(1f).testTag("perk_categories"),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(categoryOptions, key = { it.first }) { (value, label) ->
+                                        ExpressiveFilterChip(
+                                            label = label,
+                                            selected = uiState.selectedCategory == value,
+                                            onClick = { viewModel.selectCategory(value) },
+                                            accent = perkAccent(value),
+                                            testTag = "perk_category_$label",
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -297,6 +286,13 @@ private fun perkAccent(category: String) = when (category) {
     else -> Accent.BLUE
 }
 
+// The catalog can repeat the same note for every entry. Keep individual exceptions on the card.
+private fun StudentPerk.isCatalogNotice(): Boolean = when (missingCondition?.trim()?.removeSuffix("。")) {
+    "日期沿用客户端样本，待官方复核，实际资格和有效期以官方为准",
+    "待官方复核，实际资格和有效期以官方为准" -> true
+    else -> false
+}
+
 @Composable
 private fun StudentPerkCard(
     perk: StudentPerk,
@@ -312,6 +308,16 @@ private fun StudentPerkCard(
         EligibilityStatus.UNVERIFIED -> Triple(if (perk.stale) "信息待复核" else "资格待核验", CapsuleTone.AMBER, Icons.Rounded.PendingActions)
     }
 
+    val missing = perk.missingCondition?.trim()?.removePrefix("差一个条件：")
+        ?.takeUnless { it.isBlank() || perk.isCatalogNotice() }
+    val requirement = missing ?: perk.requirementDesc.trim().ifBlank { perk.verificationMethod.trim() }
+    val benefit = perk.highlightBenefit.trim()
+    val timing = listOfNotNull(
+        perk.expiryRemindLabel.takeUnless { it == statusLabel || it == "资格以官方审核为准" || it.isBlank() },
+        perk.verifiedDate.takeUnless { it.isBlank() || it == "暂无记录" }
+            ?.let { if (perk.stale) "记录 $it" else "核验 $it" },
+    ).joinToString("\n")
+
     FinancialCard(
         modifier = modifier
             .fillMaxWidth()
@@ -323,7 +329,7 @@ private fun StudentPerkCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            BrandBadge(perk.title)
+            BrandBadge(perk.title, category = perk.category)
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -335,12 +341,14 @@ private fun StudentPerkCard(
                     color = tokens.primaryText,
                 )
                 StatusCapsule(text = statusLabel, tone = statusTone, leadingIcon = statusIcon)
-                Text(
-                    text = perk.highlightBenefit,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = tokens.secondaryText,
-                )
+                if (benefit.isNotEmpty() && benefit != requirement && benefit != perk.requirementDesc.trim()) {
+                    Text(
+                        text = benefit,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.secondaryText,
+                    )
+                }
             }
         }
 
@@ -355,65 +363,18 @@ private fun StudentPerkCard(
                     .background(palette.container, RoundedCornerShape(6.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )
-            Text(
-                text = "门槛：${perk.requirementDesc}",
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.secondaryText,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        if (!perk.missingCondition.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (perk.eligibilityStatus == EligibilityStatus.ONE_STEP_AWAY) {
-                            tokens.amberBg
-                        } else {
-                            tokens.neutralBg
-                        },
-                    )
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
+            if (requirement.isNotBlank()) {
                 Text(
-                    text = if (perk.eligibilityStatus == EligibilityStatus.ONE_STEP_AWAY) {
-                        perk.missingCondition.substringAfter("：")
-                    } else perk.missingCondition,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (perk.eligibilityStatus == EligibilityStatus.ONE_STEP_AWAY) {
+                    text = requirement,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (missing != null && perk.eligibilityStatus == EligibilityStatus.ONE_STEP_AWAY) {
                         tokens.amberText
                     } else {
-                        tokens.neutralText
+                        tokens.secondaryText
                     },
+                    modifier = Modifier.weight(1f),
                 )
             }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.VerifiedUser,
-                contentDescription = null,
-                tint = tokens.secondaryText,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = "核验方式：${perk.verificationMethod}",
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.secondaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -424,7 +385,7 @@ private fun StudentPerkCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "${perk.expiryRemindLabel}\n${if (perk.stale) "记录" else "核验"} ${perk.verifiedDate}",
+                text = timing,
                 style = MaterialTheme.typography.labelSmall,
                 color = AppThemeTokens.colors.secondaryText,
                 maxLines = 2,

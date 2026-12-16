@@ -22,8 +22,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,6 +48,7 @@ import com.example.data.model.RiskLevel
 import com.example.data.repository.FakePriceRepository
 import com.example.data.repository.FakeStudentPerkRepository
 import com.example.data.repository.PriceRepository
+import com.example.data.repository.StudentPerkRepository
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.BrandBadge
@@ -55,6 +59,7 @@ import com.example.ui.components.GoogleRed
 import com.example.ui.components.GoogleYellow
 import com.example.ui.components.PriceAtlasChart
 import com.example.ui.components.ambientOrbSpecs
+import com.example.ui.components.categoryBadge
 import com.example.ui.screens.compare.CompareScreen
 import com.example.ui.screens.compare.PriceCardItem
 import com.example.ui.screens.compare.compactAttribution
@@ -171,25 +176,69 @@ class ExpressiveUiTest {
         val model = StudentPerksViewModel(FakeStudentPerkRepository())
         compose.setContent { AppTheme(darkTheme = false) { StudentPerksScreen(model) } }
         val expectedMargin = with(compose.density) { 16.dp.toPx() }
-        val row1Left = compose.onNodeWithTag("perk_status_全部条件").fetchSemanticsNode().boundsInRoot.left
-        val row2Left = compose.onNodeWithTag("perk_category_全部品类").fetchSemanticsNode().boundsInRoot.left
+        val menu = compose.onNodeWithTag("perk_status_menu").fetchSemanticsNode().boundsInRoot
+        val first = compose.onNodeWithTag("perk_category_全部品类").fetchSemanticsNode().boundsInRoot
         val cardLeft = compose.onNodeWithTag("perk_card_perk-github-pack").fetchSemanticsNode().boundsInRoot.left
-        assertEquals(expectedMargin, row1Left, 2f)
-        assertEquals(expectedMargin, row2Left, 2f)
+        assertEquals(expectedMargin, menu.left, 2f)
+        assertEquals(menu.center.y, first.center.y, 2f)
+        assertTrue(first.left > menu.right)
         assertEquals(expectedMargin, cardLeft, 2f)
 
-        compose.onNodeWithTag("perk_category_影音娱乐").performScrollTo().assertIsDisplayed()
-        val lastChipLeft = compose.onNodeWithTag("perk_category_影音娱乐").fetchSemanticsNode().boundsInRoot.left
-        assertTrue("Scrolled chip left $lastChipLeft breached 16dp margin $expectedMargin", lastChipLeft >= expectedMargin - 1f)
+        val last = "perk_category_校园生活"
+        compose.onNodeWithTag("perk_categories").performScrollToNode(hasTestTag(last))
+        val chip = compose.onNodeWithTag(last).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(chip.left > menu.right)
+        assertEquals(menu, compose.onNodeWithTag("perk_status_menu").fetchSemanticsNode().boundsInRoot)
     }
 
     @Test fun eligibilityLabelsKeepOriginalFilters() {
         val model = StudentPerksViewModel(FakeStudentPerkRepository())
         compose.setContent { AppTheme(darkTheme = true) { StudentPerksScreen(model) } }
-        compose.onNodeWithTag("perk_status_待补材料").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(EligibilityStatus.ONE_STEP_AWAY, model.uiState.value.selectedStatus) }
-        compose.onNodeWithTag("perk_status_暂不符合").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(EligibilityStatus.NOT_ELIGIBLE, model.uiState.value.selectedStatus) }
+        compose.onNodeWithText("条件 ▾").assertIsDisplayed()
+        compose.onNodeWithText("全部条件").assertDoesNotExist()
+        val statuses = listOf(
+            "待补材料" to EligibilityStatus.ONE_STEP_AWAY,
+            "暂不符合" to EligibilityStatus.NOT_ELIGIBLE,
+            "可直接领" to EligibilityStatus.ELIGIBLE,
+            "待核验" to EligibilityStatus.UNVERIFIED,
+            "全部条件" to null,
+        )
+        for ((label, status) in statuses) {
+            compose.onNodeWithTag("perk_status_menu").performClick()
+            compose.onNode(hasText(label) and hasAnyAncestor(isPopup())).performClick()
+            compose.runOnIdle { assertEquals(status, model.uiState.value.selectedStatus) }
+            compose.onNodeWithText(if (status == null) "条件 ▾" else "$label ▾").assertIsDisplayed()
+            if (status == EligibilityStatus.ONE_STEP_AWAY) {
+                compose.onNodeWithText("需补验证境外/校园手机号接收短信").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test fun studentCardsShareCatalogNoticeAndKeepOneHintPerCard() {
+        val fake = FakeStudentPerkRepository()
+        val samples = runBlocking { fake.observeStudentPerks(null, "全部").first().take(2) }
+        val notice = "待官方复核，实际资格和有效期以官方为准"
+        val perks = samples.mapIndexed { index, perk ->
+            perk.copy(
+                eligibilityStatus = EligibilityStatus.UNVERIFIED,
+                highlightBenefit = "核对在读证明和学校邮箱$index",
+                requirementDesc = "核对在读证明和学校邮箱$index",
+                verificationMethod = "学校邮箱",
+                missingCondition = if (index == 0) "日期沿用客户端样本，$notice" else notice,
+                stale = true,
+                expiryRemindLabel = "信息待复核",
+            )
+        }
+        val repo = object : StudentPerkRepository by fake {
+            override fun observeStudentPerks(statusFilter: EligibilityStatus?, categoryFilter: String) =
+                MutableStateFlow(perks)
+        }
+        val model = StudentPerksViewModel(repo)
+        compose.setContent { AppTheme(darkTheme = false) { StudentPerksScreen(model) } }
+        compose.onNodeWithText("日期沿用客户端样本", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(notice, substring = true).assertDoesNotExist()
+        perks.forEach { compose.onNodeWithText(it.requirementDesc, substring = true).assertIsDisplayed() }
+        compose.onNodeWithText("核验方式：", substring = true).assertDoesNotExist()
     }
 
     @Test fun homeTileSurfacesMaintainWcagContrastInBothThemes() {
@@ -293,7 +342,8 @@ class ExpressiveUiTest {
     @Test fun cardAndLowPriceSelectionShareFivePercentCutoff() {
         val repo = FakePriceRepository()
         val base = runBlocking { repo.observeOffers("", OfferFilterState()).first().first() }
-        val offers = MutableStateFlow(listOf(base.copy(history30dLowPrice = 100.0, lowestInStockPrice = 105.0)))
+        val atBoundary = base.copy(inStockChannelCount = 2, history30dLowPrice = 100.0, lowestInStockPrice = 105.0)
+        val offers = MutableStateFlow(listOf(atBoundary))
         val model = QuickTabViewModel(object : PriceRepository by repo {
             override fun observeOffers(query: String, filter: OfferFilterState) = offers
         })
@@ -306,10 +356,14 @@ class ExpressiveUiTest {
         }
         compose.onNodeWithText("接近30天低价").assertIsDisplayed()
         compose.runOnIdle { assertEquals(offers.value, model.uiState.value.lowPriceOffers) }
-        offers.value = listOf(offers.value.single().copy(lowestInStockPrice = 105.01))
-        compose.waitForIdle()
-        compose.onNodeWithText("接近30天低价").assertDoesNotExist()
-        compose.runOnIdle { assertTrue(model.uiState.value.lowPriceOffers.isEmpty()) }
+        compose.onNodeWithText("中位 ¥", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("30天低 ¥100.00").assertIsDisplayed()
+        for (excluded in listOf(atBoundary.copy(lowestInStockPrice = 105.01), atBoundary.copy(inStockChannelCount = 1))) {
+            offers.value = listOf(excluded)
+            compose.waitForIdle()
+            compose.onNodeWithText("接近30天低价").assertDoesNotExist()
+            compose.runOnIdle { assertTrue(model.uiState.value.lowPriceOffers.isEmpty()) }
+        }
     }
 
     @Test fun historyMatchesEveryAvailableOffer() = runBlocking {
@@ -409,8 +463,12 @@ class ExpressiveUiTest {
         val base = runBlocking { FakePriceRepository().observeOffers("", OfferFilterState()).first().first() }
         val offer = mutableStateOf(
             base.copy(
+                category = "AI订阅",
                 specBadge = "AI订阅",
                 quoteLabel = "官方基准",
+                inStockChannelCount = 1,
+                hasDailyPrice = false,
+                verifiedMinutesAgo = 65,
                 deliveryType = "待核验",
                 referenceOnly = false,
                 attribution = "AI价网 · https://aiprice.club/ · CC BY 4.0（筛选与价格换算） (aiprice.club)",
@@ -421,8 +479,12 @@ class ExpressiveUiTest {
                 PriceCardItem(offer.value, {}, {})
             }
         }
-        compose.onNodeWithText("AI订阅").assertIsDisplayed()
+        compose.onNodeWithText("AI订阅").assertDoesNotExist()
         compose.onNodeWithText("官方基准").assertIsDisplayed()
+        compose.onNodeWithText("1小时前核验").assertIsDisplayed()
+        compose.onNodeWithText("中位", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("日均", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("接近30天低价").assertDoesNotExist()
         compose.onNodeWithText("待核验").assertDoesNotExist()
         compose.onNodeWithText("参考报价").assertDoesNotExist()
         compose.onNodeWithText("AI价网 (aiprice.club)").assertIsDisplayed()
@@ -457,6 +519,92 @@ class ExpressiveUiTest {
         compose.waitForIdle()
         compose.onNodeWithText("仅作风险观察").assertIsDisplayed()
         compose.onNodeWithText("高风险").assertIsDisplayed()
+    }
+
+    @Test fun singleChannelCardRetainsSpecWarningsAndIndependentStar() {
+        val seed = runBlocking { FakePriceRepository().observeOffers("", OfferFilterState()).first().first() }
+        val offer = mutableStateOf(seed.copy(
+            category = "影音", specBadge = "影音", deliveryType = "直充", quoteLabel = null,
+            inStockChannelCount = 1, dailyEquivalentPrice = 0.85,
+        ))
+        var visits = 0
+        var stars = 0
+        compose.setContent {
+            AppTheme(darkTheme = true) {
+                PriceCardItem(offer.value, onClick = { visits++ }, onToggleFavorite = { stars++ })
+            }
+        }
+        compose.onNodeWithText("1 渠道在售").assertIsDisplayed()
+        compose.onNodeWithText("日均 ¥0.85").assertIsDisplayed()
+        compose.onNodeWithText("直充").assertIsDisplayed()
+        compose.onNodeWithText("影音").assertDoesNotExist()
+        val star = compose.onNodeWithTag("offer_star_${seed.spuId}")
+        val bounds = star.fetchSemanticsNode().boundsInRoot
+        with(compose.density) { assertTrue(minOf(bounds.width, bounds.height) >= 44.dp.toPx() - 1f) }
+        star.performClick()
+        compose.runOnIdle {
+            assertEquals(1, stars)
+            assertEquals(0, visits)
+        }
+        compose.onNodeWithTag("offer_card_${seed.spuId}").performClick()
+        compose.runOnIdle { assertEquals(1, visits) }
+        offer.value = offer.value.copy(deliveryType = null)
+        compose.onNodeWithText("影音").assertIsDisplayed()
+        for (spec in listOf("短质保", "拼车", "待核验", "公开参考")) {
+            offer.value = offer.value.copy(category = spec, specBadge = spec, quoteLabel = "游客参考")
+            compose.onNodeWithText(spec).assertIsDisplayed()
+        }
+    }
+
+    @Test fun categoryFallbacksUseDistinctRoundedIcons() {
+        val categories = listOf("影音", "网盘", "办公", "生活", "游戏", "域名", "云算力", "订阅")
+        val icons = categories.map { requireNotNull(categoryBadge("未知品牌", it)).first }
+        assertEquals(categories.size, icons.distinct().size)
+        assertEquals(categoryBadge("", "网盘会员"), categoryBadge("", "网盘"))
+        assertEquals(categoryBadge("", "会员订阅"), categoryBadge("", "生活"))
+        assertEquals(categoryBadge("", "AI订阅"), categoryBadge("", "订阅"))
+    }
+
+    @Test fun compareSingleFilterRowStacksWithFavoritesAndKeepsDrawerInSync() {
+        val model = CompareViewModel(FakePriceRepository())
+        compose.setContent { AppTheme(darkTheme = false) { CompareScreen(model, {}) } }
+        val menu = compose.onNodeWithTag("compare_category_menu")
+        val favorites = compose.onNodeWithTag("compare_cat_★ 收藏")
+        val hide = compose.onNodeWithTag("compare_hide_non_standard")
+        val center = menu.fetchSemanticsNode().boundsInRoot.center.y
+        for (node in listOf(favorites, hide)) {
+            assertEquals(center, node.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y, 2f)
+        }
+        compose.onNodeWithText("品类 ▾").assertIsDisplayed()
+        val options = listOf("AI 订阅", "影音", "网盘", "办公", "生活会员", "游戏", "域名", "云算力", "全部")
+        for (label in options) {
+            menu.performClick()
+            compose.onNode(hasText(label) and hasAnyAncestor(isPopup())).performClick()
+            val expected = when (label) {
+                "AI 订阅" -> "AI订阅"
+                "生活会员" -> "会员订阅"
+                else -> label
+            }
+            compose.runOnIdle { assertEquals(expected, model.uiState.value.filter.category) }
+        }
+        menu.performClick()
+        compose.onNode(hasText("AI 订阅") and hasAnyAncestor(isPopup())).performClick()
+        favorites.performClick()
+        compose.runOnIdle {
+            val rows = model.uiState.value.offers
+            assertTrue(rows.isNotEmpty() && rows.all { it.isFavorite && it.category == "AI订阅" })
+        }
+        hide.performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(model.uiState.value.filter.hideNonStandard) }
+        compose.onNodeWithTag("compare_filter_button").performClick()
+        compose.onNodeWithTag("filter_drawer_panel").assertIsDisplayed()
+        compose.onNodeWithTag("drawer_switch_hide_non_standard").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertTrue(!model.uiState.value.filter.hideNonStandard)
+            model.resetAllFilters()
+            assertTrue(!model.uiState.value.favoritesOnly)
+            assertEquals(OfferFilterState(), model.uiState.value.filter)
+        }
     }
 
     @Test fun floatingGlassDockHorizontalDragSwitchesTabs() {

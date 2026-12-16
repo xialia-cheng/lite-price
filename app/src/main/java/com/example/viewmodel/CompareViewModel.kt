@@ -46,6 +46,7 @@ data class CompareUiState(
     val relaySearchQuery: String = "",
     val relayQuickFilter: RelayQuickFilter = RelayQuickFilter.ALL,
     val filter: OfferFilterState = OfferFilterState(),
+    val favoritesOnly: Boolean = false,
     val isFilterDrawerExpanded: Boolean = false,
     val onlyFeaturedRelays: Boolean = true,
     val offers: List<OfferSummary> = emptyList(),
@@ -93,12 +94,19 @@ private fun String.compactSearch() = filterNot { it.isWhitespace() }.lowercase()
 
 // The normal feed is already hydrated. Searching or switching its categories must not
 // restart a remote subscription, even after the repository's short cache expires.
-internal fun List<OfferSummary>.matching(category: String, query: String): List<OfferSummary> {
+internal fun List<OfferSummary>.matching(
+    filter: OfferFilterState,
+    query: String,
+    favoritesOnly: Boolean = false,
+): List<OfferSummary> {
+    val category = filter.category
     val term = query.compactSearch()
-    return filter { offer ->
+    val matches = filter { offer ->
+        if (favoritesOnly && !offer.isFavorite) return@filter false
         val inCategory = when (category) {
             "全部", "风险观察" -> true // The risk feed is loaded separately.
             "★ 收藏" -> offer.isFavorite
+            "会员订阅" -> offer.category == "会员订阅" || offer.category == "生活会员" || offer.category == "生活"
             "网盘" -> offer.category == "网盘" || offer.category == "网盘会员"
             "影音办公" -> offer.category == "影音" || offer.category == "办公" // Home shortcut
             else -> offer.category == category
@@ -108,6 +116,16 @@ internal fun List<OfferSummary>.matching(category: String, query: String): List<
             offer.category.compactSearch().contains(term) ||
             offer.specBadge.compactSearch().contains(term) ||
             offer.deliveryType?.compactSearch()?.contains(term) == true)
+    }
+    if (category != "全部" || filter.sortMode != OfferSortMode.TRUSTED_DEFAULT) return matches
+
+    // Stable within each group: keep the repository's trust, freshness and price ordering.
+    return matches.sortedBy { offer ->
+        when (offer.category) {
+            "AI订阅", "影音", "网盘", "网盘会员", "办公", "会员订阅", "生活会员", "生活" -> 0
+            "域名", "游戏", "云算力" -> 2
+            else -> 1
+        }
     }
 }
 
@@ -147,8 +165,12 @@ class CompareViewModel(
     private var rawRelaySites = emptyList<RelaySite>()
     private var riskFeed = false
 
-    private fun visibleOffers(category: String, query: String): List<OfferSummary> =
-        if ((category == "风险观察") == riskFeed) candidates.matching(category, query) else emptyList()
+    private fun CompareUiState.withVisibleOffers(): CompareUiState {
+        val visible = if ((filter.category == "风险观察") == riskFeed) {
+            candidates.matching(filter, searchQuery, favoritesOnly)
+        } else emptyList()
+        return copy(offers = visible)
+    }
 
     private val filterFlow = MutableStateFlow(OfferFilterState())
     private val featuredOnlyFlow = MutableStateFlow(true)
@@ -201,11 +223,10 @@ class CompareViewModel(
                     candidates = result.getOrNull().orEmpty()
                     _uiState.update {
                         it.copy(
-                            offers = visibleOffers(it.filter.category, it.searchQuery),
                             isLoading = false,
                             isRefreshing = it.isRefreshing && awaitingRelays,
                             errorMessage = result.exceptionOrNull()?.let { err -> err.message ?: "加载比价列表失败，请重试" },
-                        )
+                        ).withVisibleOffers()
                     }
                 }
         }
@@ -237,7 +258,7 @@ class CompareViewModel(
     }
 
     fun updateSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query, offers = visibleOffers(it.filter.category, query)) }
+        _uiState.update { it.copy(searchQuery = query).withVisibleOffers() }
     }
 
     fun updateRelaySearchQuery(query: String) {
@@ -281,6 +302,10 @@ class CompareViewModel(
         updateFilter(filterFlow.value.copy(category = category))
     }
 
+    fun toggleFavoritesOnly() {
+        _uiState.update { it.copy(favoritesOnly = !it.favoritesOnly).withVisibleOffers() }
+    }
+
     fun selectDeliveryType(deliveryType: String?) {
         updateFilter(filterFlow.value.copy(deliveryType = deliveryType))
     }
@@ -298,7 +323,7 @@ class CompareViewModel(
     }
 
     fun updateFilter(filter: OfferFilterState) {
-        _uiState.update { it.copy(filter = filter, offers = visibleOffers(filter.category, it.searchQuery)) }
+        _uiState.update { it.copy(filter = filter).withVisibleOffers() }
         filterFlow.value = filter
     }
 
@@ -308,8 +333,9 @@ class CompareViewModel(
     }
 
     fun resetAllFilters() {
-        updateSearchQuery("")
-        updateFilter(OfferFilterState())
+        val defaults = OfferFilterState()
+        _uiState.update { it.copy(searchQuery = "", filter = defaults, favoritesOnly = false).withVisibleOffers() }
+        filterFlow.value = defaults
     }
 
     fun toggleFavorite(spuId: String) {
