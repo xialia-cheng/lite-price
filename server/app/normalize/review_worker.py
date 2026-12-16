@@ -3,6 +3,7 @@
 import json
 import logging
 from collections import Counter
+from time import monotonic
 
 from sqlalchemy import insert, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -22,6 +23,8 @@ CURSOR = "ai_review:raw_cursor"
 COOLDOWN = "ai_review:retry_at"
 OFFSET = "ai_review:retry_offset"
 PAGE = 250
+MAX_BATCHES = 4
+TICK_BUDGET_S = 45.0
 
 
 def _unmatched():
@@ -54,7 +57,7 @@ def _raw_key(row):
     return ai_review.content_hash(row.raw_title, row.source_type, currency.upper())
 
 
-def _batch(db, t, cursor):
+def _batch(db, t, cursor, attempted):
     # Keyset paging advances past duplicate, already reviewed and unsafe titles.
     # The life feed itself is bounded to 100 live headlines. Review it first as
     # its lifetime is considerably shorter than that of an unmatched raw row.
@@ -94,7 +97,9 @@ def _batch(db, t, cursor):
             select(c.content_hash, c.verdict).where(c.content_hash.in_(candidates))
         ).all()
     )
-    pending = [v for k, v in candidates.items() if k not in hits]
+    # Invalid or missing replies remain uncached for a later tick, but should
+    # not crowd out fresh titles or be submitted twice in this one.
+    pending = [v for k, v in candidates.items() if k not in hits and k not in attempted]
     # Rotate past a malformed batch after cooldown, including short-lived
     # headlines, rather than letting one bad response starve the entire queue.
     offset = int(meta(db, OFFSET, 0)) % len(pending) if pending else 0
@@ -104,7 +109,8 @@ def _batch(db, t, cursor):
     after = (
         cursor if len(pending) > len(batch) else (raw[-1].id if len(raw) == PAGE else 0)
     )
-    return batch, hits, raw_keys, blocked, after, offset
+    more = len(pending) > len(batch) or len(raw) == PAGE
+    return batch, hits, raw_keys, blocked, after, offset, more
 
 
 def _reject(db, blocked, raw_keys, verdicts):
@@ -128,24 +134,34 @@ def _reject(db, blocked, raw_keys, verdicts):
     return len(valid)
 
 
-def _tick(transport):
+def _run_batch(transport, attempted, deadline):
     t = now()
     with transaction(False) as db:
         if int(meta(db, COOLDOWN, 0)) > t:
-            return
+            return False
         cursor = int(meta(db, CURSOR, 0))
-        batch, hits, raw_keys, blocked, after, offset = _batch(db, t, cursor)
+        batch, hits, raw_keys, blocked, after, offset, more = _batch(
+            db, t, cursor, attempted
+        )
 
     # APScheduler owns a background thread. Never hold *any* DB connection or
     # lock across the outbound call. Failure never manufactures a cache hit.
-    results = ai_review.review_batch(batch, transport=transport) if batch else {}
+    results = {}
+    if batch:
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return False  # No request made; don't cool down a healthy provider.
+        attempted.update(item["id"] for item in batch)
+        results = ai_review.review_batch(
+            batch, transport=transport, timeout_s=remaining
+        )
     if (
         not batch
         and not blocked
         and after == cursor
         and not any(hits.get(key) in {"reject", "accept"} for key in raw_keys.values())
     ):
-        return
+        return False
     t = now()
     with transaction() as db:
         if batch and not results:
@@ -188,6 +204,7 @@ def _tick(transport):
                 verdicts=Counter(v["verdict"] for v in results.values()),
                 rejected_raw=rejected,
                 promoted=promoted,
+                unresolved=len(batch) - len(results),
                 fallback=bool(batch and not results),
             )
             db.execute(
@@ -199,9 +216,23 @@ def _tick(transport):
                 )
             )
 
+    return more and (not batch or bool(results))
+
+
+def _tick(transport):
+    # Bound both inference and cached-only page scans. Commit each batch before
+    # starting the next, so a later provider failure cannot undo earlier work.
+    deadline = monotonic() + TICK_BUDGET_S
+    attempted = set()
+    for _ in range(MAX_BATCHES):
+        if monotonic() >= deadline or not settings.review_configured():
+            break
+        if not _run_batch(transport, attempted, deadline):
+            break
+
 
 def review_pending(*, transport=None):
-    """One bounded background batch. On failure leave the rules in control."""
+    """Bounded background batches. On failure leave the rules in control."""
     try:
         if settings.review_configured():
             _tick(transport)

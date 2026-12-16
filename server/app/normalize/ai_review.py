@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.core.config import public_review_ip, settings
 from app.normalize.title_risk import has_credential_title
@@ -67,6 +67,13 @@ def _unique(pairs):
     return result
 
 
+def _decision_fields(pairs):
+    # Preserve strict duplicate detection, but localize a malformed JSON object
+    # to its own list entry. An invalid top-level object is still rejected.
+    fields = dict(pairs)
+    return fields if len(fields) == len(pairs) else object()
+
+
 def _parse(body, ids, products, categories):
     choices = json.loads(body, object_pairs_hook=_unique)["choices"]
     if not isinstance(choices, list) or len(choices) != 1:
@@ -80,16 +87,32 @@ def _parse(body, ids, products, categories):
         or message.get("function_call")
     ):
         return {}
-    result = _Batch.model_validate(
-        json.loads(message["content"], object_pairs_hook=_unique)
-    )
+    # Keep the outbound schema strict, but validate each returned row separately.
+    result = json.loads(message["content"], object_pairs_hook=_decision_fields)
+    if not (
+        isinstance(result, dict)
+        and result.keys() == {"items"}
+        and isinstance(result["items"], list)
+    ):
+        return {}
     decisions = {}
-    for item in result.items:
+    seen = set()
+    for row in result["items"]:
+        identity = row.get("id") if isinstance(row, dict) else None
+        if not isinstance(identity, str) or identity not in ids:
+            continue
+        if identity in seen:
+            # Never pick a winner for conflicting or repeated IDs.
+            decisions.pop(identity, None)
+            continue
+        seen.add(identity)
+        try:
+            item = _Decision.model_validate(row)
+        except ValidationError:
+            continue
         key = item.suggested_spu_key
         if (
-            item.id not in ids
-            or item.id in decisions
-            or (item.category is not None and item.category not in categories)
+            (item.category is not None and item.category not in categories)
             or (
                 key is not None
                 and (key not in products or products[key] != item.category)
@@ -101,12 +124,12 @@ def _parse(body, ids, products, categories):
             or ((item.verdict == "accept") != (item.reason == "ok"))
             or ((item.verdict == "review") != (item.reason == "uncertain"))
         ):
-            return {}
+            continue
         decisions[item.id] = item.model_dump(exclude={"id"})
-    return decisions if decisions.keys() == ids else {}
+    return decisions
 
 
-async def _post(payload, transport):
+async def _post(payload, transport, timeout_s):
     url = httpx.URL(settings.ai_api_base.rstrip("/") + "/chat/completions")
     host = url.host
     if not isinstance(transport, httpx.MockTransport):
@@ -135,7 +158,7 @@ async def _post(payload, transport):
         json=payload,
         extensions={
             "sni_hostname": host,
-            "timeout": httpx.Timeout(settings.ai_review_timeout_s).as_dict(),
+            "timeout": httpx.Timeout(timeout_s).as_dict(),
         },
     )
     # One direct transport attempt: no redirect following, cookies, proxy
@@ -161,15 +184,15 @@ async def _post(payload, transport):
             await response.aclose()
 
 
-async def _limited_post(payload, transport):
-    async with asyncio.timeout(settings.ai_review_timeout_s):
-        return await _post(payload, transport)
+async def _limited_post(payload, transport, timeout_s):
+    async with asyncio.timeout(timeout_s):
+        return await _post(payload, transport, timeout_s)
 
 
-def review_batch(candidates, *, transport=None):
+def review_batch(candidates, *, transport=None, timeout_s=None):
     """Called by a scheduler thread without a database transaction.
 
-    A missing/malformed result leaves the entire batch to the local engine.
+    Only unambiguous, valid decisions may supplement the local engine.
     """
     if (
         not settings.review_configured()
@@ -248,7 +271,12 @@ def review_batch(candidates, *, transport=None):
                 },
             },
         }
-        body = asyncio.run(_limited_post(payload, transport))
+        budget = settings.ai_review_timeout_s
+        if timeout_s is not None:
+            if timeout_s <= 0:
+                return {}
+            budget = min(budget, timeout_s)
+        body = asyncio.run(_limited_post(payload, transport, budget))
         return _parse(body, ids, products, categories) if body else {}
     except Exception:  # noqa: BLE001 - isolate the optional provider boundary
         # Exceptions can echo credentials, URLs, or the complete provider reply.

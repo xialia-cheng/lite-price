@@ -3,8 +3,15 @@
 import re
 from urllib.parse import urlsplit
 
-from app.catalog.registry import GUEST_SOURCES, PRODUCTS
-from app.collectors.membership import EDITIONS, KKAM_VARIANT, ONE_MONTH, OTHER_TERM
+from app.catalog.registry import GUEST_SOURCES
+from app.collectors.membership import (
+    KKAM_VARIANT,
+    ONE_MONTH,
+    OTHER_TERM,
+    annual_shopping_key,
+    review_editions,
+    term_text,
+)
 from app.normalize.ai_review import normalize_title, safe_title
 
 REVIEW_FLAG = "ai_reviewed"
@@ -12,7 +19,7 @@ _INVALID = re.compile(
     r"日抛|拼团|车位|试用|功能受限|短质保|不含|自付|首月|限新|新人|新客|新用户|"
     r"售罄|无货|缺货|广告|教程|公告|登录|起售|起步|体验|永久|终身|代下|"
     r"首单|仅限|学生版|折扣码|优惠券|兑换券|赠品|pro\+|proplus|多人|合租|"
-    r"一年|半年|半年付|年付|季付|按时|按量|(?:\d+|一|两|三)周"
+    r"一年|半年|半年付|年付|季付|按时|按量|(?:\d+|一|两|三)周|邀请|席位|单人位|supergrokheavy|supergrok重度"
 )
 
 
@@ -39,8 +46,16 @@ def _link(source, url):
         return False
 
 
+def _merchant(source, raw_id):
+    # Legacy URLs are configurable, so their identities include the verified
+    # host. Static multi-shop sources already identify it in the source key.
+    if source.key in {"acg_faka", "dujiao_next"}:
+        return f"{source.key}:{urlsplit(source.base_url).hostname}:{raw_id}"
+    return f"{source.key}:{raw_id}"
+
+
 def eligible(source, row):
-    """Only monthly, in-stock, first-party public listings. Never infer terms."""
+    """Only in-stock public listings with locally verified terms."""
     if (
         source.key not in GUEST_SOURCES
         or source.type != "kawang"
@@ -50,7 +65,7 @@ def eligible(source, row):
         or row.get("currency", "CNY") != "CNY"
         or not _link(source, row.get("source_url"))
         or not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,128}", str(row.get("raw_id") or ""))
-        or row.get("merchant_key") != f"{source.key}:{row['raw_id']}"
+        or row.get("merchant_key") != _merchant(source, row["raw_id"])
         or row.get("stock_status") != "in_stock"
         or "in_stock_offers" in row
         or row.get("spec_match", "exact") != "exact"
@@ -83,7 +98,9 @@ def eligible(source, row):
         and (type(warranty) is not int or warranty < 7)
     ):
         return False
-    compact = normalize_title(row["title"])
+    compact = term_text(normalize_title(row["title"]))
+    if row.get("duration_days") == 365:
+        return bool(annual_shopping_key(compact))
     return (
         not OTHER_TERM.search(compact)
         and not KKAM_VARIANT.search(compact)
@@ -98,23 +115,13 @@ def eligible(source, row):
 
 def same_edition(row, product):
     """A classifier may resolve a missing binding, not contradict the listing."""
-    if product["spec"].get("duration_days") != 30:
-        return False
-    if row.get("product_key") not in (None, product["key"]):
+    duration = product["spec"].get("duration_days")
+    if duration != row.get("duration_days") or row.get("product_key") not in (
+        None,
+        product["key"],
+    ):
         return False
     title = normalize_title(row["title"])
-    matches = {
-        p["key"]
-        for p in PRODUCTS
-        if p["spec"].get("duration_days") == 30
-        and p["risk_level"] == "normal"
-        and any(
-            alias in title
-            for alias in (
-                normalize_title(p["name"]),
-                *EDITIONS.get(p["key"], ()),
-                *p.get("review_aliases", ()),
-            )
-        )
-    }
-    return matches == {product["key"]}
+    if duration == 365:
+        return annual_shopping_key(title) == product["key"]
+    return duration == 30 and review_editions(title) == {product["key"]}

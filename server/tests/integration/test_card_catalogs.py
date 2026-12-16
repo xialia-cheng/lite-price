@@ -123,7 +123,10 @@ def test_anonymous_keyword_round(client, monkeypatch, key):
 
     monkeypatch.setattr(adapters.Adapter, "__init__", fake_clock)
     jobs.run(key, httpx.MockTransport(send))
-    assert tuple(terms) == adapters.XMANG_KEYWORDS and all(terms)
+    expected = (
+        adapters.XMANG_KEYWORDS if key == "dujiao_next" else adapters.AI_CARD_KEYWORDS
+    )
+    assert tuple(terms) == expected and all(terms)
     assert len(sent) <= 50 and all(b - a >= 5 - 1e-9 for a, b in pairwise(sent))
     # Even a second protocol configured on the same site shares the persisted quota.
     other = next(k for k in CARD_PATHS if k != key)
@@ -225,7 +228,7 @@ def test_card_retry_limits(monkeypatch, code, budget, delays):
         )
         reader.remaining = budget
         with pytest.raises(httpx.HTTPStatusError if budget == 50 else ValueError):
-            reader.read(url, card_keyword="爱奇艺")
+            reader.read(url, card_keyword="GPT")
         assert sleeps == delays
         assert len(requests) == min(budget, len(delays) + 1)
         assert reader.remaining == budget - len(requests)

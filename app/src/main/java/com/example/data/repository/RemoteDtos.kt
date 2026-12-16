@@ -54,8 +54,11 @@ internal data class DealDto(
 ) {
     val categoryName get() = when (category) {
         "subscription" -> "AI订阅"
-        "storage" -> "网盘会员"
-        "media", "office" -> "影音办公"
+        "storage" -> "网盘"
+        "media" -> "影音"
+        "office" -> "办公"
+        "member" -> "会员订阅"
+        "vps" -> "VPS"
         "compute" -> "云算力"
         "games" -> "游戏"
         "domains" -> "域名"
@@ -84,14 +87,26 @@ internal class QuoteDto(
     val delivery: String,
     val fresh: Boolean,
     val degraded: Boolean,
+    @SerialName("trust_tier") val trustTier: String? = null,
+    @SerialName("price_type") val priceType: String? = null,
 ) {
+    // Older servers omit provenance. Do not turn missing information into an official badge.
+    private val referenceOnly get() = trustTier in setOf("T3", "T4", "T5") || priceType == "reference"
+    private val label get() = when {
+        referenceOnly || "reference" in flags -> null
+        trustTier == "T2" && priceType == "guest_display" && "ai_reviewed" in flags -> "AI 归并"
+        trustTier == "T2" && priceType == "guest_display" -> "游客参考"
+        trustTier in setOf("T1", "T2") && priceType == "official" -> "官方基准"
+        else -> null
+    }
+
     private val blocked get() = flags.any {
         it.lowercase(Locale.ROOT) in setOf("high", "high_risk", "credential", "credentials", "shared", "account", "token")
     }
 
-    val safeUrl get() = if (blocked) null else validLink(url)
+    val safeUrl get() = if (blocked || referenceOnly) null else validLink(url)
 
-    fun display(index: Int): QuoteItem {
+    fun display(index: Int, now: Long): QuoteItem {
         val status = when {
             !fresh -> StockStatus.EXPIRED
             stock == "in_stock" -> StockStatus.IN_STOCK
@@ -128,6 +143,8 @@ internal class QuoteDto(
                 it in setOf("bait", "outlier", "short_warranty", "nonstandard", "below_anchor", "below_median", "self_pay", "first_month", "reference")
             },
             degraded = degraded || delivery == "unknown",
+            quoteLabel = label,
+            verifiedMinutesAgo = ((now - verified).coerceAtLeast(0) / 60).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         )
     }
 }
@@ -161,7 +178,7 @@ internal class DetailDto(val deal: DealDto, val quotes: List<QuoteDto>, val hist
     fun display(now: Long, favorite: Boolean, filter: OfferFilterState = OfferFilterState()): OfferDetail {
         val relevant = quotes.filter { it.currency == "CNY" && it.total >= 0 && it.price >= 0 }
         val (hidden, visible) = relevant.partition { restricted || it.safeUrl == null }
-        val rows = visible.mapIndexed { index, quote -> quote.display(index) }
+        val rows = visible.mapIndexed { index, quote -> quote.display(index, now) }
         val method = when (filter.deliveryType) {
             "官方直充" -> "直充"
             "官方卡密" -> "卡密"
@@ -209,7 +226,9 @@ internal class DetailDto(val deal: DealDto, val quotes: List<QuoteDto>, val hist
             medianPrice = median ?: 0.0,
             history30dLowPrice = deal.low30?.takeUnless { containsObservation || reference }?.yuan(),
             warrantyDays = best?.let { rows[it].warrantyDays },
-            verifiedMinutesAgo = best?.let { ((now - visible[it].verified).coerceAtLeast(0) / 60).toInt() } ?: 0,
+            verifiedMinutesAgo = best?.let { rows[it].verifiedMinutesAgo } ?: 0,
+            quoteLabel = best?.let { rows[it].quoteLabel },
+            deliveryType = best?.let { rows[it].deliveryType },
             isFavorite = favorite,
             hasCurrentPrice = lowest != null,
             hasDailyPrice = lowest != null && ratio != null,

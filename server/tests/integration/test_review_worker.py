@@ -1,5 +1,6 @@
 """Exercise the scheduler, a real SQLite cache and the unmodified public contract."""
 
+import asyncio
 import json
 
 import httpx
@@ -342,3 +343,100 @@ def test_failed_batch_rotates_and_disable_preserves_reject(configured, monkeypat
     monkeypatch.setattr(settings, "ai_review_enabled", False)
     with transaction(False) as db:
         assert not life_deals.latest(db, t)
+
+
+def test_partial_batch_retries_only_unresolved_ids_next_tick(configured, monkeypatch):
+    monkeypatch.setattr(settings, "ai_review_batch_size", 2)
+    with transaction() as db:
+        for title in ["a", "b", "c", "d", "e"]:
+            raw(db, title)
+    batches = []
+
+    def respond(req):
+        rows = inputs(req)
+        batches.append([r["title"] for r in rows])
+        if len(batches) == 1:
+            payload = json.dumps({"items": [decision(rows[0]), {"id": rows[1]["id"]}]})
+            return httpx.Response(
+                200, json={"choices": [{"message": {"content": payload}}]}
+            )
+        return answer(req)
+
+    transport = httpx.MockTransport(respond)
+    job.review_pending(transport=transport)
+    assert batches == [["a", "b"], ["c", "d"], ["e"]]
+    with transaction(False) as db:
+        assert not job.meta(db, job.COOLDOWN, 0)
+        assert len(db.execute(select(ai_review_cache)).all()) == 4
+        event = json.loads(
+            db.scalar(
+                select(audit_log.c.detail).where(audit_log.c.action == "ai_review")
+            )
+        )
+        assert event["unresolved"] == 1 and not event["fallback"]
+    job.review_pending(transport=transport)
+    assert len(batches) == 4 and batches[-1] == ["b"]
+
+
+def test_tick_batch_cap_and_total_deadline(configured, monkeypatch):
+    monkeypatch.setattr(settings, "ai_review_batch_size", 1)
+    monkeypatch.setattr(settings, "ai_review_timeout_s", 15)
+    with transaction() as db:
+        for n in range(9):
+            raw(db, f"offer{n}")
+    elapsed = 0
+    monkeypatch.setattr(job, "monotonic", lambda: elapsed)
+    budgets = []
+
+    def send(req):
+        nonlocal elapsed
+        budgets.append(req.extensions["timeout"]["read"])
+        if len(budgets) == 5:
+            elapsed += job.TICK_BUDGET_S - 3
+        elif len(budgets) == 6:
+            elapsed += 3
+        return answer(req)
+
+    transport = httpx.MockTransport(send)
+    job.review_pending(transport=transport)
+    assert budgets == [15] * 4
+    job.review_pending(transport=transport)
+    assert budgets == [15] * 5 + [3]
+    with transaction(False) as db:
+        assert not job.meta(db, job.COOLDOWN, 0)
+        assert len(db.execute(select(ai_review_cache)).all()) == 6
+
+
+def test_later_batch_failure_keeps_commits_and_cools_down(configured, monkeypatch):
+    monkeypatch.setattr(settings, "ai_review_batch_size", 1)
+    with transaction() as db:
+        for title in ("a", "b", "c"):
+            raw(db, title)
+    calls = []
+
+    def send(req):
+        calls.append(inputs(req)[0]["title"])
+        return answer(req) if len(calls) == 1 else httpx.Response(429)
+
+    transport = httpx.MockTransport(send)
+    job.review_pending(transport=transport)
+    job.review_pending(transport=transport)
+    assert calls == ["a", "b"]
+    with transaction(False) as db:
+        [hit] = db.execute(select(ai_review_cache))
+        assert hit.content_hash == ai_review.content_hash("a", "kawang", "CNY")
+        assert int(job.meta(db, job.COOLDOWN, 0)) > now()
+
+
+def test_review_cancellation_is_not_a_provider_failure(configured):
+    with transaction() as db:
+        raw(db, "pending")
+
+    async def cancel(req):
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        job.review_pending(transport=httpx.MockTransport(cancel))
+    with transaction(False) as db:
+        assert not job.meta(db, job.COOLDOWN, 0)
+        assert not db.execute(select(ai_review_cache)).all()

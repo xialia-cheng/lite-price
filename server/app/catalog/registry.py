@@ -62,23 +62,67 @@ CARD_PATHS = {
     "dujiao_next": "/api/v1/public/products",
     "acg_faka": "/user/api/index/commodity",
 }
-# Stable per-host identities, independent of which search template a shop uses.
+# These former HTML sources retain their historical rows and foreign keys;
+# only one keyword-search protocol per shop can be scheduled.
+MIGRATED_CARD_HOSTS = (
+    "aisou.pro",
+    "caowo.store",
+    "douyiner.cn",
+    "feifei.shop",
+    "fk.gptcz.cc",
+    "fk.gptkt.pro",
+    "gemini91.shop",
+    "nikoers.com",
+    "shop.bmoplus.com",
+    "shihuiai.cn",
+    "tehuio.com",
+    "zhanghao66.com",
+    "zzshu.com",
+)
+MIGRATED_HTML_KEYS = frozenset(
+    "card_" + host.replace(".", "_").replace("-", "_") for host in MIGRATED_CARD_HOSTS
+)
+ACG_FAKA_HOSTS = {
+    "acg_faka_" + host.replace(".", "_").replace("-", "_"): host
+    for host in (
+        *MIGRATED_CARD_HOSTS,
+        "123456787kelie.top",
+        "acg.nbcode.xyz",
+        "ai666.dnxb.cc",
+        "ai666.id",
+        "faka.redeemai.me",
+        "faka.redeemgpt.com",
+        "fk.ybkjs.top",
+        "gmail1888.com",
+        "hiemail.store",
+        "shop.558686.xyz",
+        "shop.gpt365.wiki",
+        "shopcardai.click",
+        "talkai.cyou",
+        "web3chirou.com",
+        "wiki123.top",
+        "yh-mo.xyz",
+        "lynnzee.myweb999.cfd",
+    )
+}
+PUBLIC_PRODUCTS_HOSTS = {
+    "public_products_academicgate_org": "academicgate.org",
+    "public_products_catcard_uk": "catcard.uk",
+}
+IKUNLOVE_HOSTS = {"ikunlove_best": "ikunlove.best"}
+AI_CARD_HOSTS = {**ACG_FAKA_HOSTS, **PUBLIC_PRODUCTS_HOSTS, **IKUNLOVE_HOSTS}
+AI_CARD_KEYS = {host: key for key, host in AI_CARD_HOSTS.items()}
+AI_CARD_PATHS = {
+    **dict.fromkeys(ACG_FAKA_HOSTS, CARD_PATHS["acg_faka"]),
+    **dict.fromkeys(PUBLIC_PRODUCTS_HOSTS, "/api/products"),
+    **dict.fromkeys(IKUNLOVE_HOSTS, "/api/shop/products"),
+}
+AI_CARD_URLS = {
+    key: f"https://{host}{AI_CARD_PATHS[key]}" for key, host in AI_CARD_HOSTS.items()
+}
 HTML_CARD_HOSTS = {
     "card_" + host.replace(".", "_").replace("-", "_"): host
     for host in (
-        "aisou.pro",
-        "caowo.store",
-        "douyiner.cn",
-        "feifei.shop",
-        "fk.gptcz.cc",
-        "fk.gptkt.pro",
-        "gemini91.shop",
-        "nikoers.com",
-        "shop.bmoplus.com",
-        "shihuiai.cn",
-        "tehuio.com",
-        "zhanghao66.com",
-        "zzshu.com",
         "98-xj.com",
         "ac-card.org",
         "burstpro-ai.online",
@@ -92,7 +136,10 @@ HTML_CARD_HOSTS = {
 }
 HTML_CARD_KEYS = {host: key for key, host in HTML_CARD_HOSTS.items()}
 GUEST_SOURCES = (
-    frozenset(GUEST_HOSTS) | frozenset(CARD_PATHS) | frozenset(HTML_CARD_HOSTS)
+    frozenset(GUEST_HOSTS)
+    | frozenset(CARD_PATHS)
+    | frozenset(HTML_CARD_HOSTS)
+    | frozenset(AI_CARD_HOSTS)
 )
 
 
@@ -128,8 +175,13 @@ def html_search(key):
 def validate_card_url(key, url):
     """Require one operator-approved public HTTPS search URL; no credentials or overrides."""
     host = urlsplit(url).hostname or ""
+    if key in AI_CARD_URLS:
+        if url != AI_CARD_URLS[key]:
+            raise ValueError("Unexpected public AI search URL")
+        return host
     if (
-        url != getattr(settings, key + "_url")
+        key not in CARD_PATHS
+        or url != getattr(settings, key + "_url")
         or url != f"https://{host}{CARD_PATHS[key]}"
         or len(host) > 253
         or not re.fullmatch(
@@ -139,6 +191,8 @@ def validate_card_url(key, url):
             (".localhost", ".local", ".internal", ".lan", ".home", ".arpa")
         )
         or host in GUEST_HOSTS.values()
+        or host in AI_CARD_KEYS
+        and not (key == "acg_faka" and AI_CARD_KEYS[host] in ACG_FAKA_HOSTS)
         or getattr(settings, key + "_currency") != "CNY"
     ):
         raise ValueError("Expected verified public CNY card search URL")
@@ -251,9 +305,12 @@ def validate_url(key, url):
         search = html_search(key)
         if not search or url != search[0]:
             raise ValueError("Unexpected HTML search URL")
-    elif key in CARD_PATHS:
+    elif key in CARD_PATHS or key in AI_CARD_HOSTS:
         validate_card_url(key, url)
-    elif u.hostname.rstrip(".") in HTML_CARD_KEYS:
+    elif (
+        u.hostname.rstrip(".") in HTML_CARD_KEYS
+        or u.hostname.rstrip(".") in AI_CARD_KEYS
+    ):
         raise ValueError("Shop endpoints require a rate-limited guest adapter")
     if key in LIFE_URLS and url not in LIFE_URLS[key]:
         raise ValueError("Unexpected public feed URL")
@@ -315,6 +372,11 @@ def endpoints(*, invalid=None):
         "models_dev": ["https://models.dev/api.json"],
         **relay_endpoints(),
     }
+    # Suppress a duplicate legacy URL for a built-in site. Its old row is
+    # disabled by sync; attempts still share the same persisted domain quota.
+    if urls["acg_faka"] and urls["acg_faka"][0] in AI_CARD_URLS.values():
+        urls["acg_faka"] = []
+    urls.update({key: [url] for key, url in AI_CARD_URLS.items()})
     for key in HTML_CARD_HOSTS:
         try:
             search = html_search(key)
@@ -441,6 +503,7 @@ def sync(db, source_key=None):
         "dujiao_next": "Dujiao-Next · 会员游客展示价",
         "acg_faka": "acg-faka · 会员游客展示价",
         **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},
+        **{key: f"{host} · AI 订阅游客展示价" for key, host in AI_CARD_HOSTS.items()},
         **{
             key: f"{host} · 公开网页游客展示价" for key, host in HTML_CARD_HOSTS.items()
         },
@@ -496,7 +559,15 @@ def sync(db, source_key=None):
             if enabled
             else "disabled",
         )
-        if key in invalid:
+        if old and old.last_error == "probe_unavailable":
+            # This persisted opt-out is stronger than a routine refresh, even
+            # if COLLECTOR_ENABLED was toggled off and on between restarts.
+            values.update(
+                enabled=False, health="disabled", last_error="probe_unavailable"
+            )
+            if meta(db, "pending:" + key) == "1":
+                set_meta(db, "pending:" + key, 0)
+        elif key in invalid:
             # Do not persist the offending URL or echo potentially sensitive values.
             if source_key is None or not old or old.last_error != "invalid_source_url":
                 logger.warning(

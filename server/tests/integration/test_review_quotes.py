@@ -412,3 +412,46 @@ def test_first_positive_batch_publishes_from_collector_evidence_only(enabled):
             "https://vip.dayu22.cn/goods?id=1",
         )
         assert db.scalar(select(raw_offers.c.normalize_status)) == "matched"
+
+
+def test_partial_response_promotes_only_valid_non_bait_rows(enabled):
+    with transaction() as db:
+        ingest(
+            db,
+            feed(db),
+            [
+                item(1, 1300),
+                item(2, 99, title="ChatGPT Plus 月卡 直充"),
+                item(3, 1200, title="ChatGPT Plus 月付"),
+            ],
+            now(),
+        )
+
+    def respond(request):
+        rows = json.loads(json.loads(request.content)["messages"][-1]["content"])[
+            "items"
+        ]
+        assert len(rows) == 3
+        results = [
+            dict(
+                id=x["id"],
+                verdict="accept",
+                suggested_spu_key="chatgpt-plus",
+                category="subscription" if "月付" not in x["title"] else "bad",
+                reason="ok",
+            )
+            for x in rows
+        ]
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps({"items": results})}}]
+            },
+        )
+
+    review_worker.review_pending(transport=httpx.MockTransport(respond))
+    with transaction(False) as db:
+        assert len(db.execute(select(ai_review_cache)).all()) == 2
+        [q] = db.execute(select(quotes))
+        assert (q.merchant_key, q.total_cents, q.trust_tier) == ("dayu:1", 1300, "T2")
+        assert not review_worker.meta(db, review_worker.COOLDOWN, 0)

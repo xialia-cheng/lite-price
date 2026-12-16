@@ -80,6 +80,7 @@ def test_subscription_list_and_block_layouts():
     assert [(r["product_key"], r["price_minor"]) for _, r in otter] == [
         ("chatgpt-plus", 5800),
         ("claude-pro", 13200),
+        ("claude-max-5x", 72000),
     ]
     assert otter[0][1]["stock_status"] == "in_stock"
     assert otter[0][1]["source_url"] == "https://shuita.xyz/sku/chatgpt-plus"

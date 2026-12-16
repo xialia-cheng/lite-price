@@ -5,7 +5,14 @@ import unicodedata
 from decimal import Decimal
 from urllib.parse import quote, urlsplit
 
-from app.catalog.registry import html_search, validate_card_url
+from app.catalog.registry import (
+    ACG_FAKA_HOSTS,
+    IKUNLOVE_HOSTS,
+    PUBLIC_PRODUCTS_HOSTS,
+    html_search,
+    validate_card_url,
+)
+from app.normalize.ai_review import normalize_title, safe_title
 from app.normalize.title_risk import has_credential_title
 
 from .catalogs import public_link
@@ -171,7 +178,11 @@ def collect(adapter, key, urls, keywords, quality):
     endpoint = urls[0]
     host = validate_card_url(key, endpoint)
     unique = {}
-    for keyword in keywords:
+    for index, keyword in enumerate(keywords):
+        if adapter.remaining < adapter.attempts_per_read:
+            if quality is not None:
+                quality["skipped_keywords"] = len(keywords) - index
+            break
         payload = adapter.read(endpoint, card_keyword=keyword, decimal_json=True)
         for entry in entries(key, payload):
             unique.setdefault(entry["id"], entry)
@@ -310,6 +321,181 @@ def collect_html(adapter, key, urls, keywords, quality):
             break
         text = adapter.read(endpoint, card_keyword=term, text=True)
         for entry in _html_entries(template, text, endpoint, term):
+            if unique.setdefault(entry["id"], entry) != entry:
+                raise PublicListingsUnavailable("ambiguous_card_listing")
+    if quality is not None:
+        quality["fetched"] = len(unique)
+    records = list(membership_rows(key, unique.values(), endpoint))
+    if not records:
+        raise PublicListingsUnavailable("no_matching_products")
+    return records
+
+
+def _guest_cny(*layers, assume_cny=False):
+    """A conflicting flag in an envelope or product is never overridden."""
+    has_currency = assume_cny
+    for layer in layers:
+        if not isinstance(layer, dict):
+            return False
+        for flag in (
+            "authRequired",
+            "requiresAuth",
+            "auth_required",
+            "requires_auth",
+            "isLoginRequired",
+            "is_login_required",
+            "requiresLogin",
+            "requireLogin",
+            "loginRequired",
+            "login_required",
+            "requires_login",
+            "require_login",
+            "memberOnly",
+            "member_only",
+            "vipOnly",
+            "vip_only",
+            "isDeleted",
+            "is_deleted",
+        ):
+            if flag in layer and str(layer[flag]).lower() not in ("false", "0"):
+                return False
+        for flag in ("isPublic", "is_public", "guestAllowed", "guest_allowed"):
+            if flag in layer and str(layer[flag]).lower() not in ("true", "1"):
+                return False
+        if (
+            layer.get("purchase_type", "guest") != "guest"
+            or layer.get("purchaseType", "guest") != "guest"
+        ):
+            return False
+        for field in ("currency", "currencyCode", "currency_code"):
+            if field in layer:
+                if layer[field] != "CNY":
+                    return False
+                has_currency = True
+    return has_currency
+
+
+def _custom_entry(key, row, endpoint):
+    # Keep only a stable public product ID and a small set of public fields.
+    uid = row.get("id")
+    if (
+        type(uid) not in (str, int)
+        or not str(uid).strip("0")
+        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", str(uid))
+    ):
+        return None
+    if key in IKUNLOVE_HOSTS:
+        amount = row.get("priceCents")
+        if (
+            row.get("isActive") is not True
+            or type(amount) is not int
+            or not 0 < amount < 10**12
+        ):
+            return None
+        price = Decimal(amount) / 100
+        title = _label(row.get("title"))
+        stock = row.get("stockCount")
+    else:
+        # publicProductsApi guest prices are yuan; never use a member price.
+        if row.get("active", True) is not True or row.get("status", "active") not in (
+            "active",
+            1,
+            "1",
+        ):
+            return None
+        title = _label(row.get("name") or row.get("title"))
+        price = row.get("price")
+        stock = row.get("stock")
+    # A public shop root is preferable to a speculative checkout or guide URL.
+    href = row.get("url") or "/"
+    if not isinstance(href, str) or not re.fullmatch(
+        r"/(?:(?:products?|items?|goods)/[A-Za-z0-9_-]{1,100}/?)?",
+        href.removeprefix("https://" + urlsplit(endpoint).netloc),
+    ):
+        return None
+    return {"id": str(uid), "title": title, "price": price, "stock": stock, "url": href}
+
+
+def _ai_entries(key, payload, endpoint, keyword):
+    if not isinstance(payload, dict) or payload.get("success", True) is not True:
+        raise PublicListingsUnavailable("invalid_card_page")
+    data = payload.get("data")
+    layers = [payload]
+    acg = key in ACG_FAKA_HOSTS
+    if acg:
+        if type(payload.get("code")) is not int or payload["code"] != 200:
+            raise PublicListingsUnavailable("invalid_card_page")
+        rows = data
+    elif key in IKUNLOVE_HOSTS:
+        if payload.get("success") is not True or not isinstance(data, dict):
+            raise PublicListingsUnavailable("invalid_card_page")
+        layers.append(data)
+        rows = data.get("products")
+    elif key in PUBLIC_PRODUCTS_HOSTS:
+        if type(payload.get("code", 200)) is not int or payload.get(
+            "code", 200
+        ) not in (0, 200):
+            raise PublicListingsUnavailable("invalid_card_page")
+        if isinstance(data, dict):
+            layers.append(data)
+            rows = data.get("products")
+        else:
+            rows = payload.get("products", data)
+    else:
+        raise PublicListingsUnavailable("invalid_card_page")
+    if not isinstance(rows, list) or len(rows) > 20:
+        raise PublicListingsUnavailable("invalid_card_page")
+    for row in rows:
+        if not isinstance(row, dict):
+            raise PublicListingsUnavailable("invalid_card_page")
+        # ACG uses the same yuan guest price as its existing deployment.
+        # Other APIs require explicit currency evidence in the response.
+        if not _guest_cny(*layers, row, assume_cny=acg):
+            continue
+        if acg:
+            entry = next(_acg(row), None) if _public(row) else None
+        else:
+            entry = _custom_entry(key, row, endpoint)
+        if not entry or not entry["title"]:
+            continue
+        compact = normalize_title(entry["title"])
+        if normalize_title(keyword) not in compact:
+            # A keyword parameter silently ignored by a catalog is NOT search.
+            raise PublicListingsUnavailable("unfiltered_card_page")
+        if (
+            not safe_title(entry["title"])
+            or re.search(
+                r"公告|注意事项|教程|广告|登录|会员价|批发|起售|美元|usd|[$€]|欧元|日元|港币|"
+                r"邮箱|密码|接码|成品|合租|售号|租号|密钥|token|cookie|api[-_]?key|"
+                r"联络|联系方式|客服|微信|扣扣|私聊|加群",
+                compact,
+            )
+            or not re.fullmatch(r"[0-9]{1,10}(?:[.][0-9]{1,8})?", str(entry["price"]))
+            or Decimal(str(entry["price"])) <= 0
+        ):
+            continue
+        if re.search(r"售罄|缺货|无货|售空", compact):
+            entry["stock"] = "out_of_stock"
+        if len(str(entry["stock"])) > 16:
+            entry["stock"] = "unknown"
+        direct = bool(re.search("直充|直冲|代充", compact))
+        cdk = bool(re.search("卡密|兑换码|激活码|cdk", compact))
+        entry["delivery"] = (
+            "unknown" if direct == cdk else ("direct" if direct else "cdk")
+        )
+        entry["duration_days"] = 30 if "月付" in compact else None
+        yield entry
+
+
+def collect_ai(adapter, key, urls, keywords, quality):
+    if len(urls) != 1 or not keywords:
+        raise ValueError("Expected a public AI keyword search")
+    endpoint = urls[0]
+    validate_card_url(key, endpoint)
+    unique = {}
+    for term in keywords:
+        payload = adapter.read(endpoint, card_keyword=term, decimal_json=True)
+        for entry in _ai_entries(key, payload, endpoint, term):
             if unique.setdefault(entry["id"], entry) != entry:
                 raise PublicListingsUnavailable("ambiguous_card_listing")
     if quality is not None:

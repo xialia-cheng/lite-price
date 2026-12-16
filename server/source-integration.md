@@ -9,7 +9,7 @@
 - **有默认 URL，需分别注入密钥**：`CCCSUP_SIGN_KEY`、`DAYU_SIGN_KEY`、`WYHAO68_SIGN_KEY`、`YIKE_SIGN_KEY`。缺失时不发请求；按既有策略熔断告警。真实密钥只放部署环境。
 - **第二梯队静态核验通过，默认关**：分别设置 `QY91_URL` / `QY91_SIGN_KEY`、`XMFAKA_URL` / `XMFAKA_SIGN_KEY`、`YICHUANG_URL` / `YICHUANG_SIGN_KEY`、`QCQCQ_URL` / `QCQCQ_SIGN_KEY`，只在 Azure 游客验收通过后开启。URL 格式见 .env.example。
 - **Massive Sources 新默认**：`PORKBUN_URL=https://api.porkbun.com/api/json/v3/pricing/get`、`TOKENPRICE_URL=https://tokenprice.cc/md/relay/gpt.md`、`XIANBAO_URL=https://new.xianbao.fun/api/v1/meta`（也可用该站 `https://new.xianbao.fun/feed.php`）、`V2EX_FREE_URL=https://www.v2ex.com/feed/free.xml`。无需站点密钥；设为空可停用。旧、不兼容的非空 URL 不会被调度，来源状态为 degraded，并只记录脱敏告警。
-- **新发卡模板默认关**：确认具体站点匿名 CNY 报价、规格和库存后，分别设置 `DUJIAO_NEXT_URL` / `DUJIAO_NEXT_CURRENCY=CNY`、`ACG_FAKA_URL` / `ACG_FAKA_CURRENCY=CNY`。当前没有替运营者选定或验证任何具体店铺。
+- **新发卡模板默认关**：确认具体站点匿名 CNY 报价、规格和库存后，分别设置 `DUJIAO_NEXT_URL` / `DUJIAO_NEXT_CURRENCY=CNY`、`ACG_FAKA_URL` / `ACG_FAKA_CURRENCY=CNY`。这两个旧单站配置默认关闭；下文的内置 AI 候选独立探测。
 - **中转源配置**：`NEW_API_BASES`、`SUB2API_BASES` 可用逗号分隔覆盖默认站点，留空关闭相应默认列表；兼容旧的 `NEW_API_BASE` 与 `SUB2API_PRICING_URL`。Zivv、OneHop 分别由 `ZIVV_URL`、`ONEHOP_URL` 控制，美元报价需要有效汇率。水獭另用 `OTTER_GITHUB_URL`。
 - **已退役**：`kbb`、`kbb_mingyang`、`kbb_6cdk`、`kkam_tysqu`、`quova`。不调度、不展示来源面板、不删历史来源行或外键。
 
@@ -61,7 +61,7 @@ Azure 验收：逐站先用一个非空关键词验证游客第一页、CNY 单�
 
 ## 独角数卡 Classic / Kami 公开 HTML 搜索
 
-`app/catalog/registry.py` 中的 `HTML_CARD_HOSTS` 固定了 22 个候选站的主机名与独立来源标识；它们不是 22 个已验证在线的搜索接口。默认 `CARD_HTML_SEARCHES={}`，仅在确认站点支持**服务端按关键词过滤的匿名 HTML 首页**且单价为人民币元后启用。按域名增删配置项，重启 API 和 worker 后生效。停用不删历史外键。无需 Cookie、密钥或 `COLLECTOR_PARAMS`。
+`app/catalog/registry.py` 中的 `HTML_CARD_HOSTS` 保留 9 个候选站的主机名与独立来源标识；另外 13 家已迁到 ACG，并停止旧 HTML 路由。默认 `CARD_HTML_SEARCHES={}`，仅在确认站点支持**服务端按关键词过滤的匿名 HTML 首页**且单价为人民币元后启用。按域名增删配置项，重启 API 和 worker 后生效。停用不删历史外键。无需 Cookie、密钥或 `COLLECTOR_PARAMS`。
 
 以下仅为配置结构，不代表任何站点的真实路径，示例域名不在白名单内：
 
@@ -72,3 +72,11 @@ CARD_HTML_SEARCHES='{"classic.example":{"template":"dujiao_classic","path":"/goo
 - `path` 仅限公开搜索/商品列表路径，不接受完整 URL、查询串、根路径、订单搜索；`keyword` 为站点已核实的搜索字段（q、s、keyword、keywords、search、query、name）。只发带非空词与 `page=1` 的 GET。每站每日一轮，最多 21 词，每词含重试最多 4 请求，单轮预算 50。剩余不足 4 次时不再发下一词，已取得的结果标为 partial 并统计跳过词数；间隔至少 5 秒。HTTP 429/5xx 有界退避，403、重定向、验证码或非预期 HTML 直接停止，不探测其他路径。
 - Classic 识别公开的 `/buy/{数字ID}` 商品锚点；Kami 识别 `/products/{slug}`、`/item/{id}` 等同站商品卡。只保留明确游客价格，库存不明时不推断有货，拒绝跨站、附带查询串或片段的链接。共享账号等凭据类条目不进入本轮报价；非月卡不作为月卡比价。
 - 不能把前端本地筛选用作服务端搜索。例如 [Classic 分支的首页控制器](https://github.com/Miks221/dujiaoka_e/blob/master/app/Http/Controllers/Home/HomeController.php) 取出整组商品，[Hyper 模板](https://github.com/Miks221/dujiaoka_e/blob/master/resources/views/hyper/static_pages/home.blade.php) 在浏览器内筛选。只有这种首页的站点应保持停用。测试仅使用脱敏模拟页面，不代表对应站点已上线。
+
+
+## AI 发卡站的单次探测和转正
+
+- 总开关仍为 `COLLECTOR_ENABLED`。30 个内置 ACG 域名（含原 13 个 HTML 候选）通过同域 `/user/api/index/commodity` 做 `keywords` 搜索。旧 `ACG_FAKA_URL` / `ACG_FAKA_CURRENCY=CNY` 仍支持其他自选站；指向已内置站时以新键为准，不重复调度。旧来源和外键不删除，旧 HTML 报价不再进入实时列表或排行。
+- `academicgate.org`、`catcard.uk` 的 `/api/products` 按游客 `price` 元价解析；`ikunlove.best` 的 `/api/shop/products` 按 `data.products` 的 `priceCents` 分价解析。两类均只接受明确 CNY 声明，`search` 关键词与返回标题不符时中止。无游客价、需登录、非 CNY、凭据或联系方式不采集。这里记录的是受支持的响应格式，不代表所有部署均实测可用。
+- 每站首轮只发 1 次非空关键词 GET（第 1 页、最多 20 项、最多 512 KiB）；有有效商品才进入次日正常调度。无效结构、空探测、403/404、重定向或超时记录 `probe_unavailable` 并静默禁用。普通同步、重启、关闭再开启总开关都不会清除此状态。首轮遇 429/5xx 不立即重试，按原熔断策略处理。转正后每轮最多 8 个词，每词含重试最多 4 次，按域名每日一轮且请求间隔至少 5 秒。
+- 采集成功与可比价并非同义。新站无来源显式绑定时先保留为未匹配候选，只有经过现有 AI 审核、价格与规格校验的真实游客报价才进入可比价池。

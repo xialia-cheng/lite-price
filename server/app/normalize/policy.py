@@ -2,6 +2,7 @@
 
 from sqlalchemy import case, func, or_, select
 
+from app.catalog.registry import MIGRATED_HTML_KEYS
 from app.core.schema import official_prices, sources
 from app.pricing import kernel
 
@@ -23,16 +24,24 @@ def market_rows(table):
     tier = func.max(q.trust_tier, s.trust_tier)
     price_type = case((s.price_type == "reference", "reference"), else_=q.price_type)
     trusted = tier.in_(kernel.RANK_TIERS) & price_type.in_(kernel.RANK_PRICE_TYPES)
-    return select(
-        *(
-            case((trusted, c)).label("source_url") if c.name == "source_url" else c
-            for c in q
-            if c.name not in ("trust_tier", "price_type")
-        ),
-        tier.label("trust_tier"),
-        price_type.label("price_type"),
-        s.attribution,
-    ).select_from(table.join(sources))
+    return (
+        select(
+            *(
+                case((trusted, c)).label("source_url") if c.name == "source_url" else c
+                for c in q
+                if c.name not in ("trust_tier", "price_type")
+            ),
+            tier.label("trust_tier"),
+            price_type.label("price_type"),
+            s.attribution,
+        )
+        .select_from(table.join(sources))
+        .where(
+            # Do not double-count the previous HTML listing after its ACG switch.
+            s.key.not_in(MIGRATED_HTML_KEYS),
+            (s.key != "acg_faka") | (s.enabled == 1),
+        )
+    )
 
 
 def anchors(t):

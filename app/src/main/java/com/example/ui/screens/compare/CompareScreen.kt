@@ -60,7 +60,8 @@ import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.CompareViewModel
 
 private val ControlShape = RoundedCornerShape(10.dp)
-private val CategoryPills = listOf("全部", "AI订阅", "网盘", "影音办公", "★ 收藏")
+private val CategoryPills = listOf("全部", "AI订阅", "云算力", "影音", "网盘", "办公", "★ 收藏")
+private val RemoteCategories = listOf("会员订阅", "游戏", "域名", "VPS", "风险观察")
 
 @Composable
 fun CompareScreen(
@@ -135,15 +136,16 @@ fun CompareScreen(
                             ) {
                                 TextField(
                                     shape = ControlShape,
-                                    value = uiState.searchQuery,
+                                    enabled = uiState.selectedTabIndex == 0,
+                                    value = if (uiState.selectedTabIndex == 0) uiState.searchQuery else "",
                                     onValueChange = viewModel::updateSearchQuery,
                                     singleLine = true,
                                     placeholder = {
                                         Text(
                                             text = if (uiState.selectedTabIndex == 0) {
-                                                "搜索 AI订阅 / 网盘 / 影音办公..."
+                                                "搜索商品、分类或交付方式"
                                             } else {
-                                                "切换上方分页可搜索商品..."
+                                                "切回比价列表搜索商品"
                                             },
                                             color = AppThemeTokens.colors.secondaryText,
                                             maxLines = 1,
@@ -157,7 +159,7 @@ fun CompareScreen(
                                             tint = AppThemeTokens.colors.secondaryText,
                                         )
                                     },
-                                    trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
+                                    trailingIcon = if (uiState.selectedTabIndex == 0 && uiState.searchQuery.isNotEmpty()) {
                                         {
                                             IconButton(onClick = { viewModel.updateSearchQuery("") }) {
                                                 Icon(
@@ -231,7 +233,12 @@ fun CompareScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 items(
-                                    items = if (viewModel.isDemo) CategoryPills else CategoryPills + listOf("云算力", "游戏", "域名", "风险观察"),
+                                    items = buildList {
+                                        // Home's combined shortcut stays visible while it is selected.
+                                        if (uiState.filter.category == "影音办公") add("影音办公")
+                                        addAll(CategoryPills)
+                                        if (!viewModel.isDemo) addAll(RemoteCategories)
+                                    },
                                     key = { it },
                                 ) { category ->
                                     ExpressiveFilterChip(

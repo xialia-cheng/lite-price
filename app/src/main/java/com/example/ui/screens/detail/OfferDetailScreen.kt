@@ -81,6 +81,7 @@ import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.PriceAtlasChart
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
+import com.example.ui.screens.compare.verifiedAge
 import com.example.ui.components.ThemedGlassSnackbarHost
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.OfferDetailViewModel
@@ -257,7 +258,7 @@ private fun OfferDetailContent(
                             tone = if (detail.summary.isNonStandard) CapsuleTone.AMBER else CapsuleTone.BRAND,
                         )
                         if (detail.summary.hasCurrentPrice) StatusCapsule(
-                            text = "${detail.summary.verifiedMinutesAgo}分钟前核验",
+                            text = "${verifiedAge(detail.summary.verifiedMinutesAgo.toLong())}核验",
                             tone = if (detail.summary.referenceOnly) CapsuleTone.AMBER else CapsuleTone.GREEN,
                             leadingIcon = Icons.Rounded.Verified,
                         )
@@ -529,6 +530,7 @@ private fun QuoteTimelineRow(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 StatusCapsule(text = statusLabel, tone = statusTone)
+                quote.quoteLabel?.let { StatusCapsule(text = it, tone = CapsuleTone.BRAND) }
                 StatusCapsule(text = "交付：${quote.deliveryType}", tone = CapsuleTone.NEUTRAL)
                 StatusCapsule(
                     text = quote.warrantyDays?.let { "质保 $it 天" } ?: "质保未知",
@@ -564,7 +566,9 @@ private fun QuoteTimelineRow(
                         color = tokens.secondaryText,
                     )
                     Text(
-                        text = "采集 ${quote.collectedAt} · 核验 ${quote.verifiedAt}",
+                        text = quote.verifiedMinutesAgo?.let {
+                            "${verifiedAge(it.toLong())}核验 · 采集 ${quote.collectedAt}"
+                        } ?: "采集 ${quote.collectedAt} · 核验 ${quote.verifiedAt}",
                         style = MaterialTheme.typography.labelSmall,
                         color = tokens.secondaryText.copy(alpha = 0.85f),
                     )

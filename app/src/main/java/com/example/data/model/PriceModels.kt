@@ -78,6 +78,9 @@ data class OfferSummary(
     val hasDailyPrice: Boolean = true,
     val referenceOnly: Boolean = false,
     val attribution: String? = null,
+    // Metadata is from the *same* eligible quote as the displayed price.
+    val quoteLabel: String? = null,
+    val deliveryType: String? = null,
 )
 
 val OfferSummary.isNonStandardOrRisky: Boolean
@@ -131,6 +134,8 @@ data class QuoteItem(
     val sourceUrl: String,
     val comparable: Boolean = true,
     val degraded: Boolean = false,
+    val quoteLabel: String? = null,
+    val verifiedMinutesAgo: Int? = null,
 ) {
     val canOpen: Boolean get() = stockStatus == StockStatus.IN_STOCK && sourceUrl.startsWith("https://")
     val canRecommend: Boolean get() = canOpen && comparable && !sponsored && !selfOperated

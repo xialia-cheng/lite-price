@@ -15,6 +15,9 @@ import httpx
 
 from app import life_deals
 from app.catalog.registry import (
+    ACG_FAKA_HOSTS,
+    AI_CARD_HOSTS,
+    AI_CARD_KEYS,
     CARD_PATHS,
     DIY_HOSTS,
     DIY_PATH,
@@ -42,23 +45,16 @@ from .membership import (
 KKAM_URLS = {
     key: f"https://{GUEST_HOSTS[key]}/inside/getGoods" for key in ("kkam", "kbb_xmang")
 }
-KKAM_KEYWORDS = (
+# Keep channel-specific searches small; a valid empty first page is not a failure.
+AI_CARD_KEYWORDS = (
     "GPT",
     "Claude",
-    "Cursor",
     "Gemini",
+    "Grok",
+    "Cursor",
     "Perplexity",
-    "百度网盘",
-    "夸克",
-    "阿里云盘",
-    "迅雷",
-    "WPS",
+    "Midjourney",
     "Notion",
-    "Microsoft",
-    "哔哩哔哩",
-    "爱奇艺",
-    "腾讯视频",
-    "优酷",
 )
 XMANG_KEYWORDS = (
     "百度网盘",
@@ -70,16 +66,23 @@ XMANG_KEYWORDS = (
     "爱奇艺",
     "腾讯视频",
     "优酷",
+    "芒果",
+    "QQ音乐",
+    "网易云",
+    "365",
+    "京东",
+    "88VIP",
 )
-# Reserve the full retry allowance before starting each first-page search.
+# Historical import retained, but both POST shops now use the domestic list.
+KKAM_KEYWORDS = XMANG_KEYWORDS
+# Keep the existing HTML search breadth independent from the JSON shops.
 HTML_CARD_KEYWORDS = (
     "GPT",
     "Claude",
     "Gemini",
     "音乐",
     "VPS",
-    *XMANG_KEYWORDS,
-    "芒果",
+    *XMANG_KEYWORDS[:10],
     "115网盘",
     "百度文库",
     "金山文档",
@@ -87,12 +90,9 @@ HTML_CARD_KEYWORDS = (
     "Midjourney",
     "Perplexity",
 )
-POST_KEYWORDS = {
-    endpoint: XMANG_KEYWORDS if key == "kbb_xmang" else KKAM_KEYWORDS
-    for key, endpoint in KKAM_URLS.items()
-}
+POST_KEYWORDS = dict.fromkeys(KKAM_URLS.values(), XMANG_KEYWORDS)
 # Diagnostics use only public product terms, never arbitrary titles, IDs or credentials.
-KKAM_TERMS = KKAM_KEYWORDS + (
+KKAM_TERMS = XMANG_KEYWORDS + AI_CARD_KEYWORDS + (
     "腾讯音乐",
     "B站",
     "Office",
@@ -161,6 +161,7 @@ class Adapter:
     def __init__(self, client, clock=time.monotonic, sleep=time.sleep, *, guest=False):
         self.client, self.clock, self.sleep = client, clock, sleep
         self.guest = guest
+        self.probe = False
         # Guardrail: at least five seconds between requests to one site.
         self.interval = 5
         self.remaining = 50
@@ -201,16 +202,18 @@ class Adapter:
                 "identity",
             ):
                 raise ValueError("Unsupported collector response encoding")
+            # Candidate pages are bounded keyword results, not a bulk export.
+            limit = (
+                min(MAX_RESPONSE_BYTES, 512 * 1024)
+                if request.url.host in AI_CARD_KEYS
+                else MAX_RESPONSE_BYTES
+            )
             length = response.headers.get("content-length", "")
-            if (
-                length.isascii()
-                and length.isdecimal()
-                and int(length) > MAX_RESPONSE_BYTES
-            ):
+            if length.isascii() and length.isdecimal() and int(length) > limit:
                 raise ValueError("Collector response too large")
             body = bytearray()
             for chunk in response.iter_bytes():
-                if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
+                if len(body) + len(chunk) > limit:
                     raise ValueError("Collector response too large")
                 body.extend(chunk)
             return httpx.Response(
@@ -266,7 +269,10 @@ class Adapter:
             ),
             None,
         )
-        html_key = HTML_CARD_KEYS.get((parsed.hostname or "").rstrip("."))
+        host = (parsed.hostname or "").rstrip(".")
+        # Resolve the host before the generic ACG path, which is shared by all stores.
+        card = AI_CARD_KEYS.get(host, card)
+        html_key = HTML_CARD_KEYS.get(host)
         if html_key is not None and card is None:
             search = html_search(html_key)
             if (
@@ -285,17 +291,19 @@ class Adapter:
             if (
                 not self.guest
                 or card is None
-                or card_keyword not in XMANG_KEYWORDS
+                or card_keyword
+                not in (XMANG_KEYWORDS if card == "dujiao_next" else AI_CARD_KEYWORDS)
                 or form is not None
                 or params is not None
             ):
                 raise ValueError("Expected a public card keyword search")
             validate_card_url(card, url)
-            params = (
-                {"search": card_keyword, "page": 1, "page_size": 20}
-                if card == "dujiao_next"
-                else {"keywords": card_keyword, "page": 1, "limit": 20}
-            )
+            if card == "dujiao_next":
+                params = {"search": card_keyword, "page": 1, "page_size": 20}
+            elif card == "acg_faka" or card in ACG_FAKA_HOSTS:
+                params = {"keywords": card_keyword, "page": 1, "limit": 20}
+            else:
+                params = {"search": card_keyword, "page": 1, "limit": 20}
         domain = parsed.hostname
         headers = {
             "User-Agent": "LitePrice/1.0 (public price reader)",
@@ -304,7 +312,7 @@ class Adapter:
             else "application/json",
             "Accept-Encoding": "identity",
         }
-        for delay in RETRY_DELAYS:
+        for delay in (None,) if self.probe else RETRY_DELAYS:
             with self._budget_lock:
                 if not self.remaining:
                     raise ValueError("Request budget exhausted")
@@ -576,6 +584,16 @@ def _new_api(adapter, urls, params):
     return list(relay_prices(status, pricing))
 
 
+def _budgeted(adapter, terms, quality):
+    # A retry storm on earlier terms must not discard successful searches.
+    for i, keyword in enumerate(terms):
+        if adapter.remaining < adapter.attempts_per_read:
+            if quality is not None:
+                quality["skipped_keywords"] = len(terms) - i
+            return
+        yield keyword
+
+
 def _kkam(adapter, key, url, quality):
     endpoint = KKAM_URLS[key]
     if url.rstrip("/") not in (endpoint, "https://" + GUEST_HOSTS[key]):
@@ -584,7 +602,7 @@ def _kkam(adapter, key, url, quality):
     # One budget across all searches, including transport and server retries.
     adapter.remaining = min(adapter.remaining, 25)
     entries = {}
-    for keyword in POST_KEYWORDS[endpoint]:
+    for keyword in _budgeted(adapter, POST_KEYWORDS[endpoint], quality):
         response = adapter.read(
             endpoint,
             form=_kkam_form(keyword),
@@ -622,7 +640,7 @@ def _diy(adapter, key, urls, quality):
         raise ValueError("Unexpected DIY guest search URL")
     endpoint = urls[0]
     entries = {}
-    for keyword in XMANG_KEYWORDS:
+    for keyword in _budgeted(adapter, XMANG_KEYWORDS, quality):
         response = adapter.read(endpoint, diy_keyword=keyword, storefront=True)
         try:
             envelope = response.json()
@@ -650,14 +668,19 @@ def _diy(adapter, key, urls, quality):
     return records
 
 
-def collect(key, urls, client, official_url="", *, quality=None):
+def collect(key, urls, client, official_url="", *, quality=None, probe=False):
     adapter = Adapter(client, guest=key in GUEST_SOURCES)
     if key in HTML_CARD_HOSTS:
         return card_catalogs.collect_html(
             adapter, key, urls, HTML_CARD_KEYWORDS, quality
         )
+    if key in AI_CARD_HOSTS:
+        adapter.probe = probe
+        terms = AI_CARD_KEYWORDS[:1] if probe else AI_CARD_KEYWORDS
+        return card_catalogs.collect_ai(adapter, key, urls, terms, quality)
     if key in CARD_PATHS:
-        return card_catalogs.collect(adapter, key, urls, XMANG_KEYWORDS, quality)
+        terms = XMANG_KEYWORDS if key == "dujiao_next" else AI_CARD_KEYWORDS
+        return card_catalogs.collect(adapter, key, urls, terms, quality)
     params = settings.collector_params.get(key, {})
     if key in life_deals.LIFE_URLS:
         return life_deals.collect(adapter, key, urls)

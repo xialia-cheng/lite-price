@@ -7,7 +7,9 @@ from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.parse import urlencode
 
+from app.catalog import registry
 from app.catalog.registry import CARD_PATHS, DIY_HOSTS, HTML_CARD_HOSTS
+from app.normalize.ai_review import normalize_title, safe_title
 from app.normalize.title_risk import has_credential_title
 from app.pricing.kernel import rounded
 
@@ -464,12 +466,48 @@ def memberships(key, text, url):
     yield from membership_rows(key, entries, url)
 
 
+# Annual shopping offers must state one year and exactly one recognizable
+# subscription. A coupon, renewal bundle, trial, or monthly price is not it.
+_ANNUAL = re.compile(
+    r"(?:(?:账号)?直充|卡密)?(京东plus|(?:淘宝)?88vip)(?:会员)?"
+    r"(?:年卡|一年(?:卡)?|1年(?:卡)?|365天)(?:直充|卡密)?"
+)
+
+
+def annual_shopping_key(compact):
+    if match := _ANNUAL.fullmatch(compact):
+        return "jd-plus" if match[1] == "京东plus" else "taobao-88vip"
+    return None
+
+
+def term_text(compact):
+    # A Max tier is not a multibuy. Do not remove other multipliers (e.g. 月卡×2).
+    return re.sub(r"claudemax(?:5|20)[x×倍]", "claudeplan", compact)
+
+
+_REVIEW_NAMES = {
+    p["key"]: (normalize_title(p["name"]), *p.get("review_aliases", ()))
+    for p in registry.PRODUCTS
+    if p["risk_level"] == "normal" and p["spec"].get("duration_days") == 30
+}
+
+
+def review_editions(compact):
+    compact = compact.replace("×", "x")
+    return {
+        key
+        for key, aliases in _REVIEW_NAMES.items()
+        if any(word in compact for word in (*aliases, *EDITIONS.get(key, ())))
+    }
+
+
 def membership_rows(key, entries, url):
     """Match normalized listings after any cross-keyword deduplication."""
     official = key == "quova"
     kkam = key in {"kkam", "kkam_tysqu"}
     get_goods = kkam or key == "kbb_xmang"
-    extended = get_goods or key in CARD_PATHS or key in HTML_CARD_HOSTS
+    ai_card = key in registry.AI_CARD_HOSTS
+    extended = get_goods or key in CARD_PATHS or key in HTML_CARD_HOSTS or ai_card
     editions = EDITIONS if extended else BASE_EDITIONS
     for row in entries:
         title = row["title"]
@@ -482,16 +520,38 @@ def membership_rows(key, entries, url):
             # Actual bare listing: match for observation only, not a Plus
             # recommendation. GPT image credits/courses are separate products.
             products = ["chatgpt-plus"]
-        # Keep unbound HTML titles for optional review, never infer a binding
-        # for an ambiguous bundle. The guest adapter screens credentials first.
-        if len(products) > 1 or (not products and key not in HTML_CARD_HOSTS):
+        if len(products) > 1:
             continue
         days = row.get("duration_days")
+        annual = annual_shopping_key(compact) if not official else None
+        # Unbound guest editions must reach the review queue without inventing
+        # a product binding. Never forward arbitrary KKAM/DIY titles as listings.
+        if (
+            not products
+            and key not in HTML_CARD_HOSTS
+            and not ai_card
+            and (
+                official
+                or not safe_title(title)
+                or (not annual and len(review_editions(compact)) != 1)
+            )
+        ):
+            continue
+        terms = term_text(compact)
         monthly = (
-            str(days) == "30" if days is not None else ONE_MONTH.search(compact)
-        ) and not OTHER_TERM.search(compact)
-        if extended and (bare_gpt or KKAM_VARIANT.search(compact)):
+            str(days) == "30"
+            if days is not None
+            else ONE_MONTH.search(terms) or (not official and "月付" in terms)
+        ) and not OTHER_TERM.search(terms)
+        if not official and (bare_gpt or KKAM_VARIANT.search(terms)):
             monthly = False
+        duration = (
+            365
+            if annual and (days is None or str(days) == "365")
+            else 30
+            if monthly
+            else None
+        )
         try:
             if "$" in str(row["price"]):
                 continue
@@ -544,7 +604,12 @@ def membership_rows(key, entries, url):
             if get_goods:
                 extra["warranty_days"] = row.get("warranty_days")
                 extra["credential"] = bool(row.get("credential"))
-            if key in DIY_HOSTS or key in CARD_PATHS or key in HTML_CARD_HOSTS:
+            if (
+                key in DIY_HOSTS
+                or key in CARD_PATHS
+                or key in HTML_CARD_HOSTS
+                or ai_card
+            ):
                 extra["credential"] = has_credential_title(compact)
             shop = "kkam" if kkam else key
             yield (
@@ -560,8 +625,8 @@ def membership_rows(key, entries, url):
                     else public_link(url, row.get("url")),
                     stock_status=stock(row["stock"]),
                     delivery=row.get("delivery") or "unknown",
-                    duration_days=30 if monthly else None,
-                    risk_flags=[] if monthly else ["nonstandard"],
+                    duration_days=duration,
+                    risk_flags=[] if duration else ["nonstandard"],
                     **extra,
                 ),
             )

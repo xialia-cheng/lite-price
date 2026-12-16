@@ -92,6 +92,35 @@ class RemoteMarketTest {
         }
     }
 
+    @Test fun sourceAndDeliveryFollowTheSameEligibleQuoteAndNeverGuessOfficialStatus() {
+        val guest = """, "trust_tier":"T2","price_type":"guest_display" """
+        val official = """, "trust_tier":"T1","price_type":"official" """
+        val ai = quote(800, flags = """["ai_reviewed"]""", extra = guest)
+            .replace("直充", "cdk").replace(""""verified_at":$now""", """"verified_at":${now - 7300}""")
+        val observed = quote(110, extra = """, "trust_tier":"T4","price_type":"reference" """)
+        val dto = apiJson.decodeFromString<DetailDto>(
+            detail(listOf(observed, quote(1200, extra = official), quote(900, extra = guest), ai).joinToString(",")),
+        )
+        val displayed = dto.display(now, false)
+        assertEquals(listOf("官方基准", "游客参考", "AI 归并"), displayed.quotes.map { it.quoteLabel })
+        assertTrue(displayed.quotes.last().canRecommend)
+        assertEquals("AI 归并", displayed.summary.quoteLabel)
+        assertEquals("卡密", displayed.summary.deliveryType)
+        assertEquals(121, displayed.summary.verifiedMinutesAgo)
+        assertEquals(8.0, displayed.summary.lowestInStockPrice, 0.0)
+        val direct = dto.display(now, false, OfferFilterState(deliveryType = "直充")).summary
+        assertEquals("游客参考", direct.quoteLabel)
+        assertEquals(9.0, direct.lowestInStockPrice, 0.0)
+        assertEquals("直充", direct.deliveryType)
+        assertNull(apiJson.decodeFromString<DetailDto>(detail()).display(now, false).summary.quoteLabel)
+        for ((key, name) in mapOf(
+            "subscription" to "AI订阅", "media" to "影音", "office" to "办公", "storage" to "网盘",
+            "member" to "会员订阅", "vps" to "VPS",
+        )) {
+            assertEquals(name, apiJson.decodeFromString<DealDto>(deal.replace("subscription", key)).categoryName)
+        }
+    }
+
     @Test fun detailSortPrioritizesRecommendableInStockAndBreaksPriceTies() {
         val row = apiJson.decodeFromString<DetailDto>(detail()).display(now, false).quotes.single()
         val normal = row.copy(totalPrice = 9.0)
