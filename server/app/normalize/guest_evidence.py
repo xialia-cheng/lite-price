@@ -13,6 +13,7 @@ from app.collectors.membership import (
     term_text,
 )
 from app.normalize.ai_review import normalize_title, safe_title
+from app.normalize.card_terms import card_duration, exact_card_key
 
 REVIEW_FLAG = "ai_reviewed"
 _INVALID = re.compile(
@@ -98,7 +99,12 @@ def eligible(source, row):
         and (type(warranty) is not int or warranty < 7)
     ):
         return False
-    compact = term_text(normalize_title(row["title"]))
+    title = normalize_title(row["title"])
+    if key := exact_card_key(title):
+        return row.get("product_key") in (None, key) and card_duration(
+            title
+        ) == row.get("duration_days", 30)
+    compact = term_text(title)
     if row.get("duration_days") == 365:
         return bool(annual_shopping_key(compact))
     return (
@@ -122,6 +128,8 @@ def same_edition(row, product):
     ):
         return False
     title = normalize_title(row["title"])
+    if key := exact_card_key(title):
+        return duration == card_duration(title) and product["key"] == key
     if duration == 365:
         return annual_shopping_key(title) == product["key"]
     return duration == 30 and review_editions(title) == {product["key"]}

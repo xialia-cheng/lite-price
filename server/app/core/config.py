@@ -78,6 +78,8 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     admin_email: str = ""
     collector_enabled: bool = False
+    official_midjourney_enabled: bool = False
+    official_perplexity_enabled: bool = False
     ai_review_enabled: bool = False
     ai_api_base: str = Field(default="", repr=False)
     ai_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
@@ -90,13 +92,19 @@ class Settings(BaseSettings):
     sub2api_pricing_url: str = ""
     # Bare host names. Explicit blank disables a list, not the legacy single URL.
     new_api_bases: str = (
-        "sudocode.chat,9527code.com,www.umapis.com,newapi.dragon3api.com,"
-        "www.hejuapi.com,api.kksj.org,fast.smartaipro.cn,8yes.cc,4router.net,"
-        "www.180txt.cn,api.franklybuilds.com,api.aifoxspa.com"
+        "9527code.com,www.umapis.com,newapi.dragon3api.com,www.hejuapi.com,"
+        "api.kksj.org,fast.smartaipro.cn,8yes.cc,4router.net,www.180txt.cn,"
+        "api.aifoxspa.com,aiberm.com,aimoniker.top,api.aipaibox.com,"
+        "api.bianxieai.com,api.dxlingxiapi.top,api.ekan8.com,api.gemai.cc,"
+        "api.ikuncode.cc,api.nekoapi.com,apirouter.ai,blankapi.com,buzzai.cc,"
+        "doro.lol,fushengyunsuan.cn,go.sbgpt.site,gpt-agent.cc,kiosapi.com,meow61.my,"
+        "new.yunai.link,newapi.youkies.space,nowcoding.ai,onetoken.one,poloai.top,"
+        "qianxing.pro,seedance.nz,sparkcode.top,switchbase.vip,unifiedapi.cloud,"
+        "www.duckcoding.ai,www.ggwk1.online,xeduapi.com,zerocode.sbs"
     )
     sub2api_bases: str = (
-        "mfttai.com,wawazz.xyz,apinode.ltd,sub.callai.one,aliuapi.top,"
-        "codex666ai.com,790053500.com,api.rtoc.cc"
+        "mfttai.com,wawazz.xyz,apinode.ltd,sub.callai.one,codex666ai.com,"
+        "790053500.com,api.rtoc.cc,xingyi888.com"
     )
     zivv_url: str = "https://zivv.pro/api/models/hub"
     onehop_url: str = "https://api.onehop.ai/public/models"
@@ -123,6 +131,16 @@ class Settings(BaseSettings):
     )
     xianbao_url: str = "https://new.xianbao.fun/api/v1/meta"
     v2ex_free_url: str = "https://www.v2ex.com/feed/free.xml"
+    v2ex_deals_url: str = "https://www.v2ex.com/feed/deals.xml"
+    v2ex_share_url: str = "https://www.v2ex.com/feed/share.xml"
+    sspai_url: str = "https://sspai.com/feed"
+    appinn_url: str = "https://www.appinn.com/feed/"
+    iplaysoft_url: str = "https://feed.iplaysoft.com/"
+    ghxi_url: str = "https://www.ghxi.com/feed"
+    ithome_url: str = "https://www.ithome.com/rss/"
+    ifanr_url: str = "https://www.ifanr.com/feed"
+    xianbaoju_url: str = "https://www.xianbaoju.com/rss.xml"
+    kejimiaozai_url: str = "https://www.kejimiaozai.com/feed/"
     steam_url: str = ""
     cheapshark_url: str = ""
     otter_url: str = "https://shuita.xyz/llms.txt"
@@ -131,6 +149,7 @@ class Settings(BaseSettings):
     porkbun_url: str = "https://api.porkbun.com/api/json/v3/pricing/get"
     kbb_xmang_url: str = "https://xmang.cc/inside/getGoods"
     kkam_url: str = ""
+    kbb_dong_url: str = "https://dong.im01.cn/inside/getGoods"
     cccsup_url: str = "https://vip.cccsup.com/front/goods/goods_list"
     dayu_url: str = "https://vip.dayu22.cn/front/goods/goods_list"
     wyhao68_url: str = "https://vip.wyhao68.cn/front/goods/goods_list"
@@ -147,6 +166,26 @@ class Settings(BaseSettings):
     yichuang_sign_key: SecretStr = SecretStr("")
     qcqcq_url: str = ""
     qcqcq_sign_key: SecretStr = SecretStr("")
+    dbcard_url: str = ""
+    dbcard_sign_key: SecretStr = SecretStr("")
+    ssmvip_url: str = ""
+    ssmvip_sign_key: SecretStr = SecretStr("")
+    lcsup_url: str = ""
+    lcsup_sign_key: SecretStr = SecretStr("")
+    tianysup_url: str = ""
+    tianysup_sign_key: SecretStr = SecretStr("")
+    gouyin_url: str = ""
+    gouyin_sign_key: SecretStr = SecretStr("")
+    abc101_url: str = ""
+    abc101_sign_key: SecretStr = SecretStr("")
+    suixin_url: str = ""
+    suixin_sign_key: SecretStr = SecretStr("")
+    wanyu_url: str = ""
+    wanyu_sign_key: SecretStr = SecretStr("")
+    kami10_url: str = ""
+    kami10_sign_key: SecretStr = SecretStr("")
+    vxes_url: str = ""
+    vxes_sign_key: SecretStr = SecretStr("")
     dujiao_next_url: str = ""
     dujiao_next_currency: str = ""
     acg_faka_url: str = ""

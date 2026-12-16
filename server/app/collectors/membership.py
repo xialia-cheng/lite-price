@@ -10,7 +10,8 @@ from urllib.parse import urlencode
 from app.catalog import registry
 from app.catalog.registry import CARD_PATHS, DIY_HOSTS, HTML_CARD_HOSTS
 from app.normalize.ai_review import normalize_title, safe_title
-from app.normalize.title_risk import has_credential_title
+from app.normalize.card_terms import card_duration, exact_card_key, period
+from app.normalize.title_risk import has_credential_title, short_or_trial
 from app.pricing.kernel import rounded
 
 from .catalogs import number, public_link, stock
@@ -488,11 +489,15 @@ def term_text(compact):
 _REVIEW_NAMES = {
     p["key"]: (normalize_title(p["name"]), *p.get("review_aliases", ()))
     for p in registry.PRODUCTS
-    if p["risk_level"] == "normal" and p["spec"].get("duration_days") == 30
+    if p["risk_level"] == "normal"
+    and p["spec"].get("duration_days") == 30
+    and "period" not in p["spec"]
 }
 
 
 def review_editions(compact):
+    if key := exact_card_key(compact):
+        return {key}
     compact = compact.replace("×", "x")
     return {
         key
@@ -505,7 +510,7 @@ def membership_rows(key, entries, url):
     """Match normalized listings after any cross-keyword deduplication."""
     official = key == "quova"
     kkam = key in {"kkam", "kkam_tysqu"}
-    get_goods = kkam or key == "kbb_xmang"
+    get_goods = kkam or key == "kbb_xmang" or key in registry.DOMESTIC_POST_HOSTS
     ai_card = key in registry.AI_CARD_HOSTS
     extended = get_goods or key in CARD_PATHS or key in HTML_CARD_HOSTS or ai_card
     editions = EDITIONS if extended else BASE_EDITIONS
@@ -515,6 +520,27 @@ def membership_rows(key, entries, url):
         products = [
             k for k, words in editions.items() if any(w in compact for w in words)
         ]
+        # Do not inherit the price binding of a shorter or different edition.
+        # KKAM retains its existing observation-only auto-renewal policy.
+        exact_key = exact_card_key(compact) if not official else None
+        unit = period(compact)
+        variant = exact_key and (
+            unit in ("annual", "quarterly")
+            or unit == "recurring"
+            and not get_goods
+            or unit == "monthly"
+            and exact_key not in EDITIONS
+            and (
+                products
+                or "家庭版" in compact
+                or "联合会员" in compact
+                or "白金" in compact
+                or "钻石" in compact
+                or "pro+" in compact
+            )
+        )
+        if variant:
+            products = [exact_key]
         bare_gpt = kkam and KKAM_BARE_GPT.fullmatch(compact)
         if bare_gpt:
             # Actual bare listing: match for observation only, not a Plus
@@ -552,6 +578,19 @@ def membership_rows(key, entries, url):
             if monthly
             else None
         )
+        if variant:
+            expected = card_duration(compact)
+            duration = expected if days is None or str(days) == str(expected) else None
+        elif (
+            not official
+            and not annual
+            and (
+                short_or_trial(compact)
+                or unit in ("annual", "quarterly", "recurring")
+                or re.search(r"年付|季付", compact)
+            )
+        ):
+            duration = None
         try:
             if "$" in str(row["price"]):
                 continue

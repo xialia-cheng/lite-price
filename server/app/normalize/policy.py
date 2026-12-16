@@ -37,9 +37,16 @@ def market_rows(table):
         )
         .select_from(table.join(sources))
         .where(
-            # Do not double-count the previous HTML listing after its ACG switch.
+            # Switching from HTML / a legacy card endpoint to a per-host
+            # collector must not count its old, still-fresh quote twice.
             s.key.not_in(MIGRATED_HTML_KEYS),
-            (s.key != "acg_faka") | (s.enabled == 1),
+            s.last_error.is_distinct_from("probe_unavailable"),
+            (s.enabled == 1)
+            | (
+                s.key.not_in(("acg_faka", "dujiao_next"))
+                & ~s.key.startswith("new_api_", autoescape=True)
+                & ~s.key.startswith("sub2api_", autoescape=True)
+            ),
         )
     )
 

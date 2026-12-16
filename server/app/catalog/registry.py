@@ -8,10 +8,13 @@ import yaml
 from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert
 
+from app.catalog.card_candidates import ACG_CANDIDATES, DUJIAO_CANDIDATES
+from app.catalog.domestic import DOMESTIC_GUEST_HOSTS, DOMESTIC_POST_HOSTS
+from app.collectors.official import OFFICIAL_SITES
 from app.core.config import Settings, settings, valid_review_base
 from app.core.schema import app_meta, categories, sources, spu
 from app.core.security import now
-from app.life_deals import LIFE_URLS
+from app.life_deals import FEED_NAMES, LIFE_URLS
 
 logger = logging.getLogger(__name__)
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -35,6 +38,7 @@ def library(t):
 
 
 DIY_OPTIONAL_HOSTS = {
+    **DOMESTIC_GUEST_HOSTS,
     "qy91": "qy.91qy.cn",
     "xmfaka": "vip.xmfaka.vip",
     "yichuang": "shop.yichuangquanyi.com",
@@ -56,6 +60,7 @@ GUEST_HOSTS = {
     "kbb_xmang": "xmang.cc",
     "kkam": "vip.kkam.cn",
     **DIY_HOSTS,
+    **DOMESTIC_POST_HOSTS,
 }
 # Unlike the fixed DIY shops these templates have no verified deployment by default.
 CARD_PATHS = {
@@ -79,13 +84,28 @@ MIGRATED_CARD_HOSTS = (
     "zhanghao66.com",
     "zzshu.com",
 )
+# No filtered guest HTML search verified for these shops. Do not allow a stale
+# CARD_HTML_SEARCHES entry to re-activate the old URL alongside a JSON collector.
+RETIRED_HTML_HOSTS = (
+    "98-xj.com",
+    "ac-card.org",
+    "burstpro-ai.online",
+    "card.kxandyou.com",
+    "fk.txspvip.xyz",
+    "geekaihub.com",
+    "kapay.shop",
+    "morimm.com",
+    "shop.auto-subscribe.com",
+)
 MIGRATED_HTML_KEYS = frozenset(
-    "card_" + host.replace(".", "_").replace("-", "_") for host in MIGRATED_CARD_HOSTS
+    "card_" + host.replace(".", "_").replace("-", "_")
+    for host in (*MIGRATED_CARD_HOSTS, *RETIRED_HTML_HOSTS)
 )
 ACG_FAKA_HOSTS = {
     "acg_faka_" + host.replace(".", "_").replace("-", "_"): host
     for host in (
         *MIGRATED_CARD_HOSTS,
+        *ACG_CANDIDATES,
         "123456787kelie.top",
         "acg.nbcode.xyz",
         "ai666.dnxb.cc",
@@ -105,14 +125,24 @@ ACG_FAKA_HOSTS = {
         "lynnzee.myweb999.cfd",
     )
 }
+DUJIAO_NEXT_HOSTS = {
+    "dujiao_next_" + host.replace(".", "_").replace("-", "_"): host
+    for host in DUJIAO_CANDIDATES
+}
 PUBLIC_PRODUCTS_HOSTS = {
     "public_products_academicgate_org": "academicgate.org",
     "public_products_catcard_uk": "catcard.uk",
 }
 IKUNLOVE_HOSTS = {"ikunlove_best": "ikunlove.best"}
-AI_CARD_HOSTS = {**ACG_FAKA_HOSTS, **PUBLIC_PRODUCTS_HOSTS, **IKUNLOVE_HOSTS}
+AI_CARD_HOSTS = {
+    **DUJIAO_NEXT_HOSTS,
+    **ACG_FAKA_HOSTS,
+    **PUBLIC_PRODUCTS_HOSTS,
+    **IKUNLOVE_HOSTS,
+}
 AI_CARD_KEYS = {host: key for key, host in AI_CARD_HOSTS.items()}
 AI_CARD_PATHS = {
+    **dict.fromkeys(DUJIAO_NEXT_HOSTS, CARD_PATHS["dujiao_next"]),
     **dict.fromkeys(ACG_FAKA_HOSTS, CARD_PATHS["acg_faka"]),
     **dict.fromkeys(PUBLIC_PRODUCTS_HOSTS, "/api/products"),
     **dict.fromkeys(IKUNLOVE_HOSTS, "/api/shop/products"),
@@ -120,20 +150,9 @@ AI_CARD_PATHS = {
 AI_CARD_URLS = {
     key: f"https://{host}{AI_CARD_PATHS[key]}" for key, host in AI_CARD_HOSTS.items()
 }
-HTML_CARD_HOSTS = {
-    "card_" + host.replace(".", "_").replace("-", "_"): host
-    for host in (
-        "98-xj.com",
-        "ac-card.org",
-        "burstpro-ai.online",
-        "card.kxandyou.com",
-        "fk.txspvip.xyz",
-        "geekaihub.com",
-        "kapay.shop",
-        "morimm.com",
-        "shop.auto-subscribe.com",
-    )
-}
+# HTML storefronts require positive evidence of anonymous server-side filtering.
+# No current HTML deployment qualifies. Preserve support for future vetted shops.
+HTML_CARD_HOSTS: dict[str, str] = {}
 HTML_CARD_KEYS = {host: key for key, host in HTML_CARD_HOSTS.items()}
 GUEST_SOURCES = (
     frozenset(GUEST_HOSTS)
@@ -192,7 +211,7 @@ def validate_card_url(key, url):
         )
         or host in GUEST_HOSTS.values()
         or host in AI_CARD_KEYS
-        and not (key == "acg_faka" and AI_CARD_KEYS[host] in ACG_FAKA_HOSTS)
+        and url != AI_CARD_URLS[AI_CARD_KEYS[host]]
         or getattr(settings, key + "_currency") != "CNY"
     ):
         raise ValueError("Expected verified public CNY card search URL")
@@ -264,6 +283,7 @@ def relay_endpoints():
 
 
 OPEN = {
+    *OFFICIAL_SITES,
     "frankfurter",
     "openrouter",
     "litellm",
@@ -299,6 +319,8 @@ def validate_url(key, url):
         and url != Settings.model_fields[key + "_url"].default
     ):
         raise ValueError("Unexpected public pricing URL")
+    if key in OFFICIAL_SITES and url != OFFICIAL_SITES[key].url:
+        raise ValueError("Unexpected official subscription page")
     if relay_protocol(key) and not valid_review_base(url):
         raise ValueError("Invalid public relay URL")
     if key in HTML_CARD_HOSTS:
@@ -318,7 +340,7 @@ def validate_url(key, url):
         raise ValueError("Unexpected DIY guest search URL")
     if key in GUEST_HOSTS and u.hostname != GUEST_HOSTS[key]:
         raise ValueError("Unexpected shop host")
-    if key in ("kkam", "kbb_xmang") and url.rstrip("/") not in (
+    if key in ("kkam", "kbb_xmang", *DOMESTIC_POST_HOSTS) and url.rstrip("/") not in (
         "https://" + GUEST_HOSTS[key],
         "https://" + GUEST_HOSTS[key] + "/inside/getGoods",
     ):
@@ -334,7 +356,15 @@ def validate_url(key, url):
 
 
 def endpoints(*, invalid=None):
+    optional_official = {
+        "official_midjourney": settings.official_midjourney_enabled,
+        "official_perplexity": settings.official_perplexity_enabled,
+    }
     urls = {
+        **{
+            key: [site.url] if optional_official.get(key, True) else []
+            for key, site in OFFICIAL_SITES.items()
+        },
         **{
             key: [url] if (url := getattr(settings, key + "_url")) else []
             for key in (
@@ -372,10 +402,16 @@ def endpoints(*, invalid=None):
         "models_dev": ["https://models.dev/api.json"],
         **relay_endpoints(),
     }
+    # Candidate merchants require explicit operator opt-in and an independent
+    # signing key. A configuration omission is not a failed network probe.
+    for key in DOMESTIC_GUEST_HOSTS:
+        if not getattr(settings, key + "_sign_key").get_secret_value().strip():
+            urls[key] = []
     # Suppress a duplicate legacy URL for a built-in site. Its old row is
     # disabled by sync; attempts still share the same persisted domain quota.
-    if urls["acg_faka"] and urls["acg_faka"][0] in AI_CARD_URLS.values():
-        urls["acg_faka"] = []
+    for legacy in CARD_PATHS:
+        if urls[legacy] and urls[legacy][0] in AI_CARD_URLS.values():
+            urls[legacy] = []
     urls.update({key: [url] for key, url in AI_CARD_URLS.items()})
     for key in HTML_CARD_HOSTS:
         try:
@@ -474,6 +510,10 @@ def sync(db, source_key=None):
     if source_key is None:
         sync_catalog(db)
     notes = {
+        **{
+            key: f"{site.attribution} · {site.region} 公开订阅价 · {site.url}"
+            for key, site in OFFICIAL_SITES.items()
+        },
         "aiprice": "AI价网 · https://aiprice.club/ · CC BY 4.0（筛选与价格换算）",
         "litellm": "BerriAI/LiteLLM · 只读价格数据文件",
         "models_dev": "models.dev · MIT",
@@ -494,6 +534,7 @@ def sync(db, source_key=None):
         ),
         "xianbao": "线报酷 · 生活优惠线索，来源及发布时间见原文",
         "v2ex_free": "V2EX · 免费赠送节点，社区帖子非商品报价",
+        **{k: f"{name} · 公开优惠线索，非商品报价" for k, name in FEED_NAMES.items()},
         "steam": "Steam · 商店地区价",
         "cheapshark": "CheapShark · Steam 美元商店价",
         "otter": "水獭 shuita.xyz · llms.txt 订阅参考底价（署名引用）",
@@ -503,7 +544,7 @@ def sync(db, source_key=None):
         "dujiao_next": "Dujiao-Next · 会员游客展示价",
         "acg_faka": "acg-faka · 会员游客展示价",
         **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},
-        **{key: f"{host} · AI 订阅游客展示价" for key, host in AI_CARD_HOSTS.items()},
+        **{key: f"{host} · 会员游客展示价" for key, host in AI_CARD_HOSTS.items()},
         **{
             key: f"{host} · 公开网页游客展示价" for key, host in HTML_CARD_HOSTS.items()
         },

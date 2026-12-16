@@ -1,0 +1,185 @@
+"""Representative sections of first-party pages. No live network in CI."""
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.catalog.registry import endpoints, validate_url
+from app.collectors import jobs, official
+from app.core.config import settings
+from app.core.db import transaction
+from app.core.schema import official_prices, sources
+
+PAGES = {
+    "official_chatgpt": (
+        "<h3>Go</h3>Expanded access $8 / month <h3>Plus</h3>Do more with advanced intelligence $20 / month",
+        {"chatgpt-go": 800, "chatgpt-plus": 2000},
+    ),
+    "official_chatgpt_pro": (
+        "Monthly price (<a>USD</a>) Pro 100 $100 Low Pro 200 $200 High Pro 500 $500 Highest",
+        {"chatgpt-pro-100": 10000, "chatgpt-pro-200": 20000, "chatgpt-pro-500": 50000},
+    ),
+    "official_business": (
+        "<td>Standard seat</td><td>Monthly plan: $25 per user per month<br>Annual plan: $20 per user per month, billed annually</td>",
+        {"chatgpt-team": 2500},
+    ),
+    "official_claude": (
+        (
+            "Pro For everyday work $17 Per month with annual subscription discount ($200 billed up front). $20 if billed monthly. "
+            "Max For all-day work $100 Per month 5x Pro usage Ultra For your longest tasks $200 Per month"
+        ),
+        {"claude-pro": 2000, "claude-max-5x": 10000, "claude-ultra": 20000},
+    ),
+    "official_copilot": (
+        "Copilot Pro $10 USD per month Copilot Pro+ $39 USD per month. Copilot Max $100 USD per month",
+        {
+            "github-copilot-pro": 1000,
+            "github-copilot-pro-plus": 3900,
+            "github-copilot-max": 10000,
+        },
+    ),
+    "official_google": (
+        "Google AI Pro bundle $19.99/mo Ultra plans are billed monthly only Google AI Ultra bundle $99.99/mo",
+        {"gemini-pro": 1999, "gemini-ultra": 9999},
+    ),
+    "official_midjourney": (
+        (
+            "Basic Plan Standard Plan Pro Plan Mega Plan Monthly Price $10 $30 $60 $120 Annual Price "
+            "$96 ($8 / month) $288 ($24 / month) $576 ($48 / month) $1,152 ($96 / month)"
+        ),
+        {
+            "midjourney-basic": 1000,
+            "midjourney-standard": 3000,
+            "midjourney-pro": 6000,
+            "midjourney-mega": 12000,
+            "midjourney-basic-annual": 9600,
+            "midjourney-standard-annual": 28800,
+            "midjourney-pro-annual": 57600,
+            "midjourney-mega-annual": 115200,
+        },
+    ),
+    "official_perplexity": (
+        "Perplexity Pro is $20/month or $200/year",
+        {"perplexity-pro": 2000, "perplexity-pro-annual": 20000},
+    ),
+    "official_microsoft": (
+        "Microsoft 365 家庭版 ¥50.00/月 ¥498.00/年 Microsoft 365 个人版 ¥39.00/月 ¥398.00/年",
+        {
+            "microsoft-365": 3900,
+            "microsoft-365-annual": 39800,
+            "microsoft-365-family": 5000,
+            "microsoft-365-family-annual": 49800,
+        },
+    ),
+    "official_ios_tencent": (
+        "<li><span>腾讯视频VIP连续包月</span> <span>¥25.00</span></li>",
+        {"tencent-video-recurring": 2500},
+    ),
+    "official_ios_youku": (
+        "<li>优酷VIP连续包月 ¥25.00</li>",
+        {"youku-recurring": 2500},
+    ),
+    "official_ios_bilibili": (
+        "<li>连续包月大会员 ¥15.00</li>",
+        {"bilibili-recurring": 1500},
+    ),
+    "official_ios_mango": (
+        "<li>连续包月 ¥22.00</li>",
+        {"mango-tv-vip-recurring": 2200},
+    ),
+    "official_ios_qqmusic": (
+        "<li>豪华绿钻连续包月 ¥15.00</li>",
+        {"qq-music-green-deluxe-recurring": 1500},
+    ),
+    "official_ios_netease": (
+        "<li>黑胶VIP连续包月 ¥15.00</li><li>黑胶VIP首月5元 ¥12.00</li>",
+        {"netease-cloud-black-vip-recurring": 1500},
+    ),
+    "official_ios_baidu": (
+        (
+            "<li>百度网盘自动续费超级会员（1个月） ¥25.00</li><li>百度网盘超级会员(1个月) ¥40.00</li>"
+            "<li>百度网盘超级会员(1个月-自动续费)(首充) ¥18.00</li>"
+        ),
+        {"baidu-svip-recurring": 2500, "baidu-svip": 4000},
+    ),
+    "official_ios_wps": (
+        "<li>WPS超级会员1个月 ¥28.00</li><li>WPS超级会员连续包月 ¥21.00</li>",
+        {"wps-premium": 2800, "wps-premium-recurring": 2100},
+    ),
+}
+
+
+@pytest.mark.parametrize("key", PAGES)
+def test_evidence(key, monkeypatch):
+    html, expected = PAGES[key]
+    assert key in jobs.DAILY_SOURCES
+    if key in {"official_midjourney", "official_perplexity"}:
+        assert endpoints()[key] == []
+        monkeypatch.setattr(settings, key + "_enabled", True)
+    assert endpoints()[key] == [official.OFFICIAL_SITES[key].url]
+    with pytest.raises(ValueError):
+        validate_url(key, "https://example.org/products")
+    assert {
+        row["product_key"]: row["price_minor"]
+        for kind, row in official.parse(key, html)
+        if kind == "official"
+    } == expected
+    assert not list(official.parse(key, f"<script>{html}</script>"))
+
+
+def test_ambiguous_labels_and_wrong_currency_fail_closed():
+    key = "official_ios_tencent"
+    html = PAGES[key][0]
+    assert not list(official.parse(key, html + html.replace("25.00", "35.00")))
+    assert not list(
+        official.parse(
+            "official_chatgpt", PAGES["official_chatgpt"][0].replace("$", "A$")
+        )
+    )
+    assert not list(official.parse("official_copilot", "Copilot Pro $10 USD per year"))
+
+
+def test_worker_to_official_prices(client, monkeypatch):
+    monkeypatch.setattr(settings, "collector_enabled", True)
+    seen = []
+    for key in ("official_google", "official_ios_baidu"):
+
+        def respond(request, key=key):
+            seen.append(request.url)
+            assert request.method == "GET"
+            assert (
+                str(request.url.copy_with(query=None))
+                == official.OFFICIAL_SITES[key].url
+            )
+            if key == "official_google":
+                assert dict(request.url.params) == {"gl": "US", "hl": "en-US"}
+            return httpx.Response(200, text=PAGES[key][0])
+
+        for _ in range(2):
+            jobs.run(key, httpx.MockTransport(respond))
+    assert len(seen) == 2
+    with transaction() as db:
+        rows = db.execute(
+            select(official_prices, sources.c.trust_tier, sources.c.attribution).join(
+                sources, official_prices.c.source_id == sources.c.id
+            )
+        ).all()
+        offers = {row.product_key: row for row in rows}
+        us = offers["gemini-pro"]
+        assert (
+            us.trust_tier,
+            us.channel,
+            us.region,
+            us.currency,
+            us.price_minor,
+            us.price_cny_cents,
+        ) == ("T1", "official", "US", "USD", 1999, None)
+        cn = offers["baidu-svip"]
+        assert (
+            cn.trust_tier,
+            cn.channel,
+            cn.region,
+            cn.currency,
+            cn.price_cny_cents,
+        ) == ("T1", "app_store", "CN", "CNY", 4000)
+        assert official.OFFICIAL_SITES["official_ios_baidu"].url in cn.attribution

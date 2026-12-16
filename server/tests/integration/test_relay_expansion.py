@@ -117,8 +117,11 @@ def test_default_relays_run_independently(active):
         for k in urls
         if k.startswith(("new_api_", "sub2api_")) or k in ("zivv", "onehop")
     ]
-    assert len(keys) == len({jobs.round_key(k) for k in keys}) == 22
-    assert len({urlsplit(urls[k][0]).hostname for k in keys}) == 22
+    hosts = {urlsplit(urls[k][0]).hostname for k in keys}
+    assert len(keys) == len({jobs.round_key(k) for k in keys}) == len(hosts)
+    assert len(keys) == 52
+    assert {"buzzai.cc", "xingyi888.com"} <= hosts
+    assert {"sudocode.chat", "api.franklybuilds.com", "aliuapi.top"}.isdisjoint(hosts)
     assert all("?" not in u for k in keys for u in urls[k])
     t = jobs.now()
 
@@ -192,14 +195,14 @@ def test_default_relays_run_independently(active):
         all_sources = {
             s.id: s for s in db.execute(select(sources).where(sources.c.key.in_(keys)))
         }
-        assert len(all_sources) == 22
+        assert len(all_sources) == len(keys)
         for source in all_sources.values():
             assert source.schedule_tier == "B" and source.trust_tier == "T2"
             assert source.health == ("degraded" if source.key == bad else "healthy")
             assert meta(db, jobs.round_key(source.key)) == str(t)
             assert meta(db, "lease:" + source.key) == "0"
         rows = db.execute(select(relay_quotes)).all()
-        assert len(rows) == 22
+        assert len(rows) == len(keys)
         for row in rows:
             src = all_sources[row.source_id]
             if src.key in ("zivv", "onehop"):
@@ -215,7 +218,61 @@ def test_default_relays_run_independently(active):
             select(collector_runs).order_by(collector_runs.c.id.desc())
         ).first()
         assert result.status == "failed" and all_sources[result.source_id].key == bad
-    items = active.get("/v1/relay/sites?view=lowest", headers=active.admin).json()[
-        "items"
-    ]
-    assert len(items) == 22
+    # Exercise the normal client page size even when the registry exceeds it.
+    params = {"view": "lowest"}
+    listed = []
+    while True:
+        page = active.get("/v1/relay/sites", params=params, headers=active.admin).json()
+        listed.extend(site["id"] for site in page["items"])
+        assert len(listed) <= len(keys)
+        if not page["next_cursor"]:
+            break
+        assert page["items"]
+        params["cursor"] = page["next_cursor"]
+    assert set(listed) == set(all_sources)
+
+
+def test_retired_relay_keys_disabled_without_deleting_history(active, monkeypatch):
+    retired = {
+        "new_api_sudocode_chat",
+        "new_api_api_franklybuilds_com",
+        "sub2api_aliuapi_top",
+    }
+    with engine.begin() as db:
+        query = select(sources).where(sources.c.key.in_(retired))
+        with monkeypatch.context() as old:
+            old.setattr(
+                settings, "new_api_bases", "sudocode.chat,api.franklybuilds.com"
+            )
+            old.setattr(settings, "sub2api_bases", "aliuapi.top")
+            sync(db)
+            previous = {s.key: s.id for s in db.execute(query) if s.enabled}
+            assert previous.keys() == retired
+        sync(db)
+        rows = db.execute(query).all()
+        assert {s.key: s.id for s in rows} == previous
+        assert all(not s.enabled and s.health == "disabled" for s in rows)
+
+
+def test_retired_relay_with_fresh_history_is_not_recommended(active, monkeypatch):
+    def visible():
+        data = active.get(
+            "/v1/relay/sites", params={"view": "lowest"}, headers=active.admin
+        ).json()
+        return {row["id"] for row in data["items"]}
+
+    with monkeypatch.context() as old:
+        old.setattr(settings, "sub2api_bases", "aliuapi.top")
+        key = "sub2api_aliuapi_top"
+        jobs.run(
+            key, httpx.MockTransport(lambda req: httpx.Response(200, json=snapshot()))
+        )
+        with engine.connect() as db:
+            source_id = db.scalar(select(sources.c.id).where(sources.c.key == key))
+        assert source_id in visible()
+    with engine.begin() as db:
+        sync(db)
+        assert db.scalar(
+            select(relay_quotes.c.id).where(relay_quotes.c.source_id == source_id)
+        )
+    assert source_id not in visible()

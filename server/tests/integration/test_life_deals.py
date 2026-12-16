@@ -85,9 +85,13 @@ def test_round_snapshot_risk_etag_and_daily_limit(client, clock, monkeypatch):
     assert requests == [
         (0.0, "/api/v1/meta"),
         (5.0, "/api/v1/feed"),
-        *((10.0 + 5 * i, "/api/v1/search") for i in range(11)),
+        *(
+            (10.0 + 5 * i, "/api/v1/search")
+            for i in range(len(life_deals.SEARCH_TERMS))
+        ),
     ]
-    assert set(queries) == {
+    assert queries == list(life_deals.SEARCH_TERMS)
+    assert {
         "优惠券",
         "外卖",
         "话费",
@@ -96,15 +100,23 @@ def test_round_snapshot_risk_etag_and_daily_limit(client, clock, monkeypatch):
         "视频会员",
         "云盘",
         "会员",
-        "VPS",
+        "打车",
+        "水电",
+        "咖啡",
+        "茶饮",
+        "电影票",
+        "音乐会员",
+        "办公会员",
+        "商超",
+        "生鲜",
         "京东",
         "淘宝",
-    }
+    } <= set(queries)
     monkeypatch.setattr(settings, "xianbao_url", life_deals.RSS)
     jobs.run("xianbao", transport)  # switching to RSS cannot bypass the same-day lease
     jobs.run("v2ex_free", transport)
     jobs.run("v2ex_free", transport)
-    assert len(requests) == 14
+    assert len(requests) == 3 + len(queries)
     assert (
         client.post(
             "/v1/admin/collectors/xianbao/run", headers=client.admin
@@ -207,6 +219,9 @@ def test_limited_retries(clock, key, path):
         pytest.raises(httpx.HTTPStatusError),
     ):
         adapters.collect(key, [path], http)
+    if path == life_deals.ATOM:
+        assert seen == [0]
+        return
     assert len(seen) == 4
     assert all(
         y - x >= d for (x, y), d in zip(pairwise(seen), (6, 20, 60), strict=True)
@@ -238,6 +253,9 @@ def test_unapproved_endpoints_not_fetched(key, url):
         "成 品 号",
         "共享会员",
         "拼车",
+        "低价区会员 土区优惠",
+        "会员 １天试用",
+        "领会员后换号",
         "邮箱 test@example.invalid",
         "电话 131 0000 1234",
         "https://external.invalid",
@@ -290,3 +308,184 @@ def test_full_feed_retry_budget_and_empty_search(clock):
     assert any(row["id"] == "xianbao:37" for _, row in rows)
     assert len(seen) == 48
     assert all(b - a >= 5 - 1e-8 for a, b in pairwise(seen))
+
+
+@pytest.mark.parametrize(
+    "key,canonical",
+    [
+        ("v2ex_deals", "https://www.v2ex.com/t/310"),
+        ("v2ex_share", "https://www.v2ex.com/t/311"),
+        ("sspai", "https://sspai.com/post/9190"),
+        ("appinn", "https://www.appinn.com/daily-coupon/"),
+        ("iplaysoft", "https://www.iplaysoft.com/news/7200"),
+        ("ghxi", "https://www.ghxi.com/daily2.html"),
+        ("ithome", "https://www.ithome.com/1/001/230.htm"),
+        ("ifanr", "https://www.ifanr.com/123456"),
+        ("xianbaoju", "https://xianbaoju.com/p/400120"),
+        ("kejimiaozai", "https://www.kejimiaozai.com/archives/1234"),
+    ],
+)
+def test_public_headlines_filtered_once_in_memory(key, canonical, clock, client):
+    from html import escape
+    from urllib.parse import urlsplit
+
+    (url,) = life_deals.LIFE_URLS[key]
+    parsed = urlsplit(canonical)
+    root = f"https://{parsed.netloc}/"
+    valid = canonical
+    if key == "ifanr":
+        valid += "?utm_source=rss&utm_medium=rss&utm_campaign"
+    if key.startswith("v2ex_"):
+        valid += "#reply3"
+    # The unsafe title comes first with a valid link and must not occupy the ID.
+    rows = [
+        ("ＷＰＳ 会员账号直充优惠", valid),
+        ("ＷＰＳ 会员共享优惠", valid),
+        ("VPS 限免", valid),
+        ("到期换号领会员优惠", valid),
+        ("音乐会员 7天卡半价", valid),
+        ("月度新闻盘点", valid),
+        ("咖啡优惠券", root),
+        ("咖啡优惠券", root + "go/"),
+        ("咖啡优惠券", root + "redirect.html"),
+        ("咖啡优惠券", canonical + "?url=https://ads.invalid"),
+        (
+            "咖啡优惠券",
+            canonical.replace(parsed.netloc, parsed.netloc + ".evil.invalid"),
+        ),
+        ("ＷＰＳ　办公会员 半价", valid),
+    ]
+    if key.startswith("v2ex_"):
+        body = (
+            '<feed xmlns="http://www.w3.org/2005/Atom">'
+            + "".join(
+                f'<entry><title>{title}</title><link href="{escape(link)}"/>'
+                "<updated>2026-12-16T01:07:00+08:00</updated></entry>"
+                for title, link in rows
+            )
+            + "</feed>"
+        )
+    else:
+        body = (
+            "<rss><channel>"
+            + "".join(
+                f"<item><title>{title}</title><link>{escape(link)}</link>"
+                "<pubDate>Tue, 15 Dec 2026 17:07:10 GMT</pubDate></item>"
+                for title, link in rows
+            )
+            + "</channel></rss>"
+        )
+    seen = []
+
+    def respond(req):
+        assert req.method == "GET" and not req.url.query
+        assert not {"cookie", "authorization"} & set(req.headers)
+        assert "application/rss+xml" in req.headers["accept"]
+        seen.append(str(req.url))
+        return httpx.Response(200, content=body.encode())
+
+    for _ in range(2):
+        jobs.run(key, httpx.MockTransport(respond))
+    assert seen == [url]
+    (item,) = client.get(PATH, headers=client.admin).json()["items"]
+    assert item["source"] == life_deals.FEED_NAMES[key]
+    assert item["source_url"] == canonical
+    assert item["title"] == "WPS 办公会员 半价"
+    with engine.connect() as db:
+        src = db.execute(select(sources).where(sources.c.key == key)).one()
+        assert (src.health, src.trust_tier, src.price_type) == (
+            "healthy",
+            "T4",
+            "reference",
+        )
+        assert db.scalar(select(func.count()).select_from(raw_offers)) == 0
+        assert db.scalar(select(func.count()).select_from(quotes)) == 0
+
+
+def test_valid_feed_without_deals_is_healthy_but_invalid_xml_is_not(client, clock):
+    def response(req):
+        return httpx.Response(
+            200,
+            content=(
+                "<rss><channel><item><title>无关技术文章</title>"
+                "<link>https://sspai.com/post/100</link>"
+                "<pubDate>Tue, 15 Dec 2026 17:07:10 GMT</pubDate></item></channel></rss>"
+            ).encode(),
+        )
+
+    jobs.run("sspai", httpx.MockTransport(response))
+    assert not client.get(PATH, headers=client.admin).json()["items"]
+    with engine.connect() as db:
+        assert (
+            db.scalar(select(sources.c.health).where(sources.c.key == "sspai"))
+            == "healthy"
+        )
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(
+                lambda _: httpx.Response(200, content=b"<rss><channel/></rss>")
+            )
+        ) as http,
+        pytest.raises(ValueError, match="canonical feed"),
+    ):
+        adapters.collect("sspai", list(life_deals.LIFE_URLS["sspai"]), http)
+
+
+def test_live_pool_bounds_and_collapses_duplicate_node_links(clock, client):
+    with transaction() as db:
+        sync(db)
+        for key in ("v2ex_share", "v2ex_deals"):
+            src = db.execute(select(sources).where(sources.c.key == key)).one()
+            rows = [
+                (
+                    "life",
+                    {
+                        "id": f"{key}:{i}",
+                        "title": f"生鲜半价 {i}",
+                        "source_url": f"https://www.v2ex.com/t/{i}",
+                        "published_at": NOW - i,
+                    },
+                )
+                for i in range(1, 51)
+            ]
+            life_deals.replace_snapshot(db, src, rows, NOW)
+        active = life_deals.active(db, NOW)
+        assert (
+            len(active)
+            == len({row["source_url"] for row in active})
+            == life_deals.ACTIVE_LIMIT
+            == 40
+        )
+        assert active[-1]["published_at"] == NOW - 40
+
+
+@pytest.mark.parametrize(
+    "recent_article,health", [(True, "healthy"), (False, "degraded")]
+)
+def test_expired_deal_does_not_degrade_an_active_publication(
+    client, clock, recent_article, health
+):
+    current = (
+        (
+            "<item><title>本周随笔</title><link>https://sspai.com/post/101</link>"
+            "<pubDate>Tue, 15 Dec 2026 17:07:10 GMT</pubDate></item>"
+        )
+        if recent_article
+        else ""
+    )
+    body = (
+        "<rss><channel><item><title>生鲜优惠</title><link>https://sspai.com/post/100</link>"
+        "<pubDate>Tue, 01 Dec 2026 17:07:10 GMT</pubDate></item>"
+        + current
+        + "</channel></rss>"
+    )
+    jobs.run(
+        "sspai",
+        httpx.MockTransport(lambda _: httpx.Response(200, content=body.encode())),
+    )
+    assert not client.get(PATH, headers=client.admin).json()["items"]
+    with engine.connect() as db:
+        assert (
+            db.scalar(select(sources.c.health).where(sources.c.key == "sspai"))
+            == health
+        )

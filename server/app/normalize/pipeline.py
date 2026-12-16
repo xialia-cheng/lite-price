@@ -20,9 +20,10 @@ from app.core.schema import (
     spu,
     spu_daily_stats,
 )
+from app.normalize.card_terms import card_duration, exact_card_key
 from app.normalize.guest_evidence import REVIEW_FLAG, eligible
 from app.normalize.policy import anchors, collection_source, market_rows
-from app.normalize.title_risk import has_credential_title
+from app.normalize.title_risk import has_credential_title, short_or_trial
 from app.pricing import fx, kernel
 
 ZONE = ZoneInfo("Asia/Shanghai")
@@ -34,8 +35,12 @@ def norm(text):
 
 def match(source, row):
     # Same canonical product keys, not duplicate per-host YAML bindings.
-    if source in registry.HTML_CARD_HOSTS:
+    if source in registry.HTML_CARD_HOSTS or source in registry.DOMESTIC_POST_HOSTS:
         source = "kkam"
+    elif source in registry.DOMESTIC_GUEST_HOSTS:
+        # Use only canonical DIY product IDs. Preserve the merchant identity
+        # on the raw row, quote, attribution and daily lock.
+        source = "cccsup"
     title = norm(row["title"])
     matches = []
     for product in PRODUCTS:
@@ -210,20 +215,31 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     if warranty is not None and warranty < 7:
         flags.add("short_warranty")
     duration = product["spec"].get("duration_days")
-    if any(
-        s in title
-        for s in (
-            "拼车",
-            "日抛",
-            "车位",
-            "试用",
-            "功能受限",
-            "短质保",
-            "季卡",
-            "年卡",
-            "不含",
+    if (
+        short_or_trial(title_fields[0])
+        or (
+            product["spec"].get("period")
+            and exact_card_key(title_fields[0]) != product["key"]
         )
-    ) or (duration is not None and row.get("duration_days", duration) != duration):
+        or (
+            duration is not None
+            and card_duration(title_fields[0]) not in (None, duration)
+        )
+        or (("季卡" in title or "年卡" in title) and duration not in (90, 365))
+        or any(
+            s in title
+            for s in (
+                "拼车",
+                "日抛",
+                "车位",
+                "试用",
+                "功能受限",
+                "短质保",
+                "不含",
+            )
+        )
+        or (duration is not None and row.get("duration_days", duration) != duration)
+    ):
         flags.add("nonstandard")
     if row.get("is_bait"):
         flags.add("bait")
@@ -251,10 +267,11 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     # the old, incorrectly monthly offer eligible until its two-day TTL ends.
     if (
         old is None
-        and source.key in {"kkam", "kkam_tysqu", "kbb_xmang"}
+        and source.key
+        in {"kkam", "kkam_tysqu", "kbb_xmang", *registry.DOMESTIC_POST_HOSTS}
         and row.get("raw_id")
         and key["merchant_key"]
-        == f"{'kbb_xmang' if source.key == 'kbb_xmang' else 'kkam'}:{row['raw_id']}"
+        == f"{'kkam' if source.key == 'kkam_tysqu' else source.key}:{row['raw_id']}"
         and spec == "nonstandard"
         and "nonstandard" in row.get("risk_flags", ())
     ):

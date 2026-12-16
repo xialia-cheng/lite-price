@@ -72,6 +72,24 @@ def heartbeat():
     logger.info('{"event":"heartbeat"}')
 
 
+def collection_slots(active_keys):
+    """Spread each cadence over its whole period, without 144-source wraparound.
+
+    Even seconds are reserved for daily jobs, odd seconds for hourly relays.
+    This avoids exact cross-cadence collisions, including for >60 relays.
+    """
+    daily, hourly = [], []
+    for key in active_keys:
+        (hourly if hourly_source(key) else daily).append(key)
+    for i, key in enumerate(daily):
+        seconds = 2 * (i * (86400 // 2) // len(daily))
+        hour, rem = divmod(seconds, 3600)
+        yield key, (2 + hour) % 24, rem // 60, rem % 60
+    for i, key in enumerate(hourly):
+        seconds = 2 * (i * (3600 // 2) // len(hourly)) + 1
+        yield key, "*", seconds // 60, seconds % 60
+
+
 def register_jobs(scheduler):
     scheduler.add_job(cleanup, "cron", hour=3)
     scheduler.add_job(heartbeat, "interval", minutes=1)
@@ -89,17 +107,18 @@ def register_jobs(scheduler):
         )
     if settings.collector_enabled:
         scheduler.add_job(dispatch, "interval", seconds=15, max_instances=1)
-        for i, (key, urls) in enumerate(endpoints().items()):
-            if urls and key not in retired:
-                scheduler.add_job(
-                    run,
-                    "cron",
-                    args=[key],
-                    hour="*" if hourly_source(key) else (2 + (i * 10) // 60) % 24,
-                    minute=(i * 10) % 60,
-                    max_instances=1,
-                    coalesce=True,
-                )
+        active = (k for k, urls in endpoints().items() if urls and k not in retired)
+        for key, hour, minute, second in collection_slots(active):
+            scheduler.add_job(
+                run,
+                "cron",
+                args=[key],
+                hour=hour,
+                minute=minute,
+                second=second,
+                max_instances=1,
+                coalesce=True,
+            )
 
 
 def report_job_failure(event):
