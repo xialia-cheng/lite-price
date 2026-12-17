@@ -7,6 +7,23 @@ from html.parser import HTMLParser
 from unicodedata import normalize
 from urllib.parse import quote
 
+from app.pricing.fx import to_minor
+
+# Pinned locale, currency and language travel together. Content negotiation
+# isn't proof of the response currency; parse() still checks the visible text.
+_LOCALES = {
+    "US": ("USD", "en-US,en;q=0.9", {"en", "en-us"}),
+    "CN": ("CNY", "zh-CN,zh;q=0.9", {"zh", "zh-cn", "zh-hans", "zh-hans-cn"}),
+    "KR": ("KRW", "ko-KR,ko;q=0.9", {"ko", "ko-kr"}),
+}
+# Also reject a currency prefix split from its symbol by inline HTML.
+PREFIXED_DOLLAR = re.compile(
+    r"[A-Za-z]\$|\b(?:US|CA|AU|HK|NZ|SG|A|C|CAD|AUD|HKD|NZD|SGD|CNY|KRW|EUR|GBP)\s+\$",
+    re.IGNORECASE,
+)
+# No decimals, leading zeros or misplaced thousands separators in won.
+_KRW = r"([1-9][0-9]{0,2}(?:,[0-9]{3}){1,3}|[1-9][0-9]{0,9})(?![0-9.,])"
+
 
 @dataclass(frozen=True)
 class Site:
@@ -14,6 +31,11 @@ class Site:
     url: str
     region: str = "US"
     channel: str = "official"
+    currency: str = "USD"
+
+    @property
+    def accept_language(self):
+        return _LOCALES[self.region][1]
 
 
 # Each app's developer lists their own in-app purchases. Keep these separate
@@ -193,6 +215,7 @@ OFFICIAL_SITES = {
         "微软中国 Microsoft 365",
         "https://www.microsoft.com/zh-cn/microsoft-365/buy/compare-all-microsoft-365-products",
         "CN",
+        currency="CNY",
     ),
     "official_microsoft_us": Site(
         "Microsoft 365 US",
@@ -200,10 +223,19 @@ OFFICIAL_SITES = {
         "US",
     ),
     "official_apple_music_cn": Site(
-        "Apple Music 中国区", "https://www.apple.com.cn/apple-music/", "CN"
+        "Apple Music 中国区",
+        "https://www.apple.com.cn/apple-music/",
+        "CN",
+        currency="CNY",
     ),
     "official_apple_music_us": Site(
         "Apple Music US", "https://www.apple.com/apple-music/", "US"
+    ),
+    "official_apple_music_kr": Site(
+        "Apple Music 韩国区",
+        "https://www.apple.com/kr/apple-music/",
+        "KR",
+        currency="KRW",
     ),
     "official_spotify_us": Site(
         "Spotify Premium US", "https://www.spotify.com/us/premium/", "US"
@@ -217,6 +249,7 @@ OFFICIAL_SITES = {
             "https://apps.apple.com/cn/app/" + quote(slug),
             "CN",
             "app_store",
+            currency="CNY",
         )
         for key, (name, slug, _) in STORE_APPS.items()
     },
@@ -297,29 +330,40 @@ def _prices(key, text):
         if re.search(r"Monthly price\s*\(\s*USD\s*\)", text):
             for tier in ("100", "200", "500"):
                 yield from rows(
-                    r"Pro " + tier + r" \$" + money + r"\s", "chatgpt-pro-" + tier
+                    r"Pro " + tier + r" (?<![A-Za-z])\$" + money + r"\s",
+                    "chatgpt-pro-" + tier,
                 )
     elif key == "official_business":
         yield from rows(
-            r"Standard seat Monthly plan: \$" + money + r" per user per month\b",
+            r"Standard seat Monthly plan: (?<![A-Za-z])\$"
+            + money
+            + r" per user per month\b",
             "chatgpt-team",
         )
     elif key == "official_claude":
         yield from rows(
-            r"Pro For everyday work .{1,120}? \$" + money + r" if billed monthly\.",
+            r"Pro For everyday work .{1,120}? (?<![A-Za-z])\$"
+            + money
+            + r" if billed monthly\.",
             "claude-pro",
         )
         if "5x Pro usage" in text:
             yield from rows(
-                r"Max For all-day work \$" + money + " Per month", "claude-max-5x"
+                r"Max For all-day work (?<![A-Za-z])\$" + money + " Per month",
+                "claude-max-5x",
             )
         yield from rows(
-            r"Ultra For your longest tasks \$" + money + " Per month", "claude-ultra"
+            r"Ultra For your longest tasks (?<![A-Za-z])\$" + money + " Per month",
+            "claude-ultra",
         )
     elif key == "official_copilot":
         for tier, suffix in (("Pro", "pro"), ("Pro+", "pro-plus"), ("Max", "max")):
             yield from rows(
-                "Copilot " + re.escape(tier) + r" \$" + money + r" USD per month\b",
+                "Copilot "
+                + re.escape(tier)
+                + r" (?<![A-Za-z])\$"
+                + money
+                + r" USD per month\b",
                 "github-copilot-" + suffix,
             )
     elif key == "official_google":
@@ -329,14 +373,18 @@ def _prices(key, text):
             yield from rows(
                 r"\bGoogle AI "
                 + label
-                + r" \$\s*"
+                + r" (?<![A-Za-z])\$\s*"
                 + money
                 + r"\s*/\s*mo\b(?![, ]+(?:for\b|first\b|billed annually))",
                 product,
             )
     elif key == "official_perplexity":
         yield from rows(
-            r"Perplexity Pro is \$" + money + r"/month or \$" + money + r"/year\b",
+            r"Perplexity Pro is (?<![A-Za-z])\$"
+            + money
+            + r"/month or (?<![A-Za-z])\$"
+            + money
+            + r"/year\b",
             "perplexity-pro",
             "perplexity-pro-annual",
         )
@@ -358,10 +406,12 @@ def _prices(key, text):
             "midjourney-mega",
         )
         header = "Basic Plan Standard Plan Pro Plan Mega Plan Monthly Price"
-        yield from rows(header + (r" \$" + money) * 4 + " Annual Price", *plans)
+        yield from rows(
+            header + (r" (?<![A-Za-z])\$" + money) * 4 + " Annual Price", *plans
+        )
         if header in text:
             # Monthly equivalents in parentheses are not monthly subscriptions.
-            annual = r" \$([0-9]{1,3}(?:,[0-9]{3})?)\s*\(\$[0-9]+ / month\)"
+            annual = r" (?<![A-Za-z])\$([0-9]{1,3}(?:,[0-9]{3})?)\s*\((?<![A-Za-z])\$[0-9]+ / month\)"
             yield from rows(
                 "Annual Price" + annual * 4, *(plan + "-annual" for plan in plans)
             )
@@ -373,11 +423,11 @@ def _prices(key, text):
             yield from rows(
                 "Microsoft 365 "
                 + label
-                + r" \$"
+                + r" (?<![A-Za-z])\$"
                 + money
-                + r"(?:/month| \$[0-9]{1,4}(?:\.[0-9]{1,2})?/first month) \$"
+                + r"(?:/month| (?<![A-Za-z])\$[0-9]{1,4}(?:\.[0-9]{1,2})?/first month) (?<![A-Za-z])\$"
                 + money
-                + r"(?:/year| \$[0-9]{1,4}(?:\.[0-9]{1,2})?/first year)",
+                + r"(?:/year| (?<![A-Za-z])\$[0-9]{1,4}(?:\.[0-9]{1,2})?/first year)",
                 product,
                 product + "-annual",
             )
@@ -388,34 +438,49 @@ def _prices(key, text):
         )
     elif key == "official_apple_music_us":
         yield from rows(
-            r"\bIndividual [^.\n]{1,50}?then \$" + money + r"\s*/\s*month\b",
+            r"\bIndividual [^.\n]{1,50}?then (?<![A-Za-z])\$"
+            + money
+            + r"\s*/\s*month\b",
             "apple-music",
         )
         yield from rows(
-            r"\bFamily [^.\n]{1,50}?then \$" + money + r"\s*/\s*month\b",
+            r"\bFamily [^.\n]{1,50}?then (?<![A-Za-z])\$" + money + r"\s*/\s*month\b",
             "apple-music-family",
         )
+    elif key == "official_apple_music_kr":
+        # Use only the regular monthly amount after the free period, tied
+        # to an explicit plan. Never use the Apple One bundle or FAQ prices.
+        for label, product in (("개인", "apple-music"), ("가족", "apple-music-family")):
+            prefix = rf"\b{label} 신규 구독자는 [^⟦⟧.]{{1,44}}?이용 후 월\s*"
+            yield from rows(prefix + _KRW + r"\s*원의 요금 결제", product)
+            yield from rows(
+                prefix + r"(?:₩|KRW)\s*" + _KRW + r"\s*(?:원)?의 요금 결제", product
+            )
     elif key == "official_spotify_us":
         yield from rows(
-            r"Premium Individual [^$]{0,40}\$0 for [0-9]+ months? (?:then )?\$"
+            r"Premium Individual [^$]{0,40}(?<![A-Za-z])\$0 for [0-9]+ months? (?:then )?(?<![A-Za-z])\$"
             + money
             + r"\s*(?:/\s*month|per month)\b",
             "spotify-individual",
         )
         yield from rows(
-            r"Premium Individual \$" + money + r"\s*(?:/\s*month|per month)\b",
+            r"Premium Individual (?<![A-Za-z])\$"
+            + money
+            + r"\s*(?:/\s*month|per month)\b",
             "spotify-individual",
         )
         yield from rows(
-            r"Premium Family \$" + money + r"\s*(?:/\s*month|per month)\b",
+            r"Premium Family (?<![A-Za-z])\$" + money + r"\s*(?:/\s*month|per month)\b",
             "spotify-family",
         )
     elif key == "official_netflix_us" and "Pricing (US Dollar)" in text:
         yield from rows(
-            r"⟦ Standard\s*:\s*\$" + money + r"\s*/\s*month\b", "netflix-standard"
+            r"⟦ Standard\s*:\s*(?<![A-Za-z])\$" + money + r"\s*/\s*month\b",
+            "netflix-standard",
         )
         yield from rows(
-            r"⟦ Premium\s*:\s*\$" + money + r"\s*/\s*month\b", "netflix-premium"
+            r"⟦ Premium\s*:\s*(?<![A-Za-z])\$" + money + r"\s*/\s*month\b",
+            "netflix-premium",
         )
 
 
@@ -424,17 +489,31 @@ def parse(key, html):
     page = _Text(mark_headings=key == "official_chatgpt")
     page.feed(html)
     page.close()
-    if key in {"official_chatgpt", "official_google"} and page.lang not in {
-        "",
-        "en",
-        "en-us",
-    }:
-        # A bare dollar sign on a localized page does not establish USD.
+    contract = _LOCALES.get(site.region)
+    if (
+        not contract
+        or site.currency != contract[0]
+        or (page.lang and page.lang not in contract[2])
+    ):
         return
     text = " ".join(normalize("NFKC", " ".join(page.parts)).split())
+    # A mixed-currency page cannot establish a regional anchor. Account for
+    # an ISO prefix split from the dollar sign by inline HTML as well.
+    if site.currency == "USD" and (
+        PREFIXED_DOLLAR.search(text)
+        or re.search(
+            r"(?:[¥₩€£]|\b(?:CNY|KRW|CAD|AUD|GBP|EUR)\b)\s*[0-9]|[0-9]\s*원",
+            text,
+        )
+    ):
+        return
+    if site.currency == "KRW" and re.search(r"[$¥€£]\s*[0-9]|\b(?:USD|CNY)\b", text):
+        return
+    if site.currency == "CNY" and re.search(r"[$₩€£]\s*[0-9]|\b(?:USD|KRW)\b", text):
+        return
     prices = {}
     for product, amount in _prices(key, text):
-        minor = int(Decimal(amount.replace(",", "")) * 100)
+        minor = to_minor(Decimal(amount.replace(",", "")), site.currency)
         prices.setdefault(product, set()).add(minor)
     for product, amounts in prices.items():
         # Conflicting intro/standard amounts for one label cannot be disambiguated.
@@ -445,7 +524,7 @@ def parse(key, html):
                     "product_key": product,
                     "channel": site.channel,
                     "region": site.region,
-                    "currency": "CNY" if site.region == "CN" else "USD",
+                    "currency": site.currency,
                     "price_minor": next(iter(amounts)),
                 },
             )

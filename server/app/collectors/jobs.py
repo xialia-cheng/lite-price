@@ -121,6 +121,10 @@ def market_quotes(db, records, t):
         if kind != "market":
             yield kind, row
             continue
+        # KRW is a regional reference only. Extending FX must not widen
+        # the currencies accepted by the current market/ranking pipeline.
+        if row["currency"] not in ("USD", "CNY"):
+            continue
         fx = convert(db, row, t)
         if fx["price_cny_cents"] is None:
             continue  # no valid reference: count the row as fetched, not matched
@@ -239,7 +243,15 @@ def run(key, transport=None, manual=False):
                 reason = "开放数据连续三天未更新"
             counts = Counter() if key == "aiprice" else None
             if key == "frankfurter":
-                save_rate(db, src, records[0][1], t)
+                observation = records[0][1]
+                save_rate(db, src, observation, t)
+                krw_date = latest(db, t, "KRW")[1]
+                collection_quality = {
+                    "usd_cny_date": latest(db, t)[1],
+                    "krw_cny_date": krw_date,
+                    "fx_cache_reused": observation["rate"] is None
+                    or (krw_date is not None and "krw_rate" not in observation),
+                }
                 matched = 1
             elif key in life_deals.LIFE_URLS:
                 matched = life_deals.replace_snapshot(db, src, records, t)

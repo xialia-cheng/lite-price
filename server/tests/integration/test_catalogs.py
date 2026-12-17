@@ -172,7 +172,7 @@ def test_exchange_rate_backfill_decimal_and_expiry(feeds, monkeypatch):
     with engine.connect() as db:
         assert query.official(db, "gpt-4o", TODAY) is None
     request, result = run("frankfurter")
-    assert dict(request.url.params) == {"base": "USD", "symbols": "CNY"}
+    assert dict(request.url.params) == {"base": "USD", "symbols": "CNY,KRW"}
     assert result.fetched_count == result.matched_count == 1
     with engine.connect() as db:
         assert meta(db, "usd_cny_rate") == "7.125"
