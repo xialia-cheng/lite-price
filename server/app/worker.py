@@ -28,6 +28,7 @@ from app.core.schema import (
 from app.core.security import now
 from app.normalize.pipeline import snapshot
 from app.normalize.review_worker import review_pending
+from app.normalize.unmatched_report import persist_summary
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,10 @@ def daily():
     with transaction() as db:
         for sid in db.scalars(select(spu.c.id)):
             snapshot(db, sid, now())
+    try:
+        persist_summary()
+    except Exception:  # noqa: BLE001 - optional report must not stop other daily work.
+        logger.warning("unmatched_report_failed")
     if any(p["stale"] for p in library(now())["perks"]):
         notify("student-perks", "学生权益待复核")
 

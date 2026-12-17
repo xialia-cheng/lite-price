@@ -4,6 +4,7 @@ import re
 
 from app.catalog.registry import PRODUCTS
 from app.normalize.ai_review import normalize_title
+from app.normalize.title_risk import has_credential_title
 
 # Explicit words only. Figures within 13个月, 21年 or 130天 are not terms.
 _PERIODS = {
@@ -51,6 +52,9 @@ MONTH_PLAN_TITLES = {
 
 
 def period(compact):
+    # 半年付 contains 年付. It is neither an annual SKU nor evidence for 月卡.
+    if "半年" in compact:
+        return None
     groups = {m.lastgroup for m in _TERM.finditer(compact)}
     # A single SKU cannot establish its period by listing multiple distinct options.
     return next(iter(groups)) if len(groups) == 1 else None
@@ -59,6 +63,51 @@ def period(compact):
 def card_duration(compact):
     unit = period(compact)
     return _PERIODS[unit][0] if unit else None
+
+
+# Unlike the wrapper patterns (which also trim sales copy), these words
+# assert a delivery mechanism. 自动发货 / 秒充 alone prove nothing.
+_METHOD = re.compile(
+    r"(?P<direct>官方直充|账号直充|直充|官充)|(?P<cdk>卡密|兑换码|激活码)"
+)
+_NEGATED = re.compile(
+    r"(?:非|不是|不支持|不提供|不含|无需|无须|不需要|不能|无法|禁止|不可|不|无|免)"
+    r"[【\[(丨:—-]*(?:官方直充|账号直充|极速直充|接口直充|直充|官充|卡密|兑换码|激活码|共享|成品号)"
+    r"|(?:直充|官充|卡密|兑换码|激活码)[】\])丨:—-]*(?:暂时?)?(?:无效|失效|不可用|无法使用|不支持|暂停|停用)"
+)
+
+
+def card_credential(compact):
+    """Do not relax the shared title policy outside card-specific extraction."""
+    return "首登" in compact or has_credential_title(compact)
+
+
+def card_delivery(compact):
+    """Classify explicit, unambiguous words, never the seller or the channel."""
+    if card_credential(_NEGATED.sub(" ", compact)):
+        return "credential"
+    if "半年" in compact or _NEGATED.search(compact):
+        return None
+    methods = {m.lastgroup for m in _METHOD.finditer(compact)}
+    # English markers may contradict explicit Chinese terms, but are not
+    # sufficient on their own to establish how a seller delivers the SKU.
+    if methods == {"direct"} and "cdk" not in compact:
+        return "direct"
+    if methods == {"cdk"} and "direct" not in compact:
+        return "cdk"
+    return None
+
+
+def extract_explicit_terms(title, payload):
+    """Project only term evidence; never mutate or copy arbitrary seller data."""
+    compact = normalize_title(title)
+    days = payload.get("duration_days")
+    delivery = payload.get("delivery")
+    if delivery in (None, "unknown"):
+        delivery = card_delivery(compact)
+    if days is None and delivery != "credential" and not card_credential(compact):
+        days = card_duration(compact)
+    return {"duration_days": days, "delivery": delivery}
 
 
 # Build a closed index instead of guessing a product key from the model's reply.

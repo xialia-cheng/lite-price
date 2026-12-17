@@ -8,14 +8,27 @@ import socket
 import httpx
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import insert, select, update
 
 from app.core.config import Settings, settings
+from app.core.db import transaction
+from app.core.schema import (
+    ai_review_cache,
+    price_history,
+    quotes,
+    raw_offers,
+    sources,
+    spu,
+)
+from app.core.security import now
+from app.normalize import review_quotes
 from app.normalize.ai_review import (
     content_hash,
     normalize_title,
     review_batch,
     safe_title,
 )
+from app.normalize.pipeline import digest, ingest
 
 
 @pytest.fixture
@@ -309,3 +322,185 @@ def test_public_dns_pin_and_private_mixed_answers(configured, monkeypatch):
     assert request.url.host == "1.1.1.1"
     assert request.headers["host"] == "review.example"
     assert request.extensions["sni_hostname"] == "review.example"
+
+
+def _promote_card(db, t, title, *, delivery="unknown", cents=1000, raw_id="1", days=30):
+    db.execute(
+        update(sources)
+        .where(sources.c.key == "dayu")
+        .values(enabled=1, health="healthy")
+    )
+    source = db.execute(select(sources).where(sources.c.key == "dayu")).one()
+    row = {
+        "title": title,
+        "raw_id": raw_id,
+        "merchant_key": f"dayu:{raw_id}",
+        "source_url": f"https://vip.dayu22.cn/goods?id={raw_id}",
+        "price_cents": cents,
+        "stock_status": "in_stock",
+        "verified_at": t,
+        "delivery": delivery,
+    }
+    if days is not None:
+        row["duration_days"] = days
+    # Use genuine pending evidence (even for historical rows from before the
+    # hard gate), not just the expected classifier result.
+    rid = db.execute(
+        insert(raw_offers).values(
+            raw_title=title,
+            source_id=source.id,
+            raw_id=raw_id,
+            raw_price_cents=cents,
+            raw_payload=row,
+            fetched_at=t,
+            payload_hash=digest(row),
+            normalize_status="unmatched",
+        )
+    ).inserted_primary_key[0]
+    key = content_hash(title, "kawang", "CNY")
+    decision = db.execute(
+        select(ai_review_cache).where(ai_review_cache.c.content_hash == key)
+    ).first()
+    if not decision:
+        db.execute(
+            insert(ai_review_cache).values(
+                content_hash=key,
+                verdict="accept",
+                reason="ok",
+                suggested_spu_key="chatgpt-plus",
+                category="subscription",
+                reviewed_at=t,
+            )
+        )
+        decision = db.execute(
+            select(ai_review_cache).where(ai_review_cache.c.content_hash == key)
+        ).one()
+    return review_quotes.promote(db, {rid: decision}, t)
+
+
+def test_delivery_upgrade_reuses_ai_row_and_price_guard(client):
+    t = now() - 60
+    title = "ChatGPT Plus 月卡"
+    with transaction() as db:
+        assert _promote_card(db, t, title)
+        old = db.execute(select(quotes)).one()
+        spec = db.scalar(select(spu.c.spec).where(spu.c.id == old.spu_id))
+        assert old.delivery == "unknown" and old.spec_fingerprint == digest(
+            [spec, "exact", None]
+        )
+        assert "ai_reviewed" in old.risk_flags
+        assert not _promote_card(db, t + 1, title + " 官方直充", cents=1501)
+        assert db.execute(select(quotes)).one() == old
+        assert _promote_card(db, t + 2, title + " 官方直充")
+        upgraded = db.execute(select(quotes)).one()
+        assert (upgraded.id, upgraded.delivery, upgraded.spec_fingerprint) == (
+            old.id,
+            "direct",
+            digest([spec, "exact", "direct"]),
+        )
+        assert len(db.execute(select(price_history)).all()) == 1
+        assert (
+            db.scalars(select(raw_offers.c.raw_payload)).all()[-1]["delivery"]
+            == "unknown"
+        )
+    deal = client.get("/v1/deals", headers=client.admin).json()["items"][0]
+    assert deal["delivery_type"] == "direct" and not deal["reference_only"]
+
+
+def test_mixed_methods_stay_unknown_and_upstream_terms_win(client):
+    with transaction() as db:
+        t = now()
+        assert _promote_card(db, t, "ChatGPT Plus 月卡 卡密+直充")
+        assert _promote_card(
+            db, t, "ChatGPT Plus 月卡 官方直充", delivery="cdk", raw_id="2"
+        )
+        assert _promote_card(
+            db, t, "ChatGPT Plus 月卡 兑换码", delivery=None, raw_id="3"
+        )
+        assert dict(
+            db.execute(select(quotes.c.merchant_key, quotes.c.delivery)).all()
+        ) == {"dayu:1": "unknown", "dayu:2": "cdk", "dayu:3": "cdk"}
+
+
+def test_credentials_never_promote_even_with_explicit_delivery(client):
+    with transaction() as db:
+        t = now()
+        for i, risk in enumerate(["共享号", "成品号", "首登", "拼车", "凭据"], 1):
+            for delivery in ("unknown", "direct", "cdk"):
+                assert not _promote_card(
+                    db,
+                    t,
+                    f"ChatGPT Plus 月卡 {risk} 官方直充",
+                    delivery=delivery,
+                    raw_id=str(i),
+                )
+        # Explicit catalog bindings are not a back door around the first-login gate.
+        src = db.execute(select(sources).where(sources.c.key == "kkam")).one()
+        ingest(
+            db,
+            src,
+            [
+                (
+                    "quote",
+                    {
+                        "title": "ChatGPT Plus 首登 月卡",
+                        "product_key": "chatgpt-plus",
+                        "merchant_key": "kkam:98",
+                        "raw_id": "98",
+                        "delivery": "direct",
+                        "price_cents": 1200,
+                        "stock_status": "in_stock",
+                        "source_url": "https://vip.kkam.cn/",
+                    },
+                )
+            ],
+            t,
+        )
+        assert not db.execute(select(quotes)).first()
+        assert not db.execute(select(price_history)).first()
+        assert (
+            db.execute(select(raw_offers).order_by(raw_offers.c.id.desc()))
+            .first()
+            .normalize_status
+            == "rejected"
+        )
+
+
+def test_explicit_month_is_not_an_assumed_default(client):
+    with transaction() as db:
+        t = now()
+        assert _promote_card(db, t, "ChatGPT Plus 兑换码 月卡", days=None)
+        assert not _promote_card(db, t, "ChatGPT Plus 兑换码", days=None, raw_id="2")
+        assert not _promote_card(db, t, "ChatGPT Plus 月卡 直充", days=90, raw_id="3")
+        assert "duration_days" not in db.scalar(
+            select(raw_offers.c.raw_payload).order_by(raw_offers.c.id)
+        )
+        assert db.execute(select(quotes)).one().delivery == "cdk"
+
+
+def test_explicitly_bound_half_year_is_not_a_monthly_offer(client):
+    with transaction() as db:
+        src = db.execute(select(sources).where(sources.c.key == "kkam")).one()
+        ingest(
+            db,
+            src,
+            [
+                (
+                    "quote",
+                    {
+                        "title": "ChatGPT Plus 半年付月卡 直充",
+                        "raw_id": "96",
+                        "merchant_key": "kkam:96",
+                        "product_key": "chatgpt-plus",
+                        "price_cents": 900,
+                        "stock_status": "in_stock",
+                        "delivery": "direct",
+                        "duration_days": 30,
+                        "source_url": "https://vip.kkam.cn/",
+                    },
+                )
+            ],
+            now(),
+        )
+        assert db.execute(select(quotes)).one().spec_match == "nonstandard"
+        assert not db.execute(select(price_history)).first()

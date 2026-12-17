@@ -16,10 +16,10 @@ from app.core.schema import (
     spu,
 )
 from app.normalize import ai_review
+from app.normalize.card_terms import card_credential, card_delivery, card_duration
 from app.normalize.guest_evidence import REVIEW_FLAG, eligible, same_edition
 from app.normalize.pipeline import digest, match, product_keys, rankable, snapshot
 from app.normalize.policy import anchors, market_rows
-from app.normalize.title_risk import has_credential_title
 from app.normalize.variant_guard import check_variant
 from app.pricing import kernel
 
@@ -118,7 +118,9 @@ def check_suggestions(db, accepted, t):
             "raw_title": raw.raw_title,
             "duration_days": payload.get("duration_days"),
         }
-        if check_variant(row, product) == "different":
+        if check_variant(row, product) == "different" or card_credential(
+            ai_review.normalize_title(raw.raw_title)
+        ):
             rejected.add(raw.id)
             continue
         if currency != "CNY":
@@ -171,7 +173,7 @@ def _candidates(db, accepted, t):
             or decision.content_hash
             != ai_review.content_hash(raw.raw_title, source.type, "CNY")
             or not isinstance(raw.raw_payload, dict)
-            or has_credential_title(ai_review.normalize_title(raw.raw_title))
+            or card_credential(ai_review.normalize_title(raw.raw_title))
         ):
             continue
         row = dict(raw.raw_payload, raw_id=raw.raw_id)
@@ -182,9 +184,14 @@ def _candidates(db, accepted, t):
             or row.get("title") != raw.raw_title
             or row.get("price_cents") != raw.raw_price_cents
             or not eligible(source, row)
-            or not same_edition(row, product)
-            or match(source.key, row) is not None
         ):
+            continue
+        # Only enrich a copy after the original listing cleared guest evidence.
+        if row.get("duration_days") is None:
+            row["duration_days"] = card_duration(
+                ai_review.normalize_title(raw.raw_title)
+            )
+        if not same_edition(row, product) or match(source.key, row) is not None:
             continue
         latest[(source.id, raw.raw_id)] = (raw, row, source, product)
     if not latest:
@@ -241,7 +248,12 @@ def promote(db, accepted, t, *, checked=None):
         if sid not in active:
             continue
         merchant = row["merchant_key"]
-        delivery = row.get("delivery") or "unknown"
+        delivery = row.get("delivery")
+        if delivery in (None, "unknown"):
+            explicit = card_delivery(ai_review.normalize_title(raw.raw_title))
+            if explicit == "credential":
+                continue
+            delivery = explicit or "unknown"
         spec = digest(
             [product["spec"], "exact", None if delivery == "unknown" else delivery]
         )
@@ -259,6 +271,20 @@ def promote(db, accepted, t, *, checked=None):
             (q for q in previous if q.spu_id == sid and q.spec_fingerprint == spec),
             None,
         )
+        if old is None and delivery in ("direct", "cdk"):
+            # Missing delivery historically hashes as None. Reuse that same
+            # AI observation (and its baseline) before applying the jump guard.
+            unknown = digest([product["spec"], "exact", None])
+            old = next(
+                (
+                    q
+                    for q in previous
+                    if q.spu_id == sid
+                    and q.spec_fingerprint == unknown
+                    and REVIEW_FLAG in q.risk_flags
+                ),
+                None,
+            )
         if (
             old
             and old.baseline_cents
