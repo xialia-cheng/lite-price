@@ -23,6 +23,7 @@ from app.core.schema import (
 from app.normalize.card_terms import (
     IMPLICIT_MONTH,
     MONTH_PLAN_TITLES,
+    card_credential,
     card_duration,
     card_title_core,
     exact_card_key,
@@ -220,7 +221,11 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     credential = bool(
         row.get("credential")
         or "credential" in flags
-        or has_credential_title(title_fields[0])
+        or (
+            card_credential(title_fields[0])
+            if source.type == "kawang"
+            else has_credential_title(title_fields[0])
+        )
         or any(
             has_credential_title(field, allow_topup=False) for field in title_fields[1:]
         )
@@ -322,6 +327,9 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
         reported = 30
     if (
         short_or_trial(title_fields[0])
+        # No half-year plan is registered; an upstream default of 30 days
+        # must not make a conflicting, explicitly bound listing comparable.
+        or (source.type == "kawang" and "半年" in title_fields[0])
         or (
             product["spec"].get("period")
             and exact_card_key(title_fields[0]) != product["key"]
