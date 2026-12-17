@@ -42,6 +42,7 @@ from app.catalog.registry import (
 )
 from app.collectors.official import OFFICIAL_SITES
 from app.core.config import settings
+from app.normalize.card_terms import bare_copilot
 from app.pricing.kernel import relay, rounded
 
 from . import card_catalogs, catalogs
@@ -342,6 +343,13 @@ class Adapter:
             else "application/json",
             "Accept-Encoding": "identity",
         }
+        if storefront:
+            # Match the complete pinned URL, not just the hostname. E.g.
+            # apple.com has both US and Korean storefronts.
+            for site in OFFICIAL_SITES.values():
+                if url == site.url:
+                    headers["Accept-Language"] = site.accept_language
+                    break
         if feed:
             headers["Accept"] = (
                 "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"
@@ -435,6 +443,7 @@ def aiprice(payload, official=False):
             row.get("plan" if official else "product")
             or row.get("title")
             or row.get("product_name")
+            or row.get("product")
             or row.get("product_key")
         )
         if not name:
@@ -443,11 +452,14 @@ def aiprice(payload, official=False):
         link = urlsplit(url)
         slug = (
             link.path.rstrip("/").split("/")[-1]
-            if link.hostname == "aiprice.club"
+            if link.scheme == "https"
+            and link.netloc.lower() in {"aiprice.club", "www.aiprice.club"}
             else ""
         )
         key = row.get("product_key") or slug or name.lower().replace(" ", "-")
         if official:
+            if bare_copilot(name):
+                continue  # A tiered slug under a bare brand is not an anchor.
             amount = row.get(
                 "cheapest_cny", row.get("price_cny", row.get("lowest_cny"))
             )
@@ -783,7 +795,9 @@ def collect(key, urls, client, official_url="", *, quality=None, probe=False):
         return list(
             catalogs.frankfurter(
                 adapter.read(
-                    urls[0], params={"base": "USD", "symbols": "CNY"}, decimal_json=True
+                    urls[0],
+                    params={"base": "USD", "symbols": "CNY,KRW"},
+                    decimal_json=True,
                 )
             )
         )

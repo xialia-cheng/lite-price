@@ -535,7 +535,7 @@ def sync(db, source_key=None):
         "onehop": "OneHop · 公开模型单价（USD）",
         "new_api": "New API · 公开定价",
         "sub2api": "Sub2API · 公开定价",
-        "frankfurter": "Frankfurter · USD/CNY 公开参考汇率",
+        "frankfurter": "Frankfurter · USD/CNY、KRW/CNY 公开参考汇率",
         "openrouter": "OpenRouter · 模型公开输入价",
         "sinan": "Sinan Compute · 中转模型参考价（fx/floor/rows）",
         "mofcloud": "MofCloud · 单卡小时价",

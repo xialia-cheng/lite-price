@@ -6,12 +6,12 @@ import re
 import unicodedata
 from collections import Counter
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.catalog.query import _card_quotes, offers_stmt
 from app.catalog.registry import PRODUCTS, meta, set_meta
 from app.core.db import transaction
-from app.core.schema import audit_log, quotes, raw_offers, sources, spu
+from app.core.schema import audit_log, collector_runs, quotes, raw_offers, sources, spu
 from app.core.security import now
 from app.normalize.ai_review import normalize_title, safe_title
 from app.normalize.card_terms import card_duration, extract_explicit_terms
@@ -97,25 +97,85 @@ def _example(title, group):
     return None
 
 
+def normalized_raw_key(row):
+    """Use the site's SKU where present; never key on price, URL or payload hash."""
+    if row.raw_id and row.raw_id.strip():
+        return ("id", normalize_title(row.raw_id))
+    merchant = normalize_title(row.merchant) if isinstance(row.merchant, str) else ""
+    if isinstance(row.product_key, str) and row.product_key.strip():
+        return ("product", normalize_title(row.product_key), merchant)
+    return ("title", normalize_title(row.raw_title), merchant)
+
+
+def _latest_unmatched(db):
+    # jobs.run writes raw rows and finishes its run in one transaction at t.
+    # A partial snapshot can contain legitimate unmatched products. Failed
+    # attempts must not erase the last committed observation of a given SKU.
+    c = collector_runs.c
+    runs = (
+        select(
+            c.source_id,
+            c.finished_at,
+            func.max(c.status.in_(("ok", "partial"))).label("committed"),
+        )
+        .where(c.finished_at.is_not(None))
+        .group_by(c.source_id, c.finished_at)
+        .subquery()
+    )
+    r = raw_offers.c
+    query = (
+        select(
+            r.source_id,
+            r.raw_id,
+            r.raw_title,
+            r.fetched_at,
+            r.normalize_status,
+            r.truncated,
+            sources.c.type,
+            runs.c.committed,
+            r.raw_payload["product_key"].as_string().label("product_key"),
+            r.raw_payload["merchant_key"].as_string().label("merchant"),
+            r.raw_payload["duration_days"].as_integer().label("days"),
+            r.raw_payload["delivery"].as_string().label("delivery"),
+        )
+        .select_from(
+            raw_offers.join(sources).outerjoin(
+                runs,
+                (runs.c.source_id == r.source_id)
+                & (runs.c.finished_at == r.fetched_at),
+            )
+        )
+        .where(r.normalize_status != "pending")
+        .order_by(r.fetched_at.desc(), r.id.desc())
+    )
+    seen = {}
+    for row in db.execute(query):
+        if row.committed is False:
+            continue
+        raw_key = normalized_raw_key(row)
+        key = (row.source_id, raw_key)
+        # Without a run ledger or SKU, two simultaneous legacy rows can be
+        # distinct listings. Preserve both rather than inventing a tie-break.
+        if key in seen and not (
+            row.committed is None
+            and raw_key[0] == "title"
+            and seen[key] == row.fetched_at
+        ):
+            continue
+        seen[key] = row.fetched_at
+        # Resolve the latest state *before* filtering: a newly matched or
+        # rejected item retires its earlier gap, even after a later failed run.
+        if row.normalize_status == "unmatched":
+            yield row
+
+
 def _groups(db, *, with_stats=False):
     """Use one cursor and never project a raw URL, ID or payload into the report."""
     groups = {name: {"count": 0, "examples": []} for name in GROUPS}
     by_source = Counter()
     recoverable = Counter()
     unknown = 0
-    r = raw_offers.c
-    query = (
-        select(
-            r.raw_title,
-            r.raw_payload["duration_days"].as_integer().label("days"),
-            r.raw_payload["delivery"].as_string().label("delivery"),
-        )
-        .where(r.normalize_status == "unmatched")
-        .order_by(r.id.desc())
-    )
-    if with_stats:
-        query = query.add_columns(sources.c.type, r.truncated).join(sources)
-    for row in db.execute(query):
+    for row in _latest_unmatched(db):
         title, days, delivery = row.raw_title, row.days, row.delivery
         name = classify(title, days, delivery)
         group = groups[name]
@@ -162,14 +222,14 @@ def _guest_funnel(db, t):
     # delivery) quote is still reference-only, not a comparable conversion.
     stmt = (
         offers_stmt(t)
-        .add_columns(spu.c.risk_level)
+        .add_columns(spu.c.risk_level.label("spu_risk_level"))
         .join(spu, spu.c.id == quotes.c.spu_id)
         .where(quotes.c.price_type == "guest_display", spu.c.status == "active")
     )
     total = linked = ranked = comparable = 0
     for row in db.execute(stmt):
         total += 1
-        card = next(_card_quotes([row], t, row.risk_level))
+        card = next(_card_quotes([row], t, row.spu_risk_level))
         if not card.link:
             continue
         linked += 1

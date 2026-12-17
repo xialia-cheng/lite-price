@@ -23,6 +23,7 @@ from app.core.schema import (
 from app.normalize.card_terms import (
     IMPLICIT_MONTH,
     MONTH_PLAN_TITLES,
+    bare_copilot,
     card_credential,
     card_duration,
     card_title_core,
@@ -62,6 +63,8 @@ def match(source, row):
     title = norm(row["title"])
     core = card_title_core(title) if source == "aiprice" else title
     # The aggregate feed may have a tiered URL slug under a bare brand.
+    if source == "aiprice" and bare_copilot(title):
+        return None
     if source == "aiprice" and core in {
         "chatgpt",
         "claude",
@@ -624,7 +627,7 @@ def ingest(db, source, records, t, unchanged=False, *, counts=None):
     touched = {}
     anchor_keys = set()
     matched = 0
-    rate = fx.latest(db, t)
+    rates = {}
     if (
         unchanged
         and source.key not in ("aiprice", "tokenprice")
@@ -647,14 +650,21 @@ def ingest(db, source, records, t, unchanged=False, *, counts=None):
                 continue
             touched[sid] = min(t, row.get("source_timestamp") or t)
         elif kind == "official":
-            if row["channel"] in ("official", "app_store") and kernel.trusted(source):
+            if (
+                row["currency"] in ("CNY", "USD")
+                and row["channel"] in ("official", "app_store")
+                and kernel.trusted(source)
+            ):
                 anchor_keys.add(row["product_key"])
             if not unchanged:
+                currency = row["currency"]
+                if currency not in rates:
+                    rates[currency] = fx.latest(db, t, currency)
                 db.execute(
                     insert(official_prices).values(
                         **{k: v for k, v in row.items() if k != "checked_at"},
                         source_id=source.id,
-                        **fx.convert(db, row, t, fx=rate),
+                        **fx.convert(db, row, t, fx=rates[currency]),
                         checked_at=min(t, row.get("checked_at") or t),
                     )
                 )

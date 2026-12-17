@@ -6,11 +6,14 @@ import json
 import re
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
+from html import unescape
+from unicodedata import normalize
 from urllib.parse import quote, unquote_to_bytes, urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 from app.catalog.registry import PRODUCTS
 from app.collectors import official
+from app.normalize.ai_review import normalize_title
 from app.pricing.kernel import relay, rounded
 
 GAMES = {
@@ -92,7 +95,19 @@ def frankfurter(payload):
         raise ValueError("Expected one USD")
     day = date.fromisoformat(payload["date"])
     stamp = int(datetime.combine(day, time(), UTC).timestamp())
-    yield "fx", {"rate": number(payload["rates"]["CNY"]), "date": stamp}
+    rates = payload["rates"]
+    if not isinstance(rates, dict):
+        raise TypeError("Expected exchange rates")
+    # Both legs must come from exactly one working-day snapshot. Never combine
+    # yesterday's KRW with today's CNY or treat a missing leg as parity.
+    cny = number(rates["CNY"]) if rates.get("CNY") is not None else None
+    krw = number(rates["KRW"]) if rates.get("KRW") is not None else None
+    if cny == 0 or krw == 0:
+        raise ValueError("Invalid exchange rate")
+    row = {"rate": cny, "date": stamp}
+    if cny is not None and krw is not None:
+        row["krw_rate"] = cny / krw
+    yield "fx", row
 
 
 def model_price(model, rate):
@@ -768,7 +783,7 @@ SUBSCRIPTION_ALIASES = {
     "gemini-ultra": ("Google AI Ultra", "Gemini Ultra"),
     "perplexity-pro": ("Perplexity Pro",),
 }
-_PRICE_RE = re.compile(r"([¥￥$])\s*([\d,]+(?:\.\d+)?)")
+_PRICE_RE = re.compile(r"([¥￥]|(?<![A-Za-z])\$)\s*([\d,]+(?:\.\d+)?)")
 _LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+|/[^)\s]+)\)")
 
 
@@ -807,19 +822,29 @@ def subscription(text, url):
         line = raw.strip()
         if not line:
             continue
-        product = _subscription_product(line)
+        # A bare Copilot row (even a link to a tiered slug) must not inherit
+        # the preceding block's product when it has its own channel price.
+        visible = normalize("NFKC", unescape(_LINK_RE.sub(r"\1", line)))
+        visible = re.sub(r"</?[A-Za-z][^>]{0,128}>", "", visible)
+        visible = " ".join(visible.split())
+        product = _subscription_product(visible)
+        if product is None and "copilot" in normalize_title(visible):
+            pending = None
+            continue
         link_match = _LINK_RE.search(line)
+        # Currency prefixes can be separated from the symbol by inline tags.
+        visible = official.PREFIXED_DOLLAR.sub(" ", visible)
         prices = [
-            (m[1], number(m[2].replace(",", ""))) for m in _PRICE_RE.finditer(line)
+            (m[1], number(m[2].replace(",", ""))) for m in _PRICE_RE.finditer(visible)
         ]
-        channel = re.search(r"(?:^|\|)\s*([¥￥$])\s*([\d,]+(?:\.\d+)?)\s*\|", line)
+        channel = re.search(r"(?:^|\|)\s*([¥￥$])\s*([\d,]+(?:\.\d+)?)\s*\|", visible)
         if product is not None:
             pending = (product, link_match[2] if link_match else None)
             # Inline price on the product line, excluding 约 official prices.
             inline = [
                 (cur, val)
                 for cur, val in prices
-                if not re.search(r"约\s*$", line[: line.find(cur)])
+                if not re.search(r"约\s*$", visible[: visible.find(cur)])
             ]
             if channel and product is not None and "约" not in line:
                 inline = [(channel[1], number(channel[2].replace(",", "")))]

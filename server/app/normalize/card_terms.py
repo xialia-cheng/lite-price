@@ -130,6 +130,13 @@ def card_title_core(compact):
     return _DELIVERY.sub("", _TERM_BRACKETS.sub(r"\1", cleaned))
 
 
+def bare_copilot(title):
+    """A brand plus a billing period or delivery wrapper is not a paid tier."""
+    core = card_title_core(normalize_title(title))
+    core = re.sub(r"[-_/·|【】()\[\]:]", "", _TERM.sub("", core))
+    return core in {"copilot", "githubcopilot", "microsoftcopilot"}
+
+
 def explicit_month_plan(compact):
     """Read one explicit monthly term at either end of a complete plan name."""
     core = card_title_core(compact)
