@@ -20,6 +20,7 @@ from app.normalize.card_terms import card_credential, card_delivery, card_durati
 from app.normalize.guest_evidence import REVIEW_FLAG, eligible, same_edition
 from app.normalize.pipeline import digest, match, product_keys, rankable, snapshot
 from app.normalize.policy import anchors, market_rows
+from app.normalize.risk_tiers import annotate, restricted_terms
 from app.normalize.variant_guard import check_variant
 from app.pricing import kernel
 
@@ -174,6 +175,9 @@ def _candidates(db, accepted, t):
             != ai_review.content_hash(raw.raw_title, source.type, "CNY")
             or not isinstance(raw.raw_payload, dict)
             or card_credential(ai_review.normalize_title(raw.raw_title))
+            or restricted_terms(
+                ai_review.normalize_title(raw.raw_title), product["key"]
+            )
         ):
             continue
         row = dict(raw.raw_payload, raw_id=raw.raw_id)
@@ -325,6 +329,14 @@ def promote(db, accepted, t, *, checked=None):
             "updated_at": t,
             "ttl_expires_at": row["verified_at"] + kernel.TTL_SECONDS["open_data"],
         }
+        annotate(
+            values,
+            raw.raw_title,
+            currency="CNY",
+            redacted=bool(row.get("redaction_applied")),
+            product_key=product["key"],
+            reviewed=True,
+        )
         if old:
             db.execute(update(quotes).where(quotes.c.id == old.id).values(**values))
         else:

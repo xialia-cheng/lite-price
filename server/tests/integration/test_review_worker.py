@@ -105,9 +105,23 @@ def test_schedule_and_no_key(configured, monkeypatch):
     def scheduled():
         scheduler = BlockingScheduler()
         worker.register_jobs(scheduler)
-        return [j for j in scheduler.get_jobs() if j.func is job.review_pending]
+        return [
+            j
+            for j in scheduler.get_jobs()
+            if j.func in (job.review_pending, worker.shadow_pending)
+        ]
 
+    monkeypatch.setattr(settings, "ai_shadow_enabled", False)
+    [legacy] = scheduled()
+    assert legacy.func is job.review_pending
+    assert legacy.max_instances == 1 and legacy.coalesce
+    monkeypatch.setattr(settings, "ai_shadow_enabled", True)
     [scheduled_job] = scheduled()
+    assert scheduled_job.func is worker.shadow_pending
+    monkeypatch.setattr(
+        job, "_tick", lambda _: pytest.fail("Legacy writer during shadow")
+    )
+    job.review_pending()
     assert scheduled_job.max_instances == 1 and scheduled_job.coalesce
     monkeypatch.setattr(settings, "ai_api_key", SecretStr(""))
     assert not scheduled()

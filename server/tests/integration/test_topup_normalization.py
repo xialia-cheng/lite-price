@@ -61,7 +61,14 @@ def test_xmang_ingest_distinguishes_topup_from_credentials(client):
             "exact",
             "nonstandard",
         ]
-        assert all(row.spu_id == iqiyi_id and row.source_url == url for row in stored)
+        assert all(row.spu_id == iqiyi_id for row in stored)
+        assert all(
+            row.source_url == (url if row.spec_match == "exact" else None)
+            for row in stored
+        )
+        assert [
+            row.risk_level for row in stored if row.spec_match == "nonstandard"
+        ] == ["orange"]
         assert all("credential" not in row.risk_flags for row in stored)
         blocked = list(
             db.execute(
@@ -72,6 +79,12 @@ def test_xmang_ingest_distinguishes_topup_from_credentials(client):
             )
         )
         assert counts["credential"] == len(blocked) == len(rejected)
+        assert Counter(row.raw_title for row in blocked) == Counter(
+            title for title, _, _ in rejected
+        )
         assert all(
-            row.raw_title == "凭据类商品" and row.raw_payload == {} for row in blocked
+            row.raw_id is None
+            and row.raw_payload["rule_risk_level"] == "red"
+            and "source_url" not in row.raw_payload
+            for row in blocked
         )

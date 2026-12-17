@@ -81,6 +81,7 @@ class Settings(BaseSettings):
     official_midjourney_enabled: bool = False
     official_perplexity_enabled: bool = False
     ai_review_enabled: bool = False
+    ai_shadow_enabled: bool = False
     ai_api_base: str = Field(default="", repr=False)
     ai_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
     ai_model: str = ""
@@ -207,7 +208,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     @field_validator(
-        "ai_review_enabled", "ai_review_batch_size", "ai_review_timeout_s", mode="wrap"
+        "ai_review_enabled",
+        "ai_shadow_enabled",
+        "ai_review_batch_size",
+        "ai_review_timeout_s",
+        mode="wrap",
     )
     @classmethod
     def parse_optional_review(cls, value, handler, info):
@@ -215,7 +220,11 @@ class Settings(BaseSettings):
         try:
             return handler(value)
         except ValidationError:
-            return False if info.field_name == "ai_review_enabled" else 0
+            return False if info.field_name.endswith("_enabled") else 0
+
+    def shadow_configured(self) -> bool:
+        # Existing reviewer keys do not authorize a new external data scope.
+        return self.ai_shadow_enabled and self.review_configured()
 
     def review_configured(self) -> bool:
         key = self.ai_api_key.get_secret_value()

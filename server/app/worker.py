@@ -11,6 +11,7 @@ from app.collectors.jobs import dispatch, notify, run
 from app.core.config import settings
 from app.core.db import transaction
 from app.core.schema import (
+    ai_shadow_reviews,
     app_meta,
     audit_log,
     collector_runs,
@@ -28,6 +29,7 @@ from app.core.schema import (
 from app.core.security import now
 from app.normalize.pipeline import snapshot
 from app.normalize.review_worker import review_pending
+from app.normalize.shadow_worker import shadow_pending, stamp
 from app.normalize.unmatched_report import persist_summary
 
 logger = logging.getLogger(__name__)
@@ -39,6 +41,11 @@ def cleanup():
         db.execute(delete(life_deals).where(life_deals.c.expires_at <= t))
         for codes in (reset_codes, register_codes):
             db.execute(delete(codes).where(codes.c.expires_at <= t))
+        db.execute(
+            delete(ai_shadow_reviews).where(
+                ai_shadow_reviews.c.created_at < stamp(t - 90 * 86400)
+            )
+        )
         for state, days in [("matched", 30), ("rejected", 30), ("unmatched", 90)]:
             db.execute(
                 delete(raw_offers).where(
@@ -109,8 +116,13 @@ def register_jobs(scheduler):
         )
     scheduler.add_job(daily, "cron", hour=23, minute=55, max_instances=1)
     if settings.review_configured():
+        # Explicit opt-in replaces, never supplements, the legacy writer.
         scheduler.add_job(
-            review_pending, "interval", minutes=1, max_instances=1, coalesce=True
+            shadow_pending if settings.ai_shadow_enabled else review_pending,
+            "interval",
+            minutes=1,
+            max_instances=1,
+            coalesce=True,
         )
     if settings.collector_enabled:
         scheduler.add_job(dispatch, "interval", seconds=15, max_instances=1)

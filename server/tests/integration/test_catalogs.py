@@ -459,7 +459,12 @@ def test_diy_get_ingests_once_per_day(feeds, monkeypatch, key):
         rejected = db.execute(
             select(raw_offers).where(raw_offers.c.normalize_status == "rejected")
         ).one()
-        assert rejected.raw_payload == {}
+        assert (
+            rejected.raw_id is None
+            and rejected.raw_payload["title"] == rejected.raw_title
+            and rejected.raw_payload["rule_risk_level"] == "red"
+            and "source_url" not in rejected.raw_payload
+        )
 
 
 @pytest.mark.parametrize(

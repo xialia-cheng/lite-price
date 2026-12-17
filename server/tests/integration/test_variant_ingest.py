@@ -54,10 +54,13 @@ def test_variant_conflicts_are_terminal_but_credentials_remain_redacted(client):
         ).all()
         assert all(row.spu_id is None for row in rejected)
         assert Counter(row.raw_title for row in rejected) == Counter(
-            conflicts + ["凭据类商品"] * len(credentials)
+            conflicts + credentials
         )
         assert all(
-            row.raw_payload == {} for row in rejected if row.raw_title == "凭据类商品"
+            row.raw_payload["rule_risk_level"] == "red"
+            and "source_url" not in row.raw_payload
+            for row in rejected
+            if row.raw_title in credentials
         )
         stored = db.execute(select(quotes).filter_by(source_id=source.id)).all()
         assert Counter(row.spec_match for row in stored) == {
