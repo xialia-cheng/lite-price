@@ -736,12 +736,15 @@ def collect(key, urls, client, official_url="", *, quality=None, probe=False):
     if key in OFFICIAL_SITES:
         if urls != [OFFICIAL_SITES[key].url]:
             raise ValueError("Unexpected official subscription page")
-        params = {"gl": "US", "hl": "en-US"} if key == "official_google" else None
-        return list(
-            catalogs.official_plans(
-                key, adapter.read(urls[0], text=True, params=params)
-            )
-        )
+        # The US Gemini page redirects without its canonical language parameter.
+        params = {"hl": "en"} if key == "official_google" else None
+        response = adapter.read(urls[0], text=True, params=params, storefront=True)
+        rows = list(catalogs.official_plans(key, response.text))
+        if not rows:
+            exc = PublicListingsUnavailable("no_matching_official_plans")
+            exc.describe(response)
+            raise exc
+        return rows
     if key in HTML_CARD_HOSTS:
         return card_catalogs.collect_html(
             adapter, key, urls, HTML_CARD_KEYWORDS, quality

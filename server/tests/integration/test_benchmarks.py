@@ -25,8 +25,8 @@ def test_reference_subscriptions_are_private_cached_and_never_ranked(client):
         "claude-max-5x": (10000, "claude.com"),
         "claude-ultra": (20000, "claude.com"),
         "cursor-pro": (2000, "cursor.com"),
-        "gemini-pro": (1999, "one.google.com"),
-        "gemini-ultra": (9999, "one.google.com"),
+        "gemini-pro": (1999, "gemini.google"),
+        "gemini-ultra": (9999, "gemini.google"),
         "github-copilot-pro": (1000, "docs.github.com"),
         "github-copilot-pro-plus": (3900, "docs.github.com"),
         "github-copilot-max": (10000, "docs.github.com"),
@@ -57,6 +57,8 @@ def test_reference_subscriptions_are_private_cached_and_never_ranked(client):
         url = urlsplit(item["source_url"])
         assert url.scheme == "https" and url.username is None and not url.fragment
         assert (item["price_cents"], url.netloc) == expected[item["key"]]
+        if item["key"] in {"gemini-pro", "gemini-ultra"}:
+            assert item["source_url"] == "https://gemini.google/us/subscriptions/?hl=en"
         assert date.fromisoformat(item["checked_on"])
         assert item["name"] and item["note"]
     headers = {**client.admin, "If-None-Match": response.headers["ETag"]}

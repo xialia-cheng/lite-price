@@ -3,7 +3,7 @@
   "currency": "USD",
   "period": "month",
   "price_cents": 9999,
-  "checked_on": "2026-12-16",
-  "source_url": "https://one.google.com/about/google-ai-plans/",
-  "note": "Google AI Ultra 套餐美区官网月付标价。"
+  "checked_on": "2026-12-17",
+  "source_url": "https://gemini.google/us/subscriptions/?hl=en",
+  "note": "Google AI Ultra 5x 美区月付，不含 20x 档及促销价。"
 }

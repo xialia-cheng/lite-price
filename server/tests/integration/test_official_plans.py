@@ -12,7 +12,7 @@ from app.core.schema import official_prices, sources
 
 PAGES = {
     "official_chatgpt": (
-        "<h3>Go</h3>Expanded access $8 / month <h3>Plus</h3>Do more with advanced intelligence $20 / month",
+        "<h3>Go</h3>New description <b>$8</b> / month <h3>Plus</h3>Updated copy $20 / month",
         {"chatgpt-go": 800, "chatgpt-plus": 2000},
     ),
     "official_chatgpt_pro": (
@@ -39,7 +39,11 @@ PAGES = {
         },
     ),
     "official_google": (
-        "Google AI Pro bundle $19.99/mo Ultra plans are billed monthly only Google AI Ultra bundle $99.99/mo",
+        (
+            "<th>Google AI<br>Pro <div>$19.99/mo</div></th>"
+            "<th>Google AI<br>Ultra&nbsp;5x <div>$99.99/mo</div></th>"
+            "<th>Google AI<br>Ultra&nbsp;20x <div>$199.99/mo</div></th>"
+        ),
         {"gemini-pro": 1999, "gemini-ultra": 9999},
     ),
     "official_midjourney": (
@@ -93,7 +97,10 @@ PAGES = {
         {"spotify-individual": 1299, "spotify-family": 2199},
     ),
     "official_netflix_us": (
-        "Pricing (US Dollar) <li>Standard : $19.99 / month</li><li>Premium : $26.99 / month</li>",
+        (
+            "Pricing (US Dollar) <li>Standard with ads: $8.99 / month</li>"
+            "<li>Standard: $19.99 / month</li><li>Premium:$26.99 / month</li>"
+        ),
         {"netflix-standard": 1999, "netflix-premium": 2699},
     ),
     "official_ios_tencent": (
@@ -210,6 +217,83 @@ def test_ambiguous_labels_and_wrong_currency_fail_closed():
     assert not list(official.parse("official_copilot", "Copilot Pro $10 USD per year"))
 
 
+@pytest.mark.parametrize(
+    ("key", "html"),
+    [
+        (
+            "official_netflix_us",
+            "Pricing (US Dollar) <li>Standard with ads: $8.99 / month</li>",
+        ),
+        ("official_netflix_us", "Pricing (US Dollar) Standard: $15 / month"),
+        (
+            "official_netflix_us",
+            "Pricing (Canadian Dollar) <li>Premium: $27 / month</li>",
+        ),
+        ("official_chatgpt", "<h3>Go</h3><h3>Pro</h3>$100 / month"),
+        ("official_chatgpt", "<h3>Go</h3><h3>Another tier</h3>$50 / month"),
+        ("official_chatgpt", "<h3>Go</h3>$4/month for 3 months"),
+        ("official_chatgpt", "<h3>Plus</h3>$12 / month, billed annually"),
+        ("official_chatgpt", "<html lang='en-AU'><h3>Go</h3>$14/month</html>"),
+        ("official_google", "<html lang='en-CA'>Google AI Pro $27.99/mo</html>"),
+        ("official_google", "Google AI Ultra 5x $22.50/mo for 2 months"),
+        ("official_chatgpt", "<h3>Plus</h3><li>Benefit worth $50 / month</li>"),
+        ("official_chatgpt", "<h3>Go</h3>$8 / month $9 / month"),
+        (
+            "official_google",
+            "Google AI Ultra 20x $199.99/mo Google AI Ultra From $99.99/mo",
+        ),
+        (
+            "official_google",
+            "Google AI Pro /mo Google AI Ultra From /mo Premium AI chatbots $20/mo",
+        ),
+        ("official_google", "Google AI Pro A$29.99/mo Google AI Ultra 5x $150/year"),
+    ],
+)
+def test_unrelated_and_ambiguous_prices_fail_closed(key, html):
+    assert not list(official.parse(key, html))
+
+
+@pytest.mark.parametrize(
+    "key", ["official_chatgpt", "official_google", "official_netflix_us"]
+)
+def test_every_plan_rejects_conflicts_independently(key):
+    html, expected = PAGES[key]
+    first, second = expected
+    amount = f"${expected[first] / 100:g}"
+    both = html + html.replace(amount, "$15")
+    assert [
+        (r["product_key"], r["price_minor"]) for _, r in official.parse(key, both)
+    ] == [(second, expected[second])]
+
+
+def test_changed_monthly_prices_come_from_visible_text():
+    for key, html, expected in (
+        (
+            "official_netflix_us",
+            "Pricing (US Dollar)<li>Standard : $20.01 / month</li>",
+            {"netflix-standard": 2001},
+        ),
+        (
+            "official_chatgpt",
+            "<h3>Go</h3><h3>Plus</h3>Go further $21/month",
+            {"chatgpt-plus": 2100},
+        ),
+        (
+            "official_chatgpt",
+            "Go More tools $9 / month Plus More access $22 / month",
+            {"chatgpt-go": 900, "chatgpt-plus": 2200},
+        ),
+        (
+            "official_google",
+            "Google AI Pro $21.25/mo Google AI Ultra 5x $101/mo",
+            {"gemini-pro": 2125, "gemini-ultra": 10100},
+        ),
+    ):
+        assert {
+            r["product_key"]: r["price_minor"] for _, r in official.parse(key, html)
+        } == expected
+
+
 def test_worker_to_official_prices(client, monkeypatch):
     monkeypatch.setattr(settings, "collector_enabled", True)
     seen = []
@@ -223,7 +307,9 @@ def test_worker_to_official_prices(client, monkeypatch):
                 == official.OFFICIAL_SITES[key].url
             )
             if key == "official_google":
-                assert dict(request.url.params) == {"gl": "US", "hl": "en-US"}
+                assert request.url == "https://gemini.google/us/subscriptions/?hl=en"
+            else:
+                assert not request.url.params
             return httpx.Response(200, text=PAGES[key][0])
 
         for _ in range(2):

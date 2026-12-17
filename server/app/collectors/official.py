@@ -185,8 +185,8 @@ OFFICIAL_SITES = {
         "https://docs.midjourney.com/hc/en-us/articles/27870484040333-Comparing-Midjourney-Plans",
     ),
     "official_google": Site(
-        "Google One · Google AI Pro / Ultra 入门档",
-        "https://one.google.com/about/google-ai-plans/",
+        "Google Gemini · Google AI Pro / Ultra 5x",
+        "https://gemini.google/us/subscriptions/",
     ),
     "official_perplexity": Site("Perplexity", "https://www.perplexity.ai/hub"),
     "official_microsoft": Site(
@@ -226,20 +226,30 @@ OFFICIAL_SITES = {
 class _Text(HTMLParser):
     """Ignore embedded JS, styles and non-visible application state."""
 
-    def __init__(self):
+    HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
+
+    def __init__(self, *, mark_headings=False):
         super().__init__()
         self.parts = []
         self.skip = False
+        self.mark_headings = mark_headings
+        self.lang = ""
 
     def handle_starttag(self, tag, attrs):
         if tag in {"script", "style"}:
             self.skip = True
+        if tag == "html":
+            self.lang = (dict(attrs).get("lang") or "").strip().lower()
+        if self.mark_headings and tag in self.HEADINGS:
+            self.parts.append("⟪")
         if tag == "li":
             self.parts.append("⟦")
 
     def handle_endtag(self, tag):
         if tag in {"script", "style"}:
             self.skip = False
+        if self.mark_headings and tag in self.HEADINGS:
+            self.parts.append("⟫")
         if tag == "li":
             self.parts.append("⟧")
 
@@ -264,11 +274,25 @@ def _prices(key, text):
             yield from zip(products, match.groups(), strict=True)
 
     if key == "official_chatgpt":
-        for label, product in (
-            ("Go Expanded access", "chatgpt-go"),
-            ("Plus Do more with advanced intelligence", "chatgpt-plus"),
-        ):
-            yield from rows(label + r" \$\s*" + money + r"\s*/\s*month\b", product)
+        # Bound each price to its plan heading, not words in marketing copy.
+        # Flat layouts must stop at the next tier too. Keep every matching
+        # amount so parse() can reject conflicts independently per plan.
+        cards = (
+            r"⟪ (?:ChatGPT )?(Go|Plus) ⟫ ([^⟪⟦⟧]{1,128})"
+            if "⟪" in text
+            else r"\b(Go|Plus)\b((?:(?!\b(?:Free|Go|Plus|Pro|Team|Business|Enterprise)\b)[^⟦⟧]){1,128})"
+        )
+        for tier, card in re.findall(cards, text):
+            if re.search(
+                r"\b(?:trial|introductory|first month|for \d+ months?|billed annually)\b",
+                card,
+                re.IGNORECASE,
+            ):
+                continue
+            for amount in re.findall(
+                r"(?<![A-Za-z])\$\s*" + money + r"\s*/\s*month\b", card
+            ):
+                yield "chatgpt-" + tier.lower(), amount
     elif key == "official_chatgpt_pro":
         if re.search(r"Monthly price\s*\(\s*USD\s*\)", text):
             for tier in ("100", "200", "500"):
@@ -299,10 +323,16 @@ def _prices(key, text):
                 "github-copilot-" + suffix,
             )
     elif key == "official_google":
-        yield from rows(r"Google AI Pro bundle \$" + money + r"/mo\b", "gemini-pro")
-        if "Ultra plans are billed monthly only" in text:
+        # The US comparison table names both Ultra tiers. The existing
+        # gemini-ultra SPU is the 5x tier, not 20x or an unlabelled "from" price.
+        for label, product in (("Pro", "gemini-pro"), ("Ultra 5x", "gemini-ultra")):
             yield from rows(
-                r"Google AI Ultra bundle \$" + money + r"/mo\b", "gemini-ultra"
+                r"\bGoogle AI "
+                + label
+                + r" \$\s*"
+                + money
+                + r"\s*/\s*mo\b(?![, ]+(?:for\b|first\b|billed annually))",
+                product,
             )
     elif key == "official_perplexity":
         yield from rows(
@@ -382,18 +412,25 @@ def _prices(key, text):
         )
     elif key == "official_netflix_us" and "Pricing (US Dollar)" in text:
         yield from rows(
-            r"⟦ Standard : \$" + money + r"\s*/\s*month\b", "netflix-standard"
+            r"⟦ Standard\s*:\s*\$" + money + r"\s*/\s*month\b", "netflix-standard"
         )
         yield from rows(
-            r"⟦ Premium : \$" + money + r"\s*/\s*month\b", "netflix-premium"
+            r"⟦ Premium\s*:\s*\$" + money + r"\s*/\s*month\b", "netflix-premium"
         )
 
 
 def parse(key, html):
     site = OFFICIAL_SITES[key]
-    page = _Text()
+    page = _Text(mark_headings=key == "official_chatgpt")
     page.feed(html)
     page.close()
+    if key in {"official_chatgpt", "official_google"} and page.lang not in {
+        "",
+        "en",
+        "en-us",
+    }:
+        # A bare dollar sign on a localized page does not establish USD.
+        return
     text = " ".join(normalize("NFKC", " ".join(page.parts)).split())
     prices = {}
     for product, amount in _prices(key, text):
