@@ -29,7 +29,7 @@ uv run uvicorn app.main:app --no-access-log
 
 ## Batch 2 采集与核验
 
-升级前备份数据库，运行 alembic upgrade head 应到 0006。启动时写入品类、SPU、来源和人工库版本。SPU 数字 ID 及 key 在 Git 中固定，移除后归档，不得复用。调整 YAML 或 JSON 后重建镜像并重启两个进程。
+升级前备份数据库，运行 alembic upgrade head 应到 0007。启动时写入品类、SPU、来源和人工库版本。SPU 数字 ID 及 key 在 Git 中固定，移除后归档，不得复用。调整 YAML 或 JSON 后重建镜像并重启两个进程。
 
 注册需先向 `POST /v1/auth/register-code` 提交邮箱和有效邀请码，收取六位邮件验证码；再向 `POST /v1/auth/register` 同时提交邮箱、密码、邀请码和字符串 `verification_code`（保留前导零）。发码不预留邀请码名额，仅在注册成功时消耗。验证码 10 分钟有效，重发作废旧码，连续输错 5 次作废。发码间隔 60 秒，每邮箱每日限 5 次（北京时间），每 IP 每小时限 10 次。旧客户端需更新后方可注册；已有账号的登录请求不变。
 
@@ -102,11 +102,14 @@ Quova、KBB、KBB Mingyang、KBB 6CDK、KKAM Tysqu 已退役。对应旧环境�
 - AI价网的 freshness.quote_counts 统计本轮报价，不含官方锚点。matched 是归一化后的不同报价数，rankable 是经过信任与价格校验的可排榜数。其余字段按原因计数，未出现代表零。凭据或共享账号不会进入推荐。公开快照中的 GPT Plus 为 11.50 元，低于 104 元锚点的 30%，计入 below_anchor。Cursor 缺少 Pro 规格，计入 unmatched。两种人民币字段均按元转分，无需美元汇率。
 
 
-## Worker 异步 AI 审核（可选）
+## Worker 影子审校（可选，0007）
 
-默认关闭。迁移到唯一 head `0006` 后，按 `.env.example` 配置 `AI_REVIEW_ENABLED=true`、`AI_API_BASE`（公网 HTTPS API 根路径，通常以 `/v1` 结尾）、`AI_MODEL` 和 `AI_API_KEY`，重启 worker。兼容端点须支持 `POST /chat/completions` 和严格 JSON Schema。密钥仅在运行环境注入，不放入 URL、采集参数或版本库。
+默认关闭。只在升级到唯一 head 0007 且确认允许外部模型处理脱敏标题后，按 .env.example 配置 AI_REVIEW_ENABLED=true、AI_SHADOW_ENABLED=true、AI_API_BASE（公网 HTTPS 根路径）、AI_MODEL 和 AI_API_KEY，并重启 worker。模型需支持 /chat/completions 严格 JSON Schema。密钥仅从运行环境注入，不写入 URL、日志、代码或采集参数。
 
-- 单 worker 每分钟调度一次，每轮串行最多 4 批，整轮网络预算 45 秒；`AI_REVIEW_BATCH_SIZE` 默认 20，`AI_REVIEW_TIMEOUT_S` 默认 15 秒。仅审核启用来源的未匹配报价和最新至多 100 条有效生活线索。凭据类先经硬规则拦截；检测到联系方式、密钥等敏感模式的标题不外发。只发送规范化公开标题、来源类型、币种和内容哈希，以及分类与正常 SPU 白名单。不发送原始响应、链接、用户数据或价格。
-- 缓存键为规范化标题、来源类型、币种的 SHA-256。生活线索使用独立的 `life_deal` / `XXX`，已折成人民币分的报价默认按 CNY。可在 `ai_review_cache` 查看 `suggested_spu_key` 和 `category`。拒绝的未匹配报价转为 `rejected`；生活优惠查询只读本地，按当前标题过滤已拒绝记录，未审核不等待网络。
-- 启用审核后，只有缓存为 `accept` 且仍未绑定的正常月付商品（Claude Max 5x/20x 分开，SuperGrok 不含 Heavy）或明确标示整年权益的京东 PLUS、淘宝 88VIP，才可按本地在售证据自动写入 `T2 / guest_display`（标志 `ai_reviewed`）。同域公开链接、币种、规格、来源与库存均由本地核验；模型不能提供价格、链接或店铺。优先取有效 T1 锚点，否则取其他在售可比价的中位数，标价和到手价均须落在基准的 40%–160%（含端点），无基准时标价至少 100 分。既有同规格异常低价过滤仍生效。旧记录缺少公开链接或规格凭证时等待重新采集，不补造、不覆盖已绑定或官方价格。
-- 配置缺失时不调度；每条结果独立校验，缺失、重复 ID 或不合规的结果不入缓存，不牵连其他条目，同一轮不重复外发。仅超时、429 或整批没有有效结果时回退规则并冷却 5 分钟，保留已提交批次。审查操作写入 `audit_log` 的 `ai_review` 事件，仅含批次哈希、统计、归并后的本地记录 ID / SPU ID 和回退标志，不含原文、密钥或请求地址。关闭开关后不再发起新审核或转化，已确认的拒绝结果仍然生效，已写入的报价按原采集时效过期。
+- **行为变化**：仅保留原有 AI_REVIEW_ENABLED=true 时，旧自动归并与生活优惠审查按原样继续，不启用新队列，也不会外发新范围的标题。确认新增范围并明确启用双开关后，旧任务暂停，定时任务仅运行影子审校，二者互斥。若要停止所有外部调用，请关闭 AI_REVIEW_ENABLED；仅关闭 AI_SHADOW_ENABLED 则会恢复旧任务。只评估启用源的 unmatched 和有效的 delivery_unknown 样本。每分钟最多一批，批量默认 20、超时默认 15 秒。仅外发脱敏公开标题、范围与批内序号，不发送外链、身份、原响应或价格。无匹配原始证据的历史报价不凭 SPU 名代填。无效页按两个独立扫描游标继续向后，扫完回卷。
+- **正式价格不受模型写入**：AI 只能提出建议。降级、删除既有风险组或不安全绿标都会触发规则否决。未知字段、越界置信度、官方身份及不一致档位一律不写入账本。ai_shadow_reviews.raw_response_json 只保留验证过的结构化建议，reasoning 由封闭枚举重建，不保存模型原文。每次核对来源、状态及观测版本；网络期间已变化的记录不写入。既有 review_quotes.promote 的冲突与 50% 漂移保护仍保留，影子任务不调用该路径。
+- **风险信息**：新报价保留原币最小单位、换算日期及来源，不从人民币分二次换算。未找到允许的独立锚点时偏离百分比为空，T2 锚点不会标为官方 T1。旧版已被覆盖为“凭据类商品”的标题不可恢复，只有新入库和未被旧逻辑覆盖的记录可保留脱敏后的原貌。迁移对存量报价保守初始化 yellow / tier2，不据此切换线上排名；已审记录按完整标签数组回填，无需标签处于首位。
+- **实采验收**：不按固定等待时长放行。记录同一部署、同一模型的一轮真实采集起止时间（UTC）、运行 ID 和来源，覆盖 aiprice 与主力卡网；核对 collector_runs 成功、当轮有新观测。完成一次 daily()，核实 unmatched_report:summary 的 generated_at 晚于本轮采集，并验证价格快照。只有日报、空队列或离线夹具均不算通过。
+- **审校分母**：核对本轮 audit_log.action=ai_shadow_tick 的 detail（version、mock、status、sent、valid、vetoed、unavailable）和 ai_shadow_reviews。剔除 mock、过往轮次和无效回复，确认有效真实审校数 N > 0；以其中 AI 建议 green 或 tier1 的全部样本 G 为人工复核分母，包括规则已否决的样本。逐条回溯原始证据、确定性风险和否决结果。报告已复核数 / G（须 G > 0 且全部复核）、规则已拦截的误判数和高风险误放行数 / G（须为 0/G）。缺证、未复核、uncertain、未否决的橙红降级或未处置的 false_negative_high_risk 均不放行。无样本记为“证据不足”，不能写成 0%。
+- **稳定性与启用**：对比上次同口径采集和审校的超时、失败次数与总请求数，核对告警和 incomplete 批次，确认未明显上升。证据完整且全部达标后，下一阶段才可切换主推白名单，影子任务本身不会修改路由。启用后前三天每天按同一 SPU、同规格对比 tier1 最低价变化，并核对 tier3 来源链接为空的记录数 / tier3 总数（有样本时应为 100%）；发现异常立即排查。每日清理超过 90 天的影子账本。
+- **回滚**：先关闭 AI_SHADOW_ENABLED 与 AI_REVIEW_ENABLED 并重启 worker，确认无在途批次。若需回退结构，先备份并导出必要审计证据、停写，在支持原生 DROP COLUMN 的 SQLite（≥3.35）执行 alembic downgrade 0006 并恢复配套旧代码。该操作会移除风险列和影子账本，不会恢复历史被覆盖的标题。重新升级执行 alembic upgrade head 与 alembic check。

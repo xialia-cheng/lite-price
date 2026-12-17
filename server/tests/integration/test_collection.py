@@ -370,10 +370,13 @@ def test_public_aiprice_snapshots(enabled, monkeypatch):
     assert data["deal"]["lowest_cents"] is None
     assert data["quotes"][0]["total_cents"] == 1150
     assert "below_anchor" in data["quotes"][0]["risk_flags"]
-    assert (
-        data["quotes"][0]["source_url"]
-        == "https://aiprice.club/market/category/gpt-plus"
-    )
+    # Unknown delivery + price anomaly is orange, so even the historical
+    # aggregate detail link must be suppressed.
+    assert data["quotes"][0]["source_url"] is None
+    with engine.connect() as db:
+        suspicious = db.execute(select(quotes).filter_by(spu_id=1)).one()
+        assert (suspicious.risk_level, suspicious.tier) == ("orange", "tier3")
+        assert suspicious.price_anchor_source is None  # aiprice is T2, not T1
     assert data["quotes"][0]["verified_at"] == t
     assert "https://aiprice.club/" in data["deal"]["attribution"]
     assert data["history"]["points"] == []

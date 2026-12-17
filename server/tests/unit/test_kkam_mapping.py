@@ -203,9 +203,9 @@ def test_kkam_rankable_and_quarantined_rows(client, monkeypatch):
     monkeypatch.setattr(settings, "kkam_url", URL)
     monkeypatch.setattr(settings, "collector_enabled", True)
     records = parse(
-        item(Gid=1, StockCount=0, State=2),
-        item(Gid=2, SalePrice=1),  # same-spec outlier
-        item("腾讯视频超级会员 单月 卡密", Gid=3, SalePrice=10),
+        item("腾讯视频会员 单月直充", Gid=1, StockCount=0, State=2),
+        item("腾讯视频会员 单月直充", Gid=2, SalePrice=1),  # same-spec outlier
+        item("腾讯视频会员 单月 卡密", Gid=3, SalePrice=10),
         item(Gid=4, WarrantyTime=24, WarrantyUnit="小时"),
         item("腾讯视频超级会员 连续包月", Gid=5),
         item("腾讯视频超级会员 月卡 自付首月限新", Gid=6),
@@ -236,4 +236,10 @@ def test_kkam_rankable_and_quarantined_rows(client, monkeypatch):
             select(raw_offers).where(raw_offers.c.normalize_status == "rejected")
         ).all()
         assert len(rejected) == 3
-        assert all(r.raw_id is None and not r.raw_payload for r in rejected)
+        assert all(
+            r.raw_id is None
+            and r.raw_payload["title"] == r.raw_title
+            and r.raw_payload["rule_risk_level"] == "red"
+            and "source_url" not in r.raw_payload
+            for r in rejected
+        )

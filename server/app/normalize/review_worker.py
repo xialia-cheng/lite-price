@@ -251,7 +251,7 @@ def _tick(transport):
 def review_pending(*, transport=None):
     """Bounded background batches. On failure leave the rules in control."""
     try:
-        if settings.review_configured():
+        if settings.review_configured() and not settings.ai_shadow_enabled:
             _tick(transport)
     except Exception:  # noqa: BLE001 - never log provider or SQL exception text.
         logger.warning("ai_review_unavailable")

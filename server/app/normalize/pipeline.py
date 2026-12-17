@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 
 from app.catalog import registry
 from app.catalog.registry import PRODUCTS, upsert
@@ -17,9 +17,11 @@ from app.core.schema import (
     quotes,
     raw_offers,
     relay_quotes,
+    sources,
     spu,
     spu_daily_stats,
 )
+from app.core.security import digest as private_digest
 from app.normalize.card_terms import (
     IMPLICIT_MONTH,
     MONTH_PLAN_TITLES,
@@ -32,6 +34,8 @@ from app.normalize.card_terms import (
 )
 from app.normalize.guest_evidence import REVIEW_FLAG, eligible
 from app.normalize.policy import anchors, collection_source, market_rows
+from app.normalize.privacy import clean_offer, strip_controls
+from app.normalize.risk_tiers import annotate, classify, mark_anomaly, restricted_terms
 from app.normalize.title_risk import has_credential_title, short_or_trial
 from app.normalize.variant_guard import check_variant
 from app.pricing import fx, kernel
@@ -189,6 +193,11 @@ def snapshot(db, sid, t, revoked=()):
 
 
 def _stage(db, source, row, t, unchanged, pending, counts=None):
+    # Technical redaction is not a business tag. Check negatives against the
+    # in-memory input so a secret or contact prefix cannot hide a risk suffix;
+    # only the clean copy can supply public identity or enter storage.
+    rule_title = strip_controls(row["title"])
+    row = clean_offer(row)
     price_type = row.get("price_type") or source.price_type
     if price_type not in _PRICE_TYPES:
         raise ValueError("Invalid quote price type")
@@ -197,12 +206,14 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     verified = min(t, row.get("source_timestamp") or t)
     product = match(source.key, row)
     title_fields = (
-        norm(row["title"]),
+        norm(rule_title),
         norm(str(row.get("delivery", ""))),
         norm(str(row.get("product_key", ""))),
     )
     title = "".join(title_fields)
     flags = set(row.get("risk_flags", []))
+    if "短卡" in title or "低价区" in title:
+        flags.add("nonstandard")
     flags.discard(REVIEW_FLAG)  # provenance marker reserved to the worker
     terms = title + norm(str(row.get("coupon_note", "")))
     if "自付" in terms:
@@ -224,6 +235,7 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     credential = bool(
         row.get("credential")
         or "credential" in flags
+        or "首登" in title_fields[0]
         or (
             card_credential(title_fields[0])
             if source.type == "kawang"
@@ -244,7 +256,7 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     variant_rejected = (
         product is not None
         and not credential
-        and check_variant(row, product) == "different"
+        and check_variant({"title": rule_title}, product) == "different"
     )
     if product and not variant_rejected:
         status = "matched"
@@ -259,17 +271,54 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
             "price_cents",
             "product_key",
             "in_stock_offers",
-            "shops",
+            "raw_amount_minor",
             "stock_status",
             "delivery",
             "warranty_days",
             "fee_cents",
             "shipping_cents",
         )
+        and type(v) in (str, int, bool, type(None))
     }
+    currency = row.get("raw_currency", row.get("currency", "CNY"))
+    if currency not in ("CNY", "USD", "KRW"):
+        currency = None
+    raw.update(
+        raw_currency=currency,
+        redaction_applied=row["redaction_applied"],
+        trust_tier=source.trust_tier,
+        price_type=price_type,
+    )
+    if credential and (sku := row.get("raw_id") or row.get("merchant_key")):
+        # A keyed, source-scoped SKU clue is useful for future reconciliation;
+        # it is neither an external listing ID nor reusable across sources.
+        raw["sku_fingerprint"] = private_digest(f"risk-sku:{source.id}", sku)
+    if status == "matched":
+        # Match a processed, unknown-delivery quote to its own evidence without
+        # disclosing seller IDs, joining on title alone or mixing storefronts.
+        raw["quote_identity"] = digest(
+            [source.id, row.get("merchant_key") or source.key]
+        )
+    else:
+        color, notes = classify(
+            rule_title,
+            dict(
+                row,
+                risk_flags=flags,
+                trust_tier=source.trust_tier,
+                price_type=price_type,
+                raw_currency=currency,
+            ),
+        )
+        raw.update(rule_risk_level=color, risk_notices=notes)
     # Keep the minimum public evidence locally. Pre-upgrade rows lack that
     # evidence and cannot be promoted from a title and a number alone.
-    candidate = status == "unmatched" and not flags and eligible(source, row)
+    candidate = (
+        status == "unmatched"
+        and not flags
+        and not row["redaction_applied"]
+        and eligible(source, row)
+    )
     if candidate:
         raw.update(
             source_url=row["source_url"],
@@ -278,23 +327,35 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
             currency="CNY",
             verified_at=verified,
         )
-    if isinstance(row.get("currency"), str) and len(row["currency"]) == 3:
-        raw["currency"] = row["currency"]
+    if "currency" in row:
+        raw["currency"] = (
+            row["currency"] if row["currency"] in ("CNY", "USD", "KRW") else "XXX"
+        )
     truncated = len(json.dumps(raw).encode()) > 16384
-    # An unchanged feed is still a fresh observation; reuse the cached verdict
-    # on the next worker tick without extending TTL from the inference clock.
+    # A fresh observation may be required to link a legacy quote after 0007.
+    # Do not extend its TTL from the inference clock.
     if (
         not unchanged
         or variant_rejected
-        or (candidate and settings.review_configured())
+        or (
+            settings.review_configured()
+            and (
+                candidate
+                or (
+                    settings.ai_shadow_enabled
+                    and status == "matched"
+                    and row.get("delivery") in (None, "unknown")
+                )
+            )
+        )
     ):
         db.execute(
             insert(raw_offers).values(
                 source_id=source.id,
                 raw_id=None if credential else row.get("raw_id"),
-                raw_title="凭据类商品" if credential else row["title"][:256],
+                raw_title=row["title"][:256],
                 raw_price_cents=row["price_cents"],
-                raw_payload={} if truncated or credential else raw,
+                raw_payload={} if truncated else raw,
                 truncated=truncated,
                 payload_hash=digest(raw),
                 fetched_at=t,
@@ -313,7 +374,7 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
         return None
     sid = product["id"]
     warranty = row.get("warranty_days")
-    if warranty is not None and warranty < 7:
+    if "无售后" in title_fields[0] or warranty is not None and warranty < 7:
         flags.add("short_warranty")
     duration = product["spec"].get("duration_days")
     reported = row.get("duration_days", duration)
@@ -364,6 +425,13 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
         if flags.intersection({"shared", "nonstandard", "short_warranty", "credential"})
         else row.get("spec_match", "exact")
     )
+    # An eligibility restriction is a commercial condition, not a new SKU.
+    # Use the legacy exclusion flag without changing its fingerprint, so a
+    # repeated observation replaces the exact row and preserves its baseline.
+    if price_type == "guest_display" and restricted_terms(
+        title_fields[0], product["key"]
+    ):
+        flags.add("nonstandard")
     delivery = row.get("delivery") or "unknown"
     # Missing delivery historically used None in the fingerprint, although
     # the stored/displayed value is "unknown". Do not split one peer group.
@@ -460,6 +528,14 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
         coupon_note=row.get("coupon_note"),
         usdt_price=row.get("usdt_price"),
     )
+    annotate(
+        values,
+        rule_title,
+        currency=currency,
+        redacted=row["redaction_applied"],
+        product_key=product["key"],
+        fx_meta=row.get("fx_meta"),
+    )
     upsert(db, quotes, list(key), values)
     return sid
 
@@ -474,15 +550,18 @@ def _settle(db, product, t, pending):
     """Evaluate peers after the complete batch, before any history or stats write."""
     sid = product["id"]
     c = official_prices.c
-    anchor = db.scalar(
+    anchor_rows = db.execute(
         anchors(t)
+        .add_columns(sources.c.trust_tier)
         .where(
             c.channel.in_(("official", "app_store")),
             c.product_key.in_(product_keys(product)),
             c.price_cny_cents > 0,
         )
         .order_by(c.price_cny_cents)
-    )
+    ).all()
+    anchor = anchor_rows[0].price_cny_cents if anchor_rows else None
+    t1 = next((a.price_cny_cents for a in anchor_rows if a.trust_tier == "T1"), None)
     rows = db.execute(
         market_rows(quotes).where(
             quotes.c.spu_id == sid,
@@ -516,7 +595,7 @@ def _settle(db, product, t, pending):
     groups = defaultdict(list)
     revoked = defaultdict(set)
     for q in rows:
-        if q.spec_match != "nonstandard":
+        if q.spec_match != "nonstandard" and "nonstandard" not in q.risk_flags:
             continue
         old = pending.get((q.source_id, q.merchant_key, q.spec_fingerprint))
         if old and old.spec_match == "exact" and rankable([old], t):
@@ -538,6 +617,21 @@ def _settle(db, product, t, pending):
         ]
         flags = kernel.price_flags(q.total_cents, anchor_for(q), peers)
         if flags:
+            # Keep T2 fallback and peer-based legacy safeguards, but never
+            # mislabel them as a T1 official price or a historical median.
+            tier1_prices = [
+                r.total_cents
+                for r in groups[group(q)]
+                if r.source_id != q.source_id
+                and r.tier == "tier1"
+                and r.verified_at > t - 7 * 86400
+                and (not r.ai_reviewed or q.ai_reviewed)
+            ]
+            evidence = mark_anomaly(
+                q,
+                anchor=t1 or (kernel.middle(tier1_prices) if tier1_prices else None),
+                basis="official_t1" if t1 else "tier1_median_7d",
+            )
             baseline = q.baseline_cents
             if old and old.total_cents == q.total_cents and not old.is_outlier:
                 end = datetime.fromtimestamp(old.verified_at, ZONE).replace(
@@ -552,6 +646,7 @@ def _settle(db, product, t, pending):
                     is_outlier=True,
                     baseline_cents=baseline,
                     risk_flags=sorted(set(q.risk_flags) | flags),
+                    **evidence,
                 )
             )
             continue
@@ -590,8 +685,14 @@ def _supersede(db, source, t, unchanged, rows):
     # precedence even if it has a different SPU or delivery fingerprint.
     if source.key not in registry.GUEST_SOURCES or unchanged:
         return
-    merchants = {row["merchant_key"] for row in rows if row.get("merchant_key")}
+    merchants = {
+        clean_offer(row)["merchant_key"] for row in rows if row.get("merchant_key")
+    }
     if merchants:
+        flags = func.json_each(quotes.c.risk_flags).table_valued("value")
+        reviewed = (
+            select(1).select_from(flags).where(flags.c.value == REVIEW_FLAG).exists()
+        )
         db.execute(
             update(quotes)
             .where(
@@ -599,7 +700,7 @@ def _supersede(db, source, t, unchanged, rows):
                 quotes.c.trust_tier == "T2",
                 quotes.c.price_type == "guest_display",
                 quotes.c.merchant_key.in_(merchants),
-                quotes.c.risk_flags[0].as_string() == REVIEW_FLAG,
+                or_(quotes.c.ai_reviewed == 1, reviewed),
                 quotes.c.verified_at <= t,
                 quotes.c.ttl_expires_at > t,
             )
@@ -715,7 +816,7 @@ def ingest(db, source, records, t, unchanged=False, *, counts=None):
                     counts["expired"] += 1
                 elif q.stock_status != "in_stock":
                     counts["not_in_stock"] += 1
-                elif q.spec_match != "exact":
+                elif q.spec_match != "exact" or "nonstandard" in q.risk_flags:
                     counts["nonstandard"] += 1
                 elif q.is_outlier:
                     counts[

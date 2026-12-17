@@ -37,8 +37,18 @@ _CREDENTIAL_MARKERS = (
 _ACCOUNT_WORDS = ("账号", "帐号", "账户")
 
 
+_NEGATED = re.compile(
+    r"(?<![不非])(?:非|不是|不支持|不提供|不含|禁止)(?:共享(?:号|池)?|黑卡|成品号)"
+)
+
+
+def strip_negations(compact: str) -> str:
+    return _NEGATED.sub(" ", compact)
+
+
 def has_credential_title(compact: str, *, allow_topup: bool = True) -> bool:
     """Check a normalized, whitespace-free title without confusing top-up for resale."""
+    compact = strip_negations(compact)
     if any(marker in compact for marker in _CREDENTIAL_MARKERS):
         return True
     # Break, rather than join, the surrounding text when ignoring a phrase.

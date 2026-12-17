@@ -155,7 +155,12 @@ def test_anonymous_keyword_round(client, monkeypatch, key):
         raw = db.execute(select(raw_offers)).all()
         assert len(raw) == 3 and "not-persisted" not in str(raw)
         rejected = next(r for r in raw if r.normalize_status == "rejected")
-        assert rejected.raw_id is None and not rejected.raw_payload
+        assert (
+            rejected.raw_id is None
+            and rejected.raw_payload["title"] == rejected.raw_title
+            and rejected.raw_payload["rule_risk_level"] == "red"
+            and "source_url" not in rejected.raw_payload
+        )
 
 
 @pytest.mark.parametrize("key", CARD_PATHS)

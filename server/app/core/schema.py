@@ -1,5 +1,6 @@
 from sqlalchemy import (
     JSON,
+    REAL,
     CheckConstraint,
     Column,
     ForeignKey,
@@ -312,6 +313,47 @@ quotes = Table(
     CheckConstraint("is_outlier IN (0,1)"),
     Column("updated_at", Integer, nullable=False),
     UniqueConstraint(*["spu_id", "source_id", "merchant_key", "spec_fingerprint"]),
+    Column(
+        "risk_level",
+        Text,
+        CheckConstraint("risk_level IN ('green','yellow','orange','red')"),
+        nullable=False,
+        server_default="yellow",
+    ),
+    Column(
+        "tier",
+        Text,
+        CheckConstraint(
+            "tier IN ('tier1','tier2','tier3') AND (tier != 'tier3' OR source_url IS NULL)"
+        ),
+        nullable=False,
+        server_default="tier2",
+    ),
+    Column("risk_notices_json", Text, nullable=False, server_default="[]"),
+    Column("price_anomaly_pct", REAL),
+    Column(
+        "price_anchor_source",
+        Text,
+        CheckConstraint(
+            "price_anchor_source IN ('official_t1','tier1_median_7d','official_fx_krw')"
+        ),
+    ),
+    Column(
+        "ai_reviewed",
+        Integer,
+        CheckConstraint("ai_reviewed IN (0,1)"),
+        nullable=False,
+        server_default="0",
+    ),
+    Column(
+        "redaction_applied",
+        Integer,
+        CheckConstraint("redaction_applied IN (0,1)"),
+        nullable=False,
+        server_default="0",
+    ),
+    Column("raw_currency", Text),
+    Column("fx_meta_json", Text),
     Index("ix_quotes_spu_id_total_cents", *["spu_id", "total_cents"]),
     Index(
         "ix_quotes_spu_id_stock_status_ttl_expires_at",
@@ -503,4 +545,62 @@ ai_review_cache = Table(
     Column("category", Text),
     Column("reason", Text, nullable=False),
     Column("reviewed_at", Integer, nullable=False),
+)
+
+# Evidence outlives the daily raw/quote cleanup; IDs here are not cascading FKs.
+ai_shadow_reviews = Table(
+    "ai_shadow_reviews",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("raw_id", Integer),
+    Column("quote_id", Integer),
+    Column("source_id", Integer, nullable=False),
+    Column("input_scope", Text, nullable=False),
+    CheckConstraint("input_scope IN ('unmatched','delivery_unknown')"),
+    Column("redaction_applied", Integer, nullable=False, server_default="1"),
+    CheckConstraint("redaction_applied = 1"),
+    Column("rule_risk_level", Text, nullable=False),
+    CheckConstraint("rule_risk_level IN ('green','yellow','orange','red')"),
+    Column("rule_tier", Text, nullable=False),
+    CheckConstraint("rule_tier IN ('tier1','tier2','tier3')"),
+    Column("ai_suggested_risk_level", Text),
+    CheckConstraint("ai_suggested_risk_level IN ('green','yellow','orange','red')"),
+    Column("ai_suggested_tier", Text),
+    CheckConstraint("ai_suggested_tier IN ('tier1','tier2','tier3')"),
+    Column("ai_risk_notices_json", Text, nullable=False, server_default="[]"),
+    Column("ai_delivery", Text),
+    CheckConstraint("ai_delivery IN ('direct','cdk','unknown')"),
+    Column("ai_confidence", REAL),
+    CheckConstraint("ai_confidence BETWEEN 0 AND 1"),
+    Column("ai_reasoning", Text),
+    Column("rule_vetoed", Integer, nullable=False, server_default="0"),
+    CheckConstraint("rule_vetoed IN (0,1)"),
+    CheckConstraint(
+        "rule_tier = CASE rule_risk_level WHEN 'green' THEN 'tier1' "
+        "WHEN 'yellow' THEN 'tier2' ELSE 'tier3' END"
+    ),
+    CheckConstraint(
+        "(ai_suggested_tier IS NULL AND ai_suggested_risk_level IS NULL) OR "
+        "(ai_suggested_tier IS NOT NULL AND ai_suggested_risk_level IS NOT NULL AND "
+        "ai_suggested_tier = CASE ai_suggested_risk_level WHEN 'green' THEN 'tier1' "
+        "WHEN 'yellow' THEN 'tier2' ELSE 'tier3' END)"
+    ),
+    CheckConstraint(
+        "rule_vetoed = 1 OR ai_suggested_tier IS NULL OR "
+        "(ai_suggested_tier >= rule_tier AND (rule_risk_level != 'red' "
+        "OR ai_suggested_risk_level = 'red'))"
+    ),
+    Column("veto_reason", Text),
+    Column("raw_response_json", Text, nullable=False),
+    Column("model_name", Text),
+    Column("human_audit_label", Text),
+    CheckConstraint(
+        "human_audit_label IN ('agree','false_negative_high_risk','false_positive','uncertain')"
+    ),
+    Column("created_at", Text, nullable=False),
+    Index("idx_ai_shadow_reviews_created_at", *["created_at"]),
+    Index("idx_ai_shadow_reviews_scope_veto", *["input_scope", "rule_vetoed"]),
+    Index("idx_ai_shadow_reviews_raw", *["raw_id", "created_at"]),
+    Index("idx_ai_shadow_reviews_quote", *["quote_id", "created_at"]),
+    sqlite_autoincrement=True,
 )

@@ -3,7 +3,7 @@
 import json
 import logging
 from collections import Counter
-from datetime import datetime
+from datetime import UTC, datetime
 
 import httpx
 from sqlalchemy import insert, select, update
@@ -38,6 +38,7 @@ from app.core.schema import (
 )
 from app.core.security import error, now
 from app.normalize.pipeline import ZONE, digest, ingest
+from app.normalize.risk_tiers import FxEvidence
 from app.notify.mail import MailSender
 from app.pricing.fx import convert, latest, save_rate
 from app.pricing.kernel import TTL_SECONDS
@@ -129,7 +130,19 @@ def market_quotes(db, records, t):
         if fx["price_cny_cents"] is None:
             continue  # no valid reference: count the row as fetched, not matched
         quote = {k: v for k, v in row.items() if k not in ("currency", "price_minor")}
+        # This is the only conversion point. Retain minor-unit provenance;
+        # neither the pipeline nor the shadow reviewer may convert it again.
         quote["price_cents"] = fx["price_cny_cents"]
+        quote["raw_currency"] = row["currency"]
+        quote["raw_amount_minor"] = row["price_minor"]
+        if fx["fx_rate"] is not None and fx["fx_date"] is not None:
+            quote["fx_meta"] = FxEvidence(
+                rate=str(fx["fx_rate"]),
+                source="frankfurter",
+                date=datetime.fromtimestamp(fx["fx_date"], UTC).date().isoformat(),
+                minor_digits=0 if row["currency"] == "KRW" else 2,
+                carried_forward=t - fx["fx_date"] >= 86400,
+            )
         if fx["fx_date"] is not None:
             # The converted quote may never outlive the rate that denominates it.
             quote["fx_expires_at"] = fx["fx_date"] + TTL_SECONDS["official"]
