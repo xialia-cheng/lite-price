@@ -1,5 +1,8 @@
 import json
 import logging
+import smtplib
+from unittest.mock import ANY
+from uuid import UUID
 
 import httpx
 import pytest
@@ -84,6 +87,7 @@ def test_resend_sends_custom_user_agent_and_authorization(monkeypatch):
     assert call["headers"]["User-Agent"] == "LitePrice/1.0"
     assert not call["headers"]["User-Agent"].lower().startswith("python-httpx")
     assert call["json"] == {
+        "headers": {"X-Entity-Ref-ID": ANY},
         "from": "noreply@example.org",
         "to": ["user@example.org"],
         "subject": "简比价验证码",
@@ -175,6 +179,7 @@ def test_alert_and_console_keep_plain_text_default(monkeypatch, caplog):
     calls = _mock_resend(monkeypatch)
     MailSender().alert("ops@example.org", "source_down · timeout")
     assert calls[0]["json"] == {
+        "headers": {"X-Entity-Ref-ID": ANY},
         "from": "noreply@example.org",
         "to": ["ops@example.org"],
         "subject": "简比价采集告警",
@@ -199,4 +204,75 @@ def test_alert_and_console_keep_plain_text_default(monkeypatch, caplog):
     assert any(
         json.loads(r.getMessage()) == {"development_mail": "console-body"}
         for r in caplog.records
+    )
+
+
+def test_each_resend_message_has_its_own_email_header(monkeypatch):
+    calls = _mock_resend(monkeypatch)
+    sender = MailSender()
+    for _ in range(2):
+        sender.send_register_code("user@example.org", "123456")
+    refs = [UUID(call["json"]["headers"]["X-Entity-Ref-ID"]) for call in calls]
+    assert all(ref.version == 4 for ref in refs)
+    assert len(set(refs)) == 2
+
+
+def test_resend_failure_logs_status_not_response(monkeypatch, caplog):
+    _mock_resend(monkeypatch)
+
+    def reject(url, **kwargs):
+        return httpx.Response(
+            422,
+            request=httpx.Request("POST", url),
+            text="private response user@example.org 123456",
+        )
+
+    monkeypatch.setattr(mail.httpx, "post", reject)
+    MailSender().send("user@example.org", "123456")
+    assert json.loads(caplog.records[-1].getMessage()) == {
+        "event": "mail_failed",
+        "provider": "resend",
+        "error": "HTTPStatusError",
+        "status": 422,
+    }
+    assert not any(
+        token in caplog.text
+        for token in (
+            "private response",
+            "user@example.org",
+            "123456",
+            "test-resend-key",
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        smtplib.SMTPAuthenticationError(535, b"private response"),
+        smtplib.SMTPRecipientsRefused({"user@example.org": (550, b"private response")}),
+        TimeoutError("private response user@example.org 123456"),
+    ],
+)
+def test_smtp_failure_only_logs_numeric_code(monkeypatch, caplog, failure):
+    _mock_smtp(monkeypatch)
+
+    def reject(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(mail.smtplib, "SMTP_SSL", reject)
+    MailSender().send_register_code("user@example.org", "123456")
+    expected = {
+        "event": "mail_failed",
+        "provider": "smtp",
+        "error": type(failure).__name__,
+    }
+    if not isinstance(failure, TimeoutError):
+        expected["smtp_code"] = (
+            535 if isinstance(failure, smtplib.SMTPAuthenticationError) else 550
+        )
+    assert json.loads(caplog.records[-1].getMessage()) == expected
+    assert not any(
+        token in caplog.text
+        for token in ("private response", "user@example.org", "123456", "smtp-secret")
     )

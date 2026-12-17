@@ -51,3 +51,36 @@ def test_tiers_use_case_insensitive_word_boundaries(suffix):
     assert verdict("chatgpt-pro", "ChatGPT Pro") == "same"
     assert verdict("claude-pro", "Claude Pro") == "same"
     assert verdict("claude-max-5x", "Claude Max 5x") == "same"
+
+
+@pytest.mark.parametrize(
+    "key,other_title",
+    [
+        ("chatgpt-pro", "ChatGPT Plus"),
+        ("chatgpt-team-annual", "ChatGPT Pro 年卡"),
+        ("chatgpt-go", "ChatGPT Team"),
+        ("chatgpt-pro-500", "ChatGPT Pro 200"),
+        ("chatgpt-pro-100", "GPTPlus"),
+        ("claude-team", "Claude Ultra"),
+        ("claude-team", "ClaudeMax5x"),
+        ("claude-max-5x", "Claude Max 20倍 直充"),
+        ("chatgpt-plus", "GPTPro500档"),
+        ("claude-pro", "Claude Team"),
+        ("claude-max-5x", "Claude Max 20x"),
+        ("claude-max-20x-annual", "Claude Pro 年卡"),
+        ("claude-ultra", "Claude Max 5x"),
+        ("gemini-plus", "Google AI Pro"),
+        ("gemini-pro-quarterly", "Gemini Ultra 季卡"),
+        ("gemini-ultra", "GeminiPlus"),
+        ("cursor-pro-annual", "Cursor ULTRA"),
+        ("cursor-ultra", "Cursor Ｐｒｏ"),
+        ("perplexity-max", "Perplexity Pro"),
+        ("midjourney-pro", "Midjourney Mega"),
+    ],
+)
+def test_sibling_tiers_match_real_catalog_keys(key, other_title):
+    product = next(p for p in PRODUCTS if p["key"] == key)
+    assert check_variant({"raw_title": other_title}, product) == "different"
+    assert (
+        check_variant({"title": product["name"] + " Google promo"}, product) == "same"
+    )

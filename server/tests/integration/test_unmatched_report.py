@@ -132,3 +132,9 @@ def test_title_leak_prevention_and_bounded_samples(client, capsys):
     assert all(
         s not in out.out + out.err for s in (*secret_fragments, *payload.values())
     )
+
+
+@pytest.mark.parametrize("term", ["半年", "半年付"])
+def test_half_year_is_explicit_term(term):
+    assert report.classify(f"Claude Pro {term} 直充", 30, None) == "其他"
+    assert report.classify(f"Claude Pro {term}", None, None) == "缺交付方式"

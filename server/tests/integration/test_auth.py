@@ -483,6 +483,19 @@ def test_private_data(client):
         assert db.scalar(select(users.c.status).where(users.c.id == uid)) == "deleted"
 
 
+def test_registration_shared_ip_stops_at_30(client, monkeypatch):
+    monkeypatch.setattr("app.core.security.time.monotonic", lambda: 100.0)
+    for n in range(30):
+        result = complete(client, "bad", "000000", f"student{n}@example.com")
+        assert (
+            result.status_code == 400
+            and result.json()["code"] == "invalid_register_code"
+        )
+    limited = complete(client, "bad", "000000", "fresh@example.com")
+    assert limited.status_code == 429 and limited.headers["retry-after"] == "3600"
+    assert limited.json()["code"] == "rate_limited"
+
+
 def test_ip_limits_and_audit(client, caplog):
     import logging
 
@@ -495,6 +508,7 @@ def test_ip_limits_and_audit(client, caplog):
         assert complete(c, "bad", "000000").status_code == 400
     limited = complete(c, "bad", "000000")
     assert limited.status_code == 429 and limited.headers["retry-after"] == "3600"
+    assert complete(c, "bad", "000000", "other@example.com").status_code == 400
     with routes.transaction() as db:
         db.execute(
             insert(login_attempts),

@@ -470,6 +470,26 @@ def test_tick_batch_cap_and_total_deadline(configured, monkeypatch):
         assert len(db.execute(select(ai_review_cache)).all()) == 6
 
 
+def test_long_review_timeout_is_not_cut_to_45_seconds(configured, monkeypatch):
+    monkeypatch.setattr(settings, "ai_review_timeout_s", 90.0)
+    monkeypatch.setattr(settings, "ai_review_batch_size", 1)
+    elapsed = 0.0
+    monkeypatch.setattr(job, "monotonic", lambda: elapsed)
+    with transaction() as db:
+        raw(db, "first")
+        raw(db, "second")
+    budgets = []
+
+    def send(req):
+        nonlocal elapsed
+        budgets.append(req.extensions["timeout"]["read"])
+        elapsed += 90.0
+        return answer(req)
+
+    job.review_pending(transport=httpx.MockTransport(send))
+    assert budgets == [90.0]  # the next batch must wait for the next tick
+
+
 def test_later_batch_failure_keeps_commits_and_cools_down(configured, monkeypatch):
     monkeypatch.setattr(settings, "ai_review_batch_size", 1)
     with transaction() as db:

@@ -35,6 +35,7 @@ from app.normalize.variant_guard import check_variant
 from app.pricing import fx, kernel
 
 ZONE = ZoneInfo("Asia/Shanghai")
+_PRICE_TYPES = ("official", "guest_display", "reference")
 
 
 def norm(text):
@@ -184,6 +185,11 @@ def snapshot(db, sid, t, revoked=()):
 
 
 def _stage(db, source, row, t, unchanged, pending, counts=None):
+    price_type = row.get("price_type") or source.price_type
+    if price_type not in _PRICE_TYPES:
+        raise ValueError("Invalid quote price type")
+    # A row may narrow the source's trust, never promote it.
+    price_type = max(source.price_type, price_type, key=_PRICE_TYPES.index)
     verified = min(t, row.get("source_timestamp") or t)
     product = match(source.key, row)
     title_fields = (
@@ -408,6 +414,7 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     if (
         credential
         or "reference" in flags
+        or price_type == "reference"
         or not kernel.trusted(source)
         or not url.startswith("https://")
     ):
@@ -418,7 +425,7 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
     values = dict(
         **key,
         trust_tier=source.trust_tier,
-        price_type=source.price_type,
+        price_type=price_type,
         merchant_name=row.get("merchant_name") or source.name,
         delivery=delivery,
         warranty_days=warranty,
