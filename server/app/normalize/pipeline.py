@@ -22,6 +22,7 @@ from app.core.schema import (
     spu_daily_stats,
 )
 from app.core.security import digest as private_digest
+from app.normalize import tier_history
 from app.normalize.card_terms import (
     IMPLICIT_MONTH,
     MONTH_PLAN_TITLES,
@@ -33,9 +34,16 @@ from app.normalize.card_terms import (
     explicit_month_plan,
 )
 from app.normalize.guest_evidence import REVIEW_FLAG, eligible
+from app.normalize.offer_links import purchase_link
 from app.normalize.policy import anchors, collection_source, market_rows
 from app.normalize.privacy import clean_offer, strip_controls
-from app.normalize.risk_tiers import annotate, classify, mark_anomaly, restricted_terms
+from app.normalize.risk_tiers import (
+    annotate,
+    classify,
+    mark_anomaly,
+    restricted_terms,
+    tier1_deviation,
+)
 from app.normalize.title_risk import has_credential_title, short_or_trial
 from app.normalize.variant_guard import check_variant
 from app.pricing import fx, kernel
@@ -132,7 +140,7 @@ def digest(row):
     ).hexdigest()
 
 
-def rankable(rows, t, risk="normal"):
+def rankable(rows, t, risk="normal", *, tier1_only=False):
     candidates = [
         kernel.Quote(
             q.total_cents,
@@ -146,23 +154,32 @@ def rankable(rows, t, risk="normal"):
             risk_level=risk,
             trust_tier=q.trust_tier,
             price_type=q.price_type,
+            tier=getattr(q, "tier", None),
         )
         for q in rows
+        if not tier1_only or q.risk_level == "green"
     ]
-    return kernel.filter_rankable(candidates, t)
+    return kernel.filter_rankable(candidates, t, tier1_only=tier1_only)
+
+
+def _record_green_day(db, sid, day, rows, t, risk, revoked):
+    green = rankable(
+        (q for q in rows if purchase_link(q, risk)), t, risk, tier1_only=True
+    )
+    tier_history.record(db, sid, day, [q.total_cents for q in green], revoked)
 
 
 def snapshot(db, sid, t, revoked=()):
     risk = db.scalar(select(spu.c.risk_level).where(spu.c.id == sid))
-    valid = rankable(
-        db.execute(
-            market_rows(quotes).where(quotes.c.spu_id == sid, quotes.c.verified_at <= t)
-        ),
-        t,
-        risk,
+    rows = db.execute(
+        market_rows(quotes).where(quotes.c.spu_id == sid, quotes.c.verified_at <= t)
     )
-    prices = [v.total_cents for v in valid]
     day = datetime.fromtimestamp(t, ZONE).date().isoformat()
+    if settings.enable_tier1_whitelist:
+        rows = list(rows)
+        _record_green_day(db, sid, day, rows, t, risk, revoked)
+    # The old statistics remain separate and valid if the rollout is disabled.
+    prices = [v.total_cents for v in rankable(rows, t, risk)]
     stats = spu_daily_stats.c
     old = db.scalar(
         select(stats.lowest_cents).where(stats.spu_id == sid, stats.date == day)
@@ -546,13 +563,44 @@ def product_keys(product):
     }
 
 
+def _verifiable_official_amount(row):
+    # fx.convert marks the fiat conversion, not the underlying first-party
+    # list price, as estimated. Require valid conversion provenance and
+    # reproduce the rounded amount from the stored rate and minor units.
+    if row.price_minor <= 0:
+        return False
+    if row.currency == "CNY":
+        return not row.is_estimated and row.price_cny_cents == row.price_minor
+    return (
+        row.currency == "USD"
+        and row.is_estimated
+        and row.fx_rate is not None
+        and row.fx_rate.is_finite()
+        and row.fx_rate > 0
+        and fx.to_cny_minor(row.price_minor, row.currency, row.fx_rate)
+        == row.price_cny_cents
+    )
+
+
 def _settle(db, product, t, pending):
     """Evaluate peers after the complete batch, before any history or stats write."""
     sid = product["id"]
     c = official_prices.c
     anchor_rows = db.execute(
         anchors(t)
-        .add_columns(sources.c.trust_tier)
+        .add_columns(
+            sources.c.trust_tier,
+            sources.c.key.label("source_key"),
+            sources.c.enabled,
+            c.source_id,
+            c.product_key,
+            c.is_estimated,
+            c.region,
+            c.channel,
+            c.currency,
+            c.price_minor,
+            c.fx_rate,
+        )
         .where(
             c.channel.in_(("official", "app_store")),
             c.product_key.in_(product_keys(product)),
@@ -592,8 +640,46 @@ def _settle(db, product, t, pending):
             else q.spec_fingerprint
         )
 
+    strict = settings.enable_tier1_whitelist
+    # Subscription official_plans() persists its actual prices in
+    # official_prices, not quotes. Prove direct provenance and reuse the
+    # observation/FX age bounds already imposed by policy.anchors().
+    official_witnesses = (
+        [
+            (a.source_id, a.price_cny_cents)
+            for a in anchor_rows
+            if a.trust_tier == "T1"
+            and a.product_key == product["key"]
+            and (site := registry.OFFICIAL_SITES.get(a.source_key)) is not None
+            and (a.region, a.channel, a.currency)
+            == (site.region, site.channel, site.currency)
+            and a.enabled
+            and _verifiable_official_amount(a)
+        ]
+        if strict
+        else ()
+    )
+    witnesses = (
+        [
+            r
+            for r in db.execute(
+                market_rows(quotes).where(
+                    quotes.c.spu_id == sid,
+                    quotes.c.tier == "tier1",
+                    quotes.c.risk_level == "green",
+                    quotes.c.verified_at > t - 7 * 86400,
+                    quotes.c.verified_at <= t,
+                )
+            )
+            if purchase_link(r, product["risk_level"])
+            and rankable([r], r.verified_at, product["risk_level"], tier1_only=True)
+        ]
+        if strict
+        else ()
+    )
     groups = defaultdict(list)
     revoked = defaultdict(set)
+    strict_revoked = defaultdict(set)
     for q in rows:
         if q.spec_match != "nonstandard" and "nonstandard" not in q.risk_flags:
             continue
@@ -616,22 +702,39 @@ def _settle(db, product, t, pending):
             and (REVIEW_FLAG not in r.risk_flags or REVIEW_FLAG in q.risk_flags)
         ]
         flags = kernel.price_flags(q.total_cents, anchor_for(q), peers)
-        if flags:
-            # Keep T2 fallback and peer-based legacy safeguards, but never
-            # mislabel them as a T1 official price or a historical median.
-            tier1_prices = [
-                r.total_cents
-                for r in groups[group(q)]
-                if r.source_id != q.source_id
-                and r.tier == "tier1"
-                and r.verified_at > t - 7 * 86400
-                and (not r.ai_reviewed or q.ai_reviewed)
-            ]
-            evidence = mark_anomaly(
-                q,
-                anchor=t1 or (kernel.middle(tier1_prices) if tier1_prices else None),
-                basis="official_t1" if t1 else "tier1_median_7d",
+        basis = (
+            tier1_deviation(
+                q, witnesses, now=t, group=group, official_prices=official_witnesses
             )
+            if strict
+            else None
+        )
+        if flags:
+            if strict:
+                # Retain the existing outlier quarantine, without suggesting
+                # a measured tier1 anomaly where the evidence is insufficient.
+                if basis is not None:
+                    evidence = mark_anomaly(q, **basis)
+                else:
+                    evidence = {"price_anomaly_pct": None, "price_anchor_source": None}
+                    if q.delivery == "unknown":
+                        evidence["source_url"] = None
+            else:
+                # Preserve the 0007 shadow classifier and exposed behavior until opt-in.
+                tier1_prices = [
+                    r.total_cents
+                    for r in groups[group(q)]
+                    if r.source_id != q.source_id
+                    and r.tier == "tier1"
+                    and r.verified_at > t - 7 * 86400
+                    and (not r.ai_reviewed or q.ai_reviewed)
+                ]
+                evidence = mark_anomaly(
+                    q,
+                    anchor=t1
+                    or (kernel.middle(tier1_prices) if tier1_prices else None),
+                    basis="official_t1" if t1 else "tier1_median_7d",
+                )
             baseline = q.baseline_cents
             if old and old.total_cents == q.total_cents and not old.is_outlier:
                 end = datetime.fromtimestamp(old.verified_at, ZONE).replace(
@@ -639,7 +742,7 @@ def _settle(db, product, t, pending):
                 )
                 revoked[min(t, int(end.timestamp()))].add(q.total_cents)
                 baseline = None
-            db.execute(
+            stmt = (
                 update(quotes)
                 .where(quotes.c.id == q.id)
                 .values(
@@ -649,7 +752,36 @@ def _settle(db, product, t, pending):
                     **evidence,
                 )
             )
+            if basis is not None:
+                tier_history.record_anomaly(
+                    db, db.execute(stmt.returning(quotes)).one()
+                )
+            else:
+                db.execute(stmt)
             continue
+        if basis is not None:
+            if old and old.tier == "tier1" and old.total_cents == q.total_cents:
+                end = datetime.fromtimestamp(old.verified_at, ZONE).replace(
+                    hour=23, minute=59, second=59
+                )
+                strict_revoked[min(t, int(end.timestamp()))].add(q.total_cents)
+            # A qualified seven-day witness may no longer be a live legacy peer.
+            # Mark only the additive tier evidence; never forge legacy risk_flags.
+            evidence = mark_anomaly(q, **basis)
+            if q.tier != "tier1":
+                # Keep existing reference tiers and link behavior for rollback;
+                # an already nonranked row gets only the measured evidence.
+                evidence = {
+                    field: evidence[field]
+                    for field in ("price_anchor_source", "price_anomaly_pct")
+                }
+            changed = db.execute(
+                update(quotes)
+                .where(quotes.c.id == q.id)
+                .values(**evidence)
+                .returning(quotes)
+            ).one()
+            tier_history.record_anomaly(db, changed)
         if key not in pending:
             continue
         if q.total_cents != q.baseline_cents:
@@ -677,6 +809,16 @@ def _settle(db, product, t, pending):
     # preserving other SPUs and the raw evidence behind a revoked observation.
     for at, prices in revoked.items():
         snapshot(db, sid, at, prices)
+    # A late seven-day witness invalidates only the qualified low; rebuilding
+    # legacy stats here would contaminate flag-off behavior in the other direction.
+    for at, prices in strict_revoked.items():
+        day = datetime.fromtimestamp(at, ZONE).date().isoformat()
+        data = db.execute(
+            market_rows(quotes).where(
+                quotes.c.spu_id == sid, quotes.c.verified_at <= at
+            )
+        )
+        _record_green_day(db, sid, day, data, at, product["risk_level"], prices)
     return bool(revoked)
 
 
