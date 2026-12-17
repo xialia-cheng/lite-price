@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSortMode
 import com.example.data.model.OfferSummary
+import com.example.data.model.offerCategoryKey
 import com.example.data.model.RelaySite
 import com.example.data.repository.PriceRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -106,10 +107,8 @@ internal fun List<OfferSummary>.matching(
         val inCategory = when (category) {
             "全部", "风险观察" -> true // The risk feed is loaded separately.
             "★ 收藏" -> offer.isFavorite
-            "会员订阅" -> offer.category == "会员订阅" || offer.category == "生活会员" || offer.category == "生活"
-            "网盘" -> offer.category == "网盘" || offer.category == "网盘会员"
             "影音办公" -> offer.category == "影音" || offer.category == "办公" // Home shortcut
-            else -> offer.category == category
+            else -> offer.category.offerCategoryKey() == category.offerCategoryKey()
         }
         inCategory && (term.isEmpty() ||
             offer.title.compactSearch().contains(term) ||
@@ -212,7 +211,8 @@ class CompareViewModel(
         var awaitingRelays = true
         launch {
             filterFlow.map { filter ->
-                if (filter.category == "风险观察") filter else filter.copy(category = "全部")
+                if (filter.category == "风险观察" || filter.requiresQuoteDetails) filter
+                else filter.copy(category = "全部")
             }.distinctUntilChanged()
                 .flatMapLatest { filter ->
                     priceRepository.observeOffers("", filter).results().map { filter to it }
@@ -296,6 +296,32 @@ class CompareViewModel(
 
     fun collapseFilterDrawer() {
         _uiState.update { it.copy(isFilterDrawerExpanded = false) }
+    }
+
+    fun openCategoryFromHome(category: String) {
+        val defaults = OfferFilterState(category = category)
+        _uiState.update {
+            it.copy(
+                selectedTabIndex = 0,
+                searchQuery = "",
+                favoritesOnly = false,
+                isFilterDrawerExpanded = false,
+                filter = defaults,
+            ).withVisibleOffers()
+        }
+        filterFlow.value = defaults
+    }
+
+    fun openRelayTabFromHome() {
+        _uiState.update {
+            it.copy(
+                selectedTabIndex = 1,
+                isFilterDrawerExpanded = false,
+                relaySearchQuery = "",
+                relayQuickFilter = RelayQuickFilter.ALL,
+                relaySites = rawRelaySites.matchingRelays("", RelayQuickFilter.ALL),
+            )
+        }
     }
 
     fun selectCategory(category: String) {

@@ -655,10 +655,50 @@ class RemoteMarketTest {
         }
     }
 
+    @Test fun categoryAliasesNarrowTheDetailRequestsBeforeResolving() = runTest {
+        val categories = listOf("subscription", "member", "storage", "office", "games")
+        val products = categories.mapIndexed { index, category ->
+            card.replace("\"id\":7", "\"id\":${index + 1}").replace("subscription", category)
+        }
+        val aliases = mapOf(
+            "AI 订阅" to 1, "AI订阅" to 1,
+            "生活会员" to 2, "生活" to 2, "会员订阅" to 2,
+            "网盘会员" to 3, "网盘" to 3,
+        )
+        aliases.forEach { (name, target) ->
+            val requested = mutableListOf<Int>()
+            val market = RemoteMarket(LiteApi(root, ApiTransport { request ->
+                when (val path = request.url.removePrefix(root)) {
+                    "/v1/favorites" -> ApiResponse(200, """{"items":[]}""")
+                    "/v1/deals" -> ApiResponse(200, """{"items":[${products.joinToString()}]}""")
+                    else -> {
+                        val id = path.removePrefix("/v1/spu/").toInt()
+                        requested.add(id)
+                        ApiResponse(200, detail(product = products[id - 1]).replace("\"spu_id\":7", "\"spu_id\":$id"))
+                    }
+                }
+            })) { now }
+            val filter = OfferFilterState(category = name)
+            assertEquals(name, target.toString(), market.offers("", filter).single().spuId)
+            assertTrue(requested.isEmpty())
+            assertEquals(name, target.toString(), market.offers("", filter.copy(maxBudget = 12.0)).single().spuId)
+            assertEquals(name, listOf(target), requested)
+        }
+    }
+
+    @Test fun missingFieldOnALaterPageAlsoRequiresDetailsForTheFirstPage() = runTest {
+        val later = deal.replace("\"id\":7", "\"id\":8")
+        assertFalse(later.contains("has_link_offer"))
+        assertMixedPageFallback(later)
+    }
+
     @Test fun legacyMarkerOnALaterPageFallsBackForTheWholeResult() = runTest {
+        assertMixedPageFallback(card.replace("\"id\":7", "\"id\":8")
+            .replace("\"has_link_offer\":true", "\"has_link_offer\":null"))
+    }
+
+    private suspend fun assertMixedPageFallback(later: String) {
         val requested = mutableSetOf<Int>()
-        val later = card.replace("\"id\":7", "\"id\":8")
-            .replace("\"has_link_offer\":true", "\"has_link_offer\":null")
         val market = RemoteMarket(LiteApi(root, ApiTransport { request ->
             when (val path = request.url.removePrefix(root)) {
                 "/v1/favorites" -> ApiResponse(200, """{"items":[]}""")

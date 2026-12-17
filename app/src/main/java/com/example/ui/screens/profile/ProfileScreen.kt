@@ -89,6 +89,7 @@ import com.example.ui.components.IconBadgeCircle
 import com.example.ui.components.PriceNumberText
 import com.example.ui.components.StatusCapsule
 import com.example.ui.components.ThemedGlassSnackbarHost
+import com.example.ui.screens.auth.ConfirmLocalDemoDialog
 import com.example.ui.theme.Accent
 import com.example.ui.theme.AppThemeTokens
 import com.example.viewmodel.ProfileViewModel
@@ -105,6 +106,7 @@ fun ProfileScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
+    var confirmLocalDemo by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showKeyDialog by remember { mutableStateOf(false) }
     var editingKey by remember { mutableStateOf<LocalRelayKey?>(null) }
@@ -438,7 +440,10 @@ fun ProfileScreen(
                                         containerColor = tokens.iconBadgeBg,
                                         contentColor = tokens.iconBadgeTint,
                                         enabled = !uiState.isSavingConfig,
-                                        onClick = viewModel::saveRemoteBaseUrl,
+                                        onClick = {
+                                            if (uiState.remoteBaseUrlInput.isBlank()) confirmLocalDemo = true
+                                            else viewModel.saveRemoteBaseUrl()
+                                        },
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("profile_save_url_button"),
@@ -456,7 +461,7 @@ fun ProfileScreen(
                                 ) {
                                     TextButton(
                                         shape = RoundedCornerShape(10.dp),
-                                        onClick = viewModel::resetDefaultBaseUrl,
+                                        onClick = { confirmLocalDemo = true },
                                         enabled = !uiState.isSavingConfig,
                                         modifier = Modifier.testTag("profile_reset_url_button"),
                                     ) {
@@ -608,6 +613,16 @@ fun ProfileScreen(
                     }
             }
         }
+    }
+
+    if (confirmLocalDemo) {
+        ConfirmLocalDemoDialog(
+            onConfirm = {
+                confirmLocalDemo = false
+                viewModel.resetDefaultBaseUrl()
+            },
+            onDismiss = { confirmLocalDemo = false },
+        )
     }
 
     if (showChangePasswordDialog) {

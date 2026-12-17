@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.PriceCheck
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -200,6 +201,21 @@ private fun SoftInputField(
 }
 
 @Composable
+internal fun ConfirmLocalDemoDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("切换到本地演示？") },
+        text = { Text("将清空服务地址并退出远程账号。演示数据仅保存在本机，重新连接需要再次登录。") },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag("confirm_local_demo")) {
+                Text("确认切换")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
 fun LoginScreen(
     viewModel: AuthViewModel,
     onLoginSuccess: () -> Unit,
@@ -212,7 +228,8 @@ fun LoginScreen(
 
     val demo = viewModel.isDemo
     var email by rememberSaveable(demo) { mutableStateOf(if (demo) "lin@example.com" else "") }
-    var password by remember(demo) { mutableStateOf(if (demo) "Pass1234" else "") }
+    val initialPassword = if (demo) "Pass1234" else ""
+    var password by remember(demo) { mutableStateOf(initialPassword) }
     var passwordVisible by remember(demo) { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -273,7 +290,7 @@ fun LoginScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "账号登录",
+                                text = if (demo) "本地演示" else "账号登录",
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleLarge,
                                 color = tokens.primaryText,
@@ -281,7 +298,7 @@ fun LoginScreen(
                             if (onConfigureServer != null) {
                                 TextButton(
                                     onClick = {
-                                        password = ""
+                                        password = initialPassword
                                         passwordVisible = false
                                         onConfigureServer()
                                     },
@@ -291,11 +308,18 @@ fun LoginScreen(
                             }
                         }
 
+                        if (demo) {
+                            Text(
+                                text = "尚未配置服务器。使用真实账号前，请先打开服务器设置。演示模式不需要真实密码。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.secondaryText,
+                            )
+                        }
                         SoftInputField(
                             value = email,
                             onValueChange = { email = it },
                             label = "邮箱地址",
-                            placeholder = "lin@example.com",
+                            placeholder = if (viewModel.isDemo) "lin@example.com" else "请输入邮箱地址",
                             leadingIcon = Icons.Rounded.Email,
                             keyboardType = KeyboardType.Email,
                             testTag = "login_email_input",
@@ -312,7 +336,7 @@ fun LoginScreen(
                             passwordVisible = passwordVisible,
                             onTogglePassword = { passwordVisible = !passwordVisible },
                             testTag = "login_password_input",
-                            onDone = { viewModel.login(email, password, onLoginSuccess) },
+                            onDone = if (demo) null else ({ viewModel.login(email, password, onLoginSuccess) }),
                         )
 
                         if (uiState.errorMessage != null) {
@@ -326,7 +350,11 @@ fun LoginScreen(
                         Spacer(modifier = Modifier.height(2.dp))
 
                         ElectricBluePillButton(
-                            text = if (uiState.isSubmitting) "正在验证会话..." else "登录",
+                            text = when {
+                                uiState.isSubmitting -> "正在验证会话..."
+                                demo -> "进入演示模式"
+                                else -> "登录"
+                            },
                             onClick = { viewModel.login(email, password, onLoginSuccess) },
                             isSubmitting = uiState.isSubmitting,
                             modifier = Modifier.fillMaxWidth(),
@@ -459,7 +487,8 @@ fun RegisterScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatusCapsule(
                             maxLines = 3,
-                            text = "先填写邮箱和邀请码，注册成功后才会消耗邀请次数。",
+                            text = if (viewModel.isDemo) "仅在本地演示注册流程，请勿填写真实密码。"
+                            else "先填写邮箱和邀请码，注册成功后才会消耗邀请次数。",
                             tone = CapsuleTone.AMBER,
                             leadingIcon = Icons.Rounded.ConfirmationNumber,
                         )
@@ -473,7 +502,7 @@ fun RegisterScreen(
                             },
                             enabled = !uiState.isSubmitting,
                             label = "注册邮箱",
-                            placeholder = "name@example.com",
+                            placeholder = if (viewModel.isDemo) "name@example.com" else "请输入邮箱地址",
                             leadingIcon = Icons.Rounded.Email,
                             keyboardType = KeyboardType.Email,
                             testTag = "register_email_input",
@@ -488,7 +517,7 @@ fun RegisterScreen(
                             },
                             enabled = !uiState.isSubmitting,
                             label = "邀请码（必填）",
-                            placeholder = "如 INV-2026-ALPHA",
+                            placeholder = if (viewModel.isDemo) "如 INV-2026-ALPHA" else "请输入收到的邀请码",
                             leadingIcon = Icons.Rounded.ConfirmationNumber,
                             testTag = "register_invite_code_input",
                         )
@@ -551,7 +580,7 @@ fun RegisterScreen(
                             passwordVisible = passwordVisible,
                             onTogglePassword = { passwordVisible = !passwordVisible },
                             testTag = "register_confirm_password_input",
-                            onDone = submit,
+                            onDone = if (viewModel.isDemo) null else submit,
                         )
 
                         if (uiState.errorMessage != null) {
@@ -563,7 +592,11 @@ fun RegisterScreen(
                         }
 
                         ElectricBluePillButton(
-                            text = if (registering) "正在注册..." else "提交注册并进入",
+                            text = when {
+                                registering -> "正在注册..."
+                                viewModel.isDemo -> "注册并进入演示模式"
+                                else -> "提交注册并进入"
+                            },
                             onClick = submit,
                             enabled = !uiState.isSendingRegisterCode,
                             isSubmitting = registering,
@@ -656,7 +689,7 @@ fun ResetPasswordScreen(
                             value = email,
                             onValueChange = { email = it },
                             label = "绑定邮箱",
-                            placeholder = "lin@example.com",
+                            placeholder = if (viewModel.isDemo) "lin@example.com" else "请输入邮箱地址",
                             leadingIcon = Icons.Rounded.Email,
                             keyboardType = KeyboardType.Email,
                             testTag = "reset_email_input",
@@ -704,7 +737,7 @@ fun ResetPasswordScreen(
 
                         SoftInputField(
                             value = code,
-                            onValueChange = { if (it.length <= 6) code = it },
+                            onValueChange = { code = it.filter { c -> c in '0'..'9' }.take(6) },
                             label = "6 位数字验证码",
                             placeholder = "请输入邮件中的 6 位验证码",
                             leadingIcon = Icons.Rounded.Pin,
