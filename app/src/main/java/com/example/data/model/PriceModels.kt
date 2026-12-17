@@ -22,6 +22,11 @@ data class OfferFilterState(
     @SerialName("category")
     val category: String = "全部",
 ) {
+    // These filters can change the winning quote, so narrow the category before loading details.
+    internal val requiresQuoteDetails: Boolean
+        get() = (deliveryType != null && deliveryType != "全部") || onlyVerified24h ||
+            minWarrantyDays != 0 || maxBudget != null
+
     val hasActiveDrawerFilters: Boolean
         get() = deliveryType != null ||
             sortMode != OfferSortMode.TRUSTED_DEFAULT ||
@@ -42,6 +47,13 @@ data class OfferFilterState(
             maxBudget != null,
             category != "全部",
         ).count { it }
+}
+
+internal fun String.offerCategoryKey(): String = when (this) {
+    "会员订阅", "生活会员", "生活" -> "member"
+    "网盘会员", "网盘" -> "storage"
+    "AI订阅", "AI 订阅" -> "subscription"
+    else -> this
 }
 
 @Serializable

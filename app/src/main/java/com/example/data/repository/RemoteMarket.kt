@@ -6,6 +6,7 @@ import com.example.data.model.OfferDetail
 import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSortMode
 import com.example.data.model.OfferSummary
+import com.example.data.model.offerCategoryKey
 import com.example.data.model.OfficialPriceBenchmark
 import com.example.data.model.PriceHistorySeries
 import com.example.data.model.PurchasedOrderItem
@@ -189,7 +190,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
                     "风险观察", "全部" -> true
                     "★ 收藏" -> row.id.toString() in selected
                     "影音办公" -> row.category in setOf("media", "office")
-                    else -> filter.category == row.categoryName
+                    else -> filter.category.offerCategoryKey() == row.category || filter.category == row.categoryName
                 }
         }
         fun include(item: OfferSummary): Boolean = if (observation) item.riskLevel == RiskLevel.HIGH
@@ -197,9 +198,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
                 (!filter.hideNonStandard || !item.referenceOnly)
 
         // A filter may select a different seller, so never test it against just the best offer.
-        val direct = !observation && (filter.deliveryType == null || filter.deliveryType == "全部") &&
-            !filter.onlyVerified24h && filter.minWarrantyDays == 0 && filter.maxBudget == null &&
-            standard.all { it.hasLinkOffer != null }
+        val direct = !observation && !filter.requiresQuoteDetails && standard.all { it.hasLinkOffer != null }
         val summaries = if (direct) {
             val timestamp = now()
             matches.distinctBy { it.id }.mapNotNull { row ->
@@ -354,7 +353,7 @@ internal class RemoteMarket(val api: LiteApi, private val now: () -> Long) {
         (subscriptions.await() + modelPrices).distinctBy { it.id }
     }
 
-    fun lifeDeals() = try {
+    suspend fun lifeDeals() = try {
         api.get<PageDto<LifeDealDto>>("/v1/life-deals").items
             .mapNotNull { it.display() }.distinctBy { it.id }
     } catch (e: ServiceError) {

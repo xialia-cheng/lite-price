@@ -414,6 +414,22 @@ internal class SourceDto(
     )
 }
 
+// Match the full HTTPS article URL, including only the two narrowly allowed feed suffixes.
+// Do not normalize escaped paths, authorities, explicit ports or redirect slugs into valid links.
+private const val LIFE_SLUG = """(?!(?:ad|ads|go|jump|out|redirect|url|link)(?:/|\.))[a-z0-9][a-z0-9_-]{0,119}"""
+private val lifeArticles = listOf(
+    Regex("""https://www\.v2ex\.com/t/[1-9][0-9]{0,17}(?:#reply[0-9]+)?"""),
+    Regex("""https://new\.xianbao\.fun/[a-zA-Z0-9_-]{1,50}/[1-9][0-9]{0,17}\.html"""),
+    Regex("""https://xianbaoju\.com/p/[1-9][0-9]{0,15}"""),
+    Regex("""https://www\.kejimiaozai\.com/archives/[1-9][0-9]{0,12}"""),
+    Regex("""https://sspai\.com/post/[1-9][0-9]{0,12}"""),
+    Regex("""https://www\.appinn\.com/$LIFE_SLUG/"""),
+    Regex("""https://www\.iplaysoft\.com/(?:$LIFE_SLUG\.html|news/[1-9][0-9]{0,12})"""),
+    Regex("""https://www\.ghxi\.com/$LIFE_SLUG\.html"""),
+    Regex("""https://www\.ithome\.com/[0-9]{1,3}/[0-9]{3}/[0-9]{3}\.htm"""),
+    Regex("""https://www\.ifanr\.com/[1-9][0-9]{0,12}(?:\?utm_source=rss&utm_medium=rss&utm_campaign)?"""),
+)
+
 @Serializable
 internal class LifeDealDto(
     val id: String,
@@ -425,15 +441,7 @@ internal class LifeDealDto(
     fun display(): LifeDeal? {
         val link = validLink(url) ?: return null
         if (id.isBlank() || title.isBlank() || source.isBlank()) return null
-        // A discussion link, never a merchant, affiliate redirect or arbitrary deep link.
-        val uri = URI(link)
-        if (uri.port != -1 || uri.rawQuery != null || uri.rawFragment != null) return null
-        val article = when (uri.host) {
-            "www.v2ex.com" -> uri.rawPath.matches(Regex("/t/[1-9][0-9]{0,17}"))
-            "new.xianbao.fun" -> uri.rawPath.matches(Regex("/[a-zA-Z0-9_-]{1,50}/[1-9][0-9]{0,17}[.]html"))
-            else -> false
-        }
-        if (!article) return null
+        if (lifeArticles.none { it.matches(link) }) return null
         return LifeDeal(id, title, source, link, published?.takeIf { it in 1..253402300799L }?.date())
     }
 }

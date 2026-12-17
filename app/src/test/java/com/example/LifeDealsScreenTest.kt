@@ -85,7 +85,12 @@ class LifeDealsScreenTest {
         compose.onNodeWithText("查看原站 · www.v2ex.com").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(2, calls)
-            assertNull(model.uiState.value.errorMessage)
+            assertNull(model.uiState.value.watchlistError)
+            assertNull(model.uiState.value.offersError)
+            assertNull(model.uiState.value.historyError)
+            assertNull(model.uiState.value.benchmarksError)
+            assertNull(model.uiState.value.ordersError)
+            assertNull(model.uiState.value.sourcesError)
         }
     }
 }

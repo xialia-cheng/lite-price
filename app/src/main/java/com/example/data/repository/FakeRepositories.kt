@@ -6,6 +6,7 @@ import com.example.data.model.OfferDetail
 import com.example.data.model.OfferFilterState
 import com.example.data.model.OfferSortMode
 import com.example.data.model.OfferSummary
+import com.example.data.model.offerCategoryKey
 import com.example.data.model.OfficialPriceBenchmark
 import com.example.data.model.PriceHistoryPoint
 import com.example.data.model.PriceHistorySeries
@@ -35,14 +36,7 @@ import kotlinx.coroutines.flow.update
 
 class FakeAuthRepository : AuthRepository {
 
-    private val _currentUser = MutableStateFlow<UserAccount?>(
-        UserAccount(
-            email = "lin@example.com",
-            role = "user",
-            sessionDaysRemaining = 29,
-            tokenIssuedAt = "2026-12-12 21:15",
-        ),
-    )
+    private val _currentUser = MutableStateFlow<UserAccount?>(null)
     override val currentUser: StateFlow<UserAccount?> = _currentUser.asStateFlow()
 
     private var storedPassword: String = "Pass1234"
@@ -253,9 +247,8 @@ class FakePriceRepository : PriceRepository {
                 val matchesCategory = when (filter.category) {
                     "全部" -> true
                     "★ 收藏" -> offer.isFavorite
-                    "网盘" -> offer.category.startsWith("网盘")
                     "影音办公" -> offer.category in listOf("影音", "办公")
-                    else -> offer.category == filter.category
+                    else -> offer.category.offerCategoryKey() == filter.category.offerCategoryKey()
                 }
                 if (!matchesQuery || !matchesCategory ||
                     (filter.hideNonStandard && offer.isNonStandard) ||

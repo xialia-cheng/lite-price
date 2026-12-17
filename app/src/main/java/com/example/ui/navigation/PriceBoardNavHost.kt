@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CardMembership
 import androidx.compose.material.icons.rounded.CompareArrows
@@ -35,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -47,11 +50,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.model.QuickTabId
+import com.example.data.repository.AppConfigRepository
 import com.example.data.repository.ServerScope
 import com.example.di.AppContainer
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.FloatingGlassDock
+import com.example.ui.screens.auth.ConfirmLocalDemoDialog
 import com.example.ui.screens.auth.LoginScreen
 import com.example.ui.screens.auth.RegisterScreen
 import com.example.ui.screens.auth.ResetPasswordScreen
@@ -151,42 +156,62 @@ private fun SignInGraph(appContainer: AppContainer) {
             }
         }
     }
-    if (configure) {
-        val settings = appContainer.appConfigRepository
-        val jobs = rememberCoroutineScope()
-        var address by remember { mutableStateOf(settings.getRemoteBaseUrl()) }
-        var error by remember { mutableStateOf<String?>(null) }
-        var saving by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { if (!saving) configure = false },
-            title = { Text("服务地址") },
-            text = {
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it; error = null },
-                    label = { Text("HTTPS BaseURL") },
-                    supportingText = { Text(error ?: "留空保存可返回本地演示") },
-                    isError = error != null,
-                    singleLine = true,
-                    enabled = !saving,
-                )
-            },
-            confirmButton = {
-                TextButton(enabled = !saving, onClick = {
-                    saving = true
-                    jobs.launch {
-                        settings.saveRemoteBaseUrl(address)
-                            .onSuccess { configure = false }
-                            .onFailure { error = it.message ?: "无法保存服务地址" }
-                        saving = false
-                    }
-                }) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(enabled = !saving, onClick = { configure = false }) { Text("取消") }
-            },
-        )
+    if (configure) LoginServerDialog(appContainer.appConfigRepository) { configure = false }
+}
+
+@Composable
+internal fun LoginServerDialog(settings: AppConfigRepository, onClose: () -> Unit) {
+    val jobs = rememberCoroutineScope()
+    var address by remember { mutableStateOf(settings.getRemoteBaseUrl()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var confirmLocalDemo by remember { mutableStateOf(false) }
+
+    fun save() {
+        if (saving) return
+        saving = true
+        jobs.launch {
+            settings.saveRemoteBaseUrl(address)
+                .onSuccess { onClose() }
+                .onFailure { error = it.message ?: "无法保存服务地址" }
+            saving = false
+        }
     }
+
+    if (confirmLocalDemo) {
+        ConfirmLocalDemoDialog(
+            onConfirm = {
+                confirmLocalDemo = false
+                save()
+            },
+            onDismiss = { confirmLocalDemo = false },
+        )
+    } else AlertDialog(
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth(0.92f),
+        onDismissRequest = { if (!saving) onClose() },
+        title = { Text("服务地址") },
+        text = {
+            OutlinedTextField(
+                modifier = Modifier.fillMaxWidth().testTag("login_server_address_input"),
+                value = address,
+                onValueChange = { address = it; error = null },
+                label = { Text("HTTPS BaseURL") },
+                supportingText = { Text(error ?: "留空保存可返回本地演示") },
+                isError = error != null,
+                singleLine = true,
+                enabled = !saving,
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = !saving, onClick = {
+                if (address.isBlank()) confirmLocalDemo = true else save()
+            }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(enabled = !saving, onClick = { onClose() }) { Text("取消") }
+        },
+    )
 }
 
 @Composable
@@ -352,25 +377,22 @@ private fun SignedInBoard(appContainer: AppContainer, board: BoardModels) {
     fun openCategoryFromHome(target: HomeCategoryTarget) {
         when (target) {
             HomeCategoryTarget.AI_SUBSCRIPTION -> {
-                compareVm.selectTab(0)
-                compareVm.selectCategory("AI订阅")
+                compareVm.openCategoryFromHome("AI订阅")
                 switchToDockTab(AppRoutes.TAB_COMPARE, restoreTabState = false)
             }
 
             HomeCategoryTarget.CLOUD_DRIVE -> {
-                compareVm.selectTab(0)
-                compareVm.selectCategory("网盘")
+                compareVm.openCategoryFromHome("网盘")
                 switchToDockTab(AppRoutes.TAB_COMPARE, restoreTabState = false)
             }
 
             HomeCategoryTarget.MEDIA_OFFICE -> {
-                compareVm.selectTab(0)
-                compareVm.selectCategory("影音办公")
+                compareVm.openCategoryFromHome("影音办公")
                 switchToDockTab(AppRoutes.TAB_COMPARE, restoreTabState = false)
             }
 
             HomeCategoryTarget.RELAY_COMPUTE -> {
-                compareVm.selectTab(1)
+                compareVm.openRelayTabFromHome()
                 switchToDockTab(AppRoutes.TAB_COMPARE, restoreTabState = false)
             }
 

@@ -41,6 +41,39 @@ class ReferenceFeedsTest {
         assertTrue(demo.observeOfficialPriceBenchmarks().first().isNotEmpty())
     }
 
+    @Test fun articleAllowlistRequiresExactHostsPathsAndFeedSuffixes() {
+        fun accepted(url: String) = LifeDealDto("id", "公开活动", "来源", url).display()?.sourceUrl
+        val valid = listOf(
+            "https://xianbaoju.com/p/123",
+            "https://www.kejimiaozai.com/archives/42",
+            "https://sspai.com/post/71",
+            "https://www.appinn.com/free-app_2/",
+            "https://www.iplaysoft.com/app-sale.html",
+            "https://www.iplaysoft.com/news/1234",
+            "https://www.ghxi.com/office.html",
+            "https://www.ithome.com/0/123/456.htm",
+            "https://www.ifanr.com/10",
+            "https://www.ifanr.com/10?utm_source=rss&utm_medium=rss&utm_campaign",
+            "https://www.v2ex.com/t/2#reply101",
+        )
+        valid.forEach { url ->
+            assertEquals(url, url, accepted(url))
+            assertEquals(null, accepted(url.replace("https:", "http:")))
+            assertEquals(null, accepted(url.replace("https://", "https://evil.")))
+            assertEquals(null, accepted(url.replace("https://", "https://user@")))
+            assertEquals(null, accepted(url + "?next=redirect"))
+        }
+        listOf(
+            "https://xianbaoju.com/p/0", "https://sspai.com:443/post/1",
+            "https://sspai.com/post/12345678901234", "https://www.ghxi.com/redirect.html",
+            "https://www.appinn.com/go/", "https://www.appinn.com/%6fo/",
+            "https://www.iplaysoft.com/link.html", "https://www.iplaysoft.com/news/01",
+            "https://www.ithome.com/0/12/456.htm", "https://www.ifanr.com/1#reply42",
+            "https://www.ifanr.com/1?utm_source=rss&utm_medium=rss&utm_campaign=foo",
+            "https://www.v2ex.com/t/10#reply", "https://www.v2ex.com/t/10#other",
+        ).forEach { url -> assertEquals(url, null, accepted(url)) }
+    }
+
     @Test fun subscriptionUsdDoesNotBecomeYuanAndLegacyServersRetainModelPrices() = runBlocking {
         val subscription = """{"key":"sample","name":"Sample","region":"US","currency":"USD","period":"month",
             "price_cents":1999,"source_url":"https://prices.example.org/plan","note":"每月",
