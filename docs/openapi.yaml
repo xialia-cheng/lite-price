@@ -89,7 +89,8 @@ paths:
         default:
           $ref: '#/components/responses/Error'
         '400':
-          description: 验证码无效、已用或超次返回 invalid_register_code，过期返回 register_code_expired，邀请码无效返回 invalid_invite，参数错误返回 invalid_request
+          description: 验证码无效、已用或超次返回 invalid_register_code，过期返回 register_code_expired，邀请码无效返回
+            invalid_invite，参数错误返回 invalid_request
           content:
             application/json:
               schema:
@@ -1002,6 +1003,46 @@ paths:
         schema:
           type: string
           title: If-None-Match
+  /v1/benchmarks/reference:
+    get:
+      summary: 美韩官方订阅参考，原币及可核验的人民币折算（非可比报价）
+      operationId: get_v1_benchmarks_reference
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RegionalBenchmark'
+                title: Response Benchmark Reference V1 Benchmarks Reference Get
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+        '304':
+          description: 未变化
+        '429':
+          description: 请求过多
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-batch: 2
+      parameters:
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+          title: If-None-Match
   /v1/deals:
     get:
       summary: 默认排除高风险
@@ -1081,6 +1122,20 @@ paths:
           minimum: 1
           default: 50
           title: Limit
+      - name: include_tier2
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Tier2
+      - name: include_tier3
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Tier3
       - name: If-None-Match
         in: header
         required: false
@@ -1124,6 +1179,20 @@ paths:
         schema:
           type: integer
           title: Id
+      - name: include_tier2
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Tier2
+      - name: include_tier3
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Tier3
       - name: If-None-Match
         in: header
         required: false
@@ -1231,6 +1300,20 @@ paths:
           minimum: 1
           default: 50
           title: Limit
+      - name: include_tier2
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Tier2
+      - name: include_tier3
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Tier3
       - name: If-None-Match
         in: header
         required: false
@@ -2191,7 +2274,6 @@ components:
       - last_ok_at
       title: Source
     Quote:
-      type: object
       properties:
         trust_tier:
           type: string
@@ -2308,6 +2390,65 @@ components:
           - type: string
           - type: 'null'
           title: My Label
+        tier:
+          anyOf:
+          - type: string
+            enum:
+            - tier1
+            - tier2
+            - tier3
+          - type: 'null'
+          title: Tier
+        risk_level:
+          anyOf:
+          - type: string
+            enum:
+            - green
+            - yellow
+            - orange
+            - red
+          - type: 'null'
+          title: Risk Level
+        risk_notices:
+          anyOf:
+          - items:
+              type: string
+              enum:
+              - account_ownership
+              - fund_source
+              - duration_spec
+              - after_sales_delivery
+              - price_channel_anomaly
+            type: array
+          - type: 'null'
+          title: Risk Notices
+        price_anomaly_pct:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Price Anomaly Pct
+        price_anchor_source:
+          anyOf:
+          - type: string
+            enum:
+            - official_t1
+            - tier1_median_7d
+            - official_fx_krw
+          - type: 'null'
+          title: Price Anchor Source
+        front_chips:
+          anyOf:
+          - items:
+              type: string
+              enum:
+              - official
+              - direct
+              - cdk
+              - verified_shop
+            type: array
+          - type: 'null'
+          title: Front Chips
+      type: object
       required:
       - merchant_name
       - delivery
@@ -2375,7 +2516,6 @@ components:
       - points
       title: History
     Deal:
-      type: object
       properties:
         id:
           type: integer
@@ -2473,6 +2613,19 @@ components:
           type: boolean
           title: Has Link Offer
           default: false
+        front_chips:
+          anyOf:
+          - items:
+              type: string
+              enum:
+              - official
+              - direct
+              - cdk
+              - verified_shop
+            type: array
+          - type: 'null'
+          title: Front Chips
+      type: object
       required:
       - id
       - category_key
@@ -3321,3 +3474,84 @@ components:
       - items
       - next_cursor
       title: PageRaw
+    RegionalBenchmark:
+      properties:
+        key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Key
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        region:
+          anyOf:
+          - type: string
+            enum:
+            - US
+            - KR
+          - type: 'null'
+          title: Region
+        currency:
+          anyOf:
+          - type: string
+            enum:
+            - USD
+            - KRW
+          - type: 'null'
+          title: Currency
+        period:
+          type: string
+          const: month
+          title: Period
+          default: month
+        tax_basis:
+          anyOf:
+          - type: string
+            enum:
+            - pre_tax
+            - fx_included
+          - type: 'null'
+          title: Tax Basis
+        original_amount:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Original Amount
+        cny_equivalent:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Cny Equivalent
+        fx_rate:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Fx Rate
+        fx_date:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Fx Date
+        badge_label:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Badge Label
+        checked_on:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Checked On
+        source_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Url
+      type: object
+      title: RegionalBenchmark
+      description: A reference, not a buyable quote. Amounts are in major currency
+        units.

@@ -103,6 +103,7 @@ class Quote:
     is_bait: bool = False
     trust_tier: str = "T2"
     price_type: str = "official"
+    tier: str | None = None
 
 
 def trusted(row):
@@ -121,7 +122,7 @@ def price_flags(total, anchor=None, peers=()):
     return flags
 
 
-def filter_rankable(quotes, now):
+def filter_rankable(quotes, now, *, tier1_only=False):
     excluded = {
         "credential",
         "shared",
@@ -138,7 +139,8 @@ def filter_rankable(quotes, now):
     return [
         q
         for q in quotes
-        if trusted(q)
+        if (not tier1_only or q.tier == "tier1")
+        and trusted(q)
         and q.stock_status == "in_stock"
         and q.spec_match == "exact"
         and q.is_standard

@@ -2,8 +2,10 @@
 
 import json
 import re
+from collections import defaultdict
 from dataclasses import asdict, dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from statistics import median
 from typing import Literal
 
 from app.normalize.ai_review import normalize_title
@@ -171,6 +173,47 @@ def annotate(
     )
     if values["tier"] == "tier3":
         values["source_url"] = None
+
+
+def tier1_deviation(q, witnesses, *, now, group, official_prices=()):
+    """Return a verified anomaly basis, never a guessed reference.
+
+    Inputs are rankable observations with an explicit green tier1 at verification
+    (not legacy prices reclassified using today's source). One vote per independent
+    source in a seven-day window; three sources are required for a peer median.
+    A current T1 official anchor is stronger and does not require a peer quorum.
+    """
+    officials = [
+        cents for source_id, cents in official_prices if source_id != q.source_id
+    ]
+    peers = defaultdict(list)
+    for r in witnesses:
+        if (
+            r.source_id == q.source_id
+            or r.tier != "tier1"
+            or r.risk_level != "green"
+            or not now - 7 * 86400 < r.verified_at <= now
+            or r.total_cents <= 0
+            or (r.ai_reviewed and not q.ai_reviewed)
+        ):
+            continue
+        if (
+            r.trust_tier == "T1"
+            and r.price_type == "official"
+            and r.ttl_expires_at > now
+        ):
+            officials.append(r.total_cents)
+        if group(r) == group(q):
+            peers[r.source_id].append(Decimal(r.total_cents))
+    if officials:
+        anchor = min(officials)
+        if q.total_cents * 10 < anchor * 3:
+            return {"anchor": anchor, "basis": "official_t1"}
+    if len(peers) >= 3:
+        mid = median(median(prices) for prices in peers.values())
+        if q.total_cents * 10 <= mid * 7:
+            return {"anchor": mid, "basis": "tier1_median_7d"}
+    return None
 
 
 def mark_anomaly(q, *, anchor=None, basis=None):

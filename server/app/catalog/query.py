@@ -1,14 +1,14 @@
-import re
+import json
 from collections import defaultdict
 from datetime import datetime, timedelta
 from decimal import Decimal
-from ipaddress import IPv4Address, IPv6Address
 from statistics import median
-from typing import NamedTuple
+from typing import NamedTuple, get_args
 from urllib.parse import urlsplit
 
 from sqlalchemy import Row, func, select
 
+from app.core.config import settings
 from app.core.schema import (
     app_meta,
     merchant_notes,
@@ -20,8 +20,12 @@ from app.core.schema import (
     spu_daily_stats,
 )
 from app.core.security import error
+from app.normalize.offer_links import purchase_link
+from app.normalize.offer_links import valid_link as _valid_link
 from app.normalize.pipeline import ZONE, rankable
 from app.normalize.policy import anchors, market_rows
+from app.normalize.risk_tiers import Notice
+from app.normalize.tier_history import qualified_anomalies, qualified_history
 from app.pricing import kernel
 
 from . import models as m
@@ -38,6 +42,8 @@ def product(db, sid):
 
 
 def history_rows(db, sid):
+    if settings.enable_tier1_whitelist:
+        return qualified_history(db, [sid]).get(sid, ())
     c = spu_daily_stats.c
     return db.execute(
         select(spu_daily_stats)
@@ -72,7 +78,11 @@ def history(db, p, t, days, rows=None):
 def offers_stmt(t):
     return (
         market_rows(quotes)
-        .add_columns(sources.c.name.label("source_name"), sources.c.health)
+        .add_columns(
+            sources.c.name.label("source_name"),
+            sources.c.health,
+            sources.c.base_url.label("publisher_origin"),
+        )
         .where(
             quotes.c.verified_at > t - 30 * 86400,
             quotes.c.verified_at <= t,
@@ -90,45 +100,6 @@ def grouped(db, stmt):
     for row in db.execute(stmt):
         groups[row.spu_id].append(row)
     return groups
-
-
-# Match the Android detail mapper: a non-empty string alone does not make a
-# purchase link. Malformed URLs in old rows must not break an entire page.
-_BLOCKED = {
-    "high",
-    "high_risk",
-    "credential",
-    "credentials",
-    "shared",
-    "account",
-    "token",
-    "reference",
-}
-_BAD_URL = re.compile(r'[\s\x00-\x1f\x7f-\x9f<>"{}|\\^\x60]|%(?![0-9a-fA-F]{2})')
-_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?")
-
-
-def _valid_link(url):
-    if not url or not url.startswith("https://") or _BAD_URL.search(url):
-        return False
-    try:
-        parsed = urlsplit(url)
-        host = parsed.hostname
-        if not host or parsed.username is not None or parsed.port == 0:
-            return False
-        if "#" in parsed.fragment or "[" in parsed.path or "]" in parsed.path:
-            return False
-        # urlsplit validates bracketed IPv6. A malformed authority can
-        # otherwise have a hostname in Python but no java.net.URI.host.
-        if parsed.netloc.startswith("["):
-            IPv6Address(host)
-            return bool(re.fullmatch(r"\[[^\]]+\](?::[0-9]+)?", parsed.netloc))
-        labels = host.removesuffix(".").split(".")
-        if len(labels) > 1 and labels[-1][0:1].isdigit():
-            IPv4Address(host)
-        return all(_LABEL.fullmatch(label) for label in labels)
-    except ValueError:
-        return False
 
 
 def _quote_label(row):
@@ -149,6 +120,26 @@ class _CardQuote(NamedTuple):
     def order(self):
         # Health and unknown delivery are display warnings, not price filters.
         r = self.row
+        if settings.enable_tier1_whitelist:
+            if r.tier == "tier3":
+                # Group by the canonical primary notice. Never use price, even
+                # as a tiebreaker, to order an observation.
+                notices = _notices(r)
+                group = (
+                    _NOTICE_ORDER.index(notices[0]) if notices else len(_NOTICE_ORDER)
+                )
+                return (2, group, -r.verified_at, -r.id)
+            if self.ranked is None:
+                # A secondary reference is not an alternate price ranking.
+                return (1, -r.verified_at, -r.id)
+            return (
+                0,
+                r.total_cents,
+                0 if r.trust_tier == "T1" else 1 if r.price_type == "official" else 2,
+                {"direct": 0, "cdk": 1}.get(r.delivery, 2),
+                -r.verified_at,
+                -r.id,
+            )
         return (
             self.ranked is None,
             r.total_cents,
@@ -158,17 +149,73 @@ class _CardQuote(NamedTuple):
         )
 
 
+_NOTICE_ORDER = get_args(Notice)
+
+
+def _notices(r):
+    try:
+        stored = json.loads(r.risk_notices_json)
+    except (TypeError, ValueError):
+        return []
+    return [n for n in _NOTICE_ORDER if isinstance(stored, list) and n in stored]
+
+
+def _front_chips(card):
+    r = card.row
+    # Do not infer a verified merchant from guest claims or source health:
+    # only a current, eligible T1 official publisher linking to its own host.
+    first_party = (
+        r.trust_tier == "T1"
+        and r.price_type == "official"
+        and card.ranked is not None
+        and not card.degraded
+        and _valid_link(r.publisher_origin)
+        and urlsplit(r.publisher_origin).netloc.casefold()
+        == urlsplit(card.link).netloc.casefold()
+    )
+    candidates = (
+        ("official", r.price_type == "official" and kernel.trusted(r)),
+        ("direct", r.delivery == "direct"),
+        ("cdk", r.delivery == "cdk"),
+        ("verified_shop", first_party),
+    )
+    return [name for name, present in candidates if present][:2]
+
+
+def _visible(card, include_tier2, include_tier3):
+    if not settings.enable_tier1_whitelist:
+        return True
+    return (
+        card.ranked is not None
+        or (
+            include_tier2
+            and card.row.tier == "tier2"
+            and card.row.risk_level == "yellow"
+        )
+        or (
+            include_tier3
+            and card.row.tier == "tier3"
+            and card.row.risk_level in ("orange", "red")
+        )
+    )
+
+
+def current_tier1_cents(rows, t):
+    """Same link, eligibility and numeric minimum as the list and detail."""
+    return min(
+        (
+            c.row.total_cents
+            for c in _card_quotes(rows, t, "normal")
+            if c.ranked is not None
+        ),
+        default=None,
+    )
+
+
 def _card_quotes(rows, t, risk):
     for row in rows:
         trusted = kernel.trusted(row)
-        link = None
-        if (
-            risk == "normal"
-            and trusted
-            and not any(f.casefold() in _BLOCKED for f in row.risk_flags)
-            and _valid_link(row.source_url)
-        ):
-            link = row.source_url
+        link = purchase_link(row, risk)
         degraded = (
             not trusted
             or row.health != "healthy"
@@ -179,12 +226,20 @@ def _card_quotes(rows, t, risk):
         )
         # rankable projects a source row into a pricing value without an id;
         # retain the pair so two merchants at identical prices never mix fields.
-        ranked = rankable([row], t, risk) if link else []
+        ranked = (
+            rankable([row], t, risk, tier1_only=settings.enable_tier1_whitelist)
+            if link
+            else []
+        )
         yield _CardQuote(row, link, bool(degraded), ranked[0] if ranked else None)
 
 
-def deal(db, p, t, rows, past_rows=None):
-    cards = list(_card_quotes(rows, t, p.risk_level))
+def deal(db, p, t, rows, past_rows=None, *, include_tier2=False, include_tier3=False):
+    cards = [
+        card
+        for card in _card_quotes(rows, t, p.risk_level)
+        if _visible(card, include_tier2, include_tier3)
+    ]
     return _summary(
         p, t, cards, history_rows(db, p.id) if past_rows is None else past_rows
     )
@@ -223,10 +278,24 @@ def _summary(p, t, cards, past_rows):
         or any(not card.link for card in cards),
         daily_ratio=None if reference or p.risk_level == "high" else _daily_ratio(p),
         has_link_offer=best is not None,
+        front_chips=_front_chips(best)
+        if best and settings.enable_tier1_whitelist
+        else None,
     )
 
 
-def deals(db, t, category, q, sort, budget, section):
+def deals(
+    db,
+    t,
+    category,
+    q,
+    sort,
+    budget,
+    section,
+    *,
+    include_tier2=False,
+    include_tier3=False,
+):
     if sort not in (
         None,
         "price",
@@ -240,6 +309,7 @@ def deals(db, t, category, q, sort, budget, section):
     for _ in range(2):
         keys.update(r["key"] for r in CATEGORIES if r["parent_key"] in keys)
     out = []
+    reference_order = {}
     high = section == "high_risk"
     selected = select(spu).where(spu.c.status == "active")
     if not high:
@@ -257,7 +327,9 @@ def deals(db, t, category, q, sort, budget, section):
     quotes_by_id = grouped(db, offers_stmt(t).where(quotes.c.spu_id.in_(ids)))
     c = spu_daily_stats.c
     history_by_id = (
-        grouped(
+        qualified_history(db, [p.id for p in products])
+        if settings.enable_tier1_whitelist and not high
+        else grouped(
             db,
             select(spu_daily_stats)
             .where(c.spu_id.in_(ids), c.lowest_cents.is_not(None))
@@ -268,7 +340,21 @@ def deals(db, t, category, q, sort, budget, section):
     )
     for p in products:
         rows = quotes_by_id.get(p.id, ())
-        if high and p.risk_level == "normal":
+        if settings.enable_tier1_whitelist:
+            cards = [
+                c
+                for c in _card_quotes(rows, t, p.risk_level)
+                if _visible(c, include_tier2, include_tier3)
+                and (not high or c.row.tier == "tier3")
+            ]
+            if not cards:
+                continue
+            d = _summary(p, t, cards, history_by_id.get(p.id, ()))
+            if d.lowest_cents is None:
+                # Sort reference-only SPUs separately: an explicit request
+                # unlocks observations, never an alternative price ranking.
+                reference_order[p.id] = min(c.order for c in cards)
+        elif high and p.risk_level == "normal":
             # Older clients resolved the standard list to discover SPUs
             # whose only offers were observations. Retain those IDs here,
             # never their prices, and don't add expired or sold-out SPUs.
@@ -280,20 +366,28 @@ def deals(db, t, category, q, sort, budget, section):
             d = _summary(p, t, cards, ())
         else:
             d = deal(db, p, t, rows, history_by_id.get(p.id, ()))
-        if not high and d.lowest_cents is None:
+        if not settings.enable_tier1_whitelist and not high and d.lowest_cents is None:
             continue
         if budget is not None and (d.lowest_cents is None or d.lowest_cents > budget):
             continue
         out.append(d)
     field = "lowest_cents" if sort in (None, "price") else sort
-    return sorted(
-        out,
+    result = sorted(
+        (d for d in out if d.id not in reference_order),
         key=lambda d: (getattr(d, field) is None, getattr(d, field)),
         reverse=field == "channel_count",
     )
+    if reference_order:
+        result.extend(
+            sorted(
+                (d for d in out if d.id in reference_order),
+                key=lambda d: reference_order[d.id],
+            )
+        )
+    return result
 
 
-def detail(db, p, t, uid):
+def detail(db, p, t, uid, *, include_tier2=False, include_tier3=False):
     labels = dict(
         db.execute(
             select(merchant_notes.c.merchant_key, merchant_notes.c.label).where(
@@ -302,16 +396,49 @@ def detail(db, p, t, uid):
         ).all()
     )
     cards = sorted(
-        _card_quotes(offers(db, p, t), t, p.risk_level), key=lambda c: c.order
+        (
+            c
+            for c in _card_quotes(offers(db, p, t), t, p.risk_level)
+            if _visible(c, include_tier2, include_tier3)
+        ),
+        key=lambda c: c.order,
+    )
+    anomalies = (
+        qualified_anomalies(db, (card.row for card in cards))
+        if settings.enable_tier1_whitelist
+        else {}
     )
     output = []
     for card in cards:
         row = card.row
         fields = dict(row._mapping)
         flags = list(row.risk_flags)
+        if not settings.enable_tier1_whitelist:
+            for key in (
+                "tier",
+                "risk_level",
+                "price_anomaly_pct",
+                "price_anchor_source",
+            ):
+                fields.pop(key, None)
+        else:
+            anchor, pct = anomalies.get(row.id, (None, None))
+            fields.update(
+                risk_notices=_notices(row),
+                front_chips=_front_chips(card),
+                price_anchor_source=anchor,
+                price_anomaly_pct=pct,
+            )
+            # Compatibility is a presentation detail, never an input to
+            # annotate(): orange must not become red on subsequent runs.
+            marker = {"tier2": "reference", "tier3": "credential"}.get(row.tier)
+            if marker and marker not in flags:
+                flags.append(marker)
         if row.is_outlier:
             flags.append("outlier")
-        if not kernel.trusted(row):
+        if not kernel.trusted(row) and (
+            "reference" not in flags or not settings.enable_tier1_whitelist
+        ):
             # Existing clients recompute the minimum using link-bearing offers.
             # Expose references for inspection, without making them purchasable.
             flags.append("reference")
@@ -320,7 +447,8 @@ def detail(db, p, t, uid):
             currency="CNY",
             risk_flags=flags,
             fresh=row.ttl_expires_at > t,
-            degraded=card.degraded,
+            degraded=card.degraded
+            or (settings.enable_tier1_whitelist and row.tier != "tier1"),
             my_label=labels.get(row.merchant_key),
         )
         output.append(m.Quote(**fields))
@@ -333,8 +461,50 @@ def detail(db, p, t, uid):
     )
 
 
-def search(db, q, t):
+def search(db, q, t, *, include_tier2=False, include_tier3=False):
     found = []
+    entity_order = {}
+    if settings.enable_tier1_whitelist:
+        tiers = ["tier1"]
+        if include_tier2:
+            tiers.append("tier2")
+        if include_tier3:
+            tiers.append("tier3")
+        stmt = (
+            offers_stmt(t)
+            .join(spu, quotes.c.spu_id == spu.c.id)
+            .add_columns(
+                spu.c.name.label("product_name"), spu.c.risk_level.label("product_risk")
+            )
+            .where(spu.c.status == "active", quotes.c.tier.in_(tiers))
+        )
+        needle = q.casefold()
+        matches = {}
+        for r in db.execute(stmt):
+            if (
+                needle not in r.product_name.casefold()
+                and needle not in r.merchant_name.casefold()
+            ):
+                continue
+            card = next(_card_quotes([r], t, r.product_risk))
+            if _visible(card, include_tier2, include_tier3):
+                for kind, key, name in (
+                    ("spu", r.spu_id, r.product_name),
+                    ("merchant", r.merchant_key, r.merchant_name),
+                ):
+                    if needle in name.casefold():
+                        # A merchant/product can have many quotes. Keep the
+                        # strongest matching evidence, not the first DB row.
+                        identity = (kind, str(key))
+                        if (
+                            identity not in matches
+                            or (card.order, name) < matches[identity]
+                        ):
+                            matches[identity] = (card.order, name)
+        for (kind, key), (order, name) in matches.items():
+            candidate = (kind, key, name)
+            found.append(candidate)
+            entity_order[candidate] = order
     for kind, stmt in [
         (
             "spu",
@@ -361,12 +531,17 @@ def search(db, q, t):
             ),
         ),
     ]:
+        if settings.enable_tier1_whitelist and kind in {"spu", "merchant"}:
+            continue
         found.extend(
             (kind, str(k), n)
             for k, n in db.execute(stmt.distinct())
             if q.casefold() in n.casefold()
         )
-    return [m.Result(type=kind, key=k, name=n) for kind, k, n in sorted(set(found))]
+    # Independent model-directory results are not prices. Place them after
+    # primary matches, before opt-in references; preserve legacy order off.
+    ordered = sorted(set(found), key=lambda hit: (entity_order.get(hit, (1,)), hit))
+    return [m.Result(type=kind, key=k, name=n) for kind, k, n in ordered]
 
 
 def relay_rows(db, t, model=None, *, source_id=None):

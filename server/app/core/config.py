@@ -82,6 +82,7 @@ class Settings(BaseSettings):
     official_perplexity_enabled: bool = False
     ai_review_enabled: bool = False
     ai_shadow_enabled: bool = False
+    enable_tier1_whitelist: bool = False
     ai_api_base: str = Field(default="", repr=False)
     ai_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
     ai_model: str = ""
@@ -210,6 +211,7 @@ class Settings(BaseSettings):
     @field_validator(
         "ai_review_enabled",
         "ai_shadow_enabled",
+        "enable_tier1_whitelist",
         "ai_review_batch_size",
         "ai_review_timeout_s",
         mode="wrap",
@@ -220,7 +222,11 @@ class Settings(BaseSettings):
         try:
             return handler(value)
         except ValidationError:
-            return False if info.field_name.endswith("_enabled") else 0
+            return (
+                0
+                if info.field_name in {"ai_review_batch_size", "ai_review_timeout_s"}
+                else False
+            )
 
     def shadow_configured(self) -> bool:
         # Existing reviewer keys do not authorize a new external data scope.

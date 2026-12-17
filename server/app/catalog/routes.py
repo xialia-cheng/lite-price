@@ -1,14 +1,16 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
+from pydantic import BeforeValidator
 from sqlalchemy import func, select
 
 from app import life_deals
 from app.auth.models import Ok
 from app.auth.routes import audit, current, ip
 from app.collectors.jobs import enqueue
+from app.core.config import settings
 from app.core.db import transaction
 from app.core.schema import (
     categories,
@@ -25,12 +27,24 @@ from app.core.schema import (
 from app.core.security import digest, error, now
 from app.normalize.pipeline import ZONE, rankable
 from app.normalize.pipeline import digest as checksum
+from app.normalize.tier_history import qualified_history
 from app.userdata import repository
 
 from . import models as m
 from . import query
-from .benchmarks import SubscriptionBenchmark, subscriptions
+from .benchmarks import (
+    RegionalBenchmark,
+    SubscriptionBenchmark,
+    regional_subscriptions,
+    subscriptions,
+)
 from .registry import endpoints, library
+
+# Disabled clients used to have these unknown query parameters ignored entirely,
+# including malformed values. Keep that behavior without inspecting client identity.
+IncludeTier = Annotated[
+    bool, BeforeValidator(lambda v: v if settings.enable_tier1_whitelist else False)
+]
 
 router = APIRouter(prefix="/v1")
 cache_responses = {
@@ -107,6 +121,24 @@ def changes(db, user):
     groups = query.grouped(
         db, query.offers_stmt(t).where(quotes.c.spu_id.in_(eligible_ids))
     )
+    if settings.enable_tier1_whitelist:
+        history = qualified_history(
+            db, {r.spu_id for r in saved if r.spu_id is not None}, before=today
+        )
+        for row in saved:
+            current_cents = query.current_tier1_cents(groups.get(row.spu_id, ()), t)
+            points = history.get(row.spu_id, ())
+            # No eligible quote now means no actionable price change at all.
+            result.append(
+                m.ChangeItem(
+                    id=row.id,
+                    current_cents=current_cents,
+                    previous_cents=points[-1].lowest_cents
+                    if current_cents is not None and points
+                    else None,
+                )
+            )
+        return result
     c = spu_daily_stats.c
     previous_ranked = (
         select(
@@ -239,6 +271,19 @@ def benchmarks(
         return cached(user, subscriptions(), response, if_none_match)
 
 
+@router.get(
+    "/benchmarks/reference", responses=cache_responses, response_description="成功"
+)
+def benchmark_reference(
+    request: Request,
+    response: Response,
+    if_none_match: str = Header(default=None, alias="If-None-Match"),
+) -> list[RegionalBenchmark]:
+    with transaction(False) as db:
+        user = current(db, request, False)
+        return cached(user, regional_subscriptions(db, now()), response, if_none_match)
+
+
 @router.get("/deals", responses=cache_responses, response_description="成功")
 def deals(
     request: Request,
@@ -250,12 +295,24 @@ def deals(
     section: Literal["standard", "high_risk"] = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
+    include_tier2: IncludeTier = False,
+    include_tier3: IncludeTier = False,
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageDeal:
     with transaction(False) as db:
         user = current(db, request, False)
         value = page(
-            query.deals(db, now(), category, q, sort, budget_max_cents, section),
+            query.deals(
+                db,
+                now(),
+                category,
+                q,
+                sort,
+                budget_max_cents,
+                section,
+                include_tier2=include_tier2,
+                include_tier3=include_tier3,
+            ),
             cursor,
             limit,
         )
@@ -267,11 +324,20 @@ def detail(
     request: Request,
     response: Response,
     id: int,
+    include_tier2: IncludeTier = False,
+    include_tier3: IncludeTier = False,
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.Detail:
     with transaction(False) as db:
         user = current(db, request, False)
-        value = query.detail(db, query.product(db, id), now(), user.id)
+        value = query.detail(
+            db,
+            query.product(db, id),
+            now(),
+            user.id,
+            include_tier2=include_tier2,
+            include_tier3=include_tier3,
+        )
         return cached(user, value, response, if_none_match)
 
 
@@ -298,12 +364,19 @@ def search(
     q: str,
     cursor: str = None,  # noqa: RUF013 - preserve OpenAPI parameter schema
     limit: int = Query(50, ge=1, le=100),
+    include_tier2: IncludeTier = False,
+    include_tier3: IncludeTier = False,
     if_none_match: str = Header(default=None, alias="If-None-Match"),
 ) -> m.PageResult:
     with transaction(False) as db:
         user = current(db, request, False)
         value = page(
-            query.search(db, q, now()), cursor, limit, lambda r: (r.type, r.key, r.name)
+            query.search(
+                db, q, now(), include_tier2=include_tier2, include_tier3=include_tier3
+            ),
+            cursor,
+            limit,
+            lambda r: (r.type, r.key, r.name),
         )
         return cached(user, value, response, if_none_match)
 
