@@ -386,6 +386,73 @@ def test_public_aiprice_snapshots(enabled, monkeypatch):
     ] == ["Cursor"]
 
 
+def test_aiprice_aggregate_cannot_impersonate_official_plan(enabled):
+    from app.catalog.registry import set_meta
+    from app.collectors.catalogs import official_plans
+    from app.normalize.pipeline import ingest
+    from app.normalize.policy import anchors
+
+    t = now()
+    with engine.begin() as db:
+        set_meta(db, "usd_cny_rate", "7.00")
+        set_meta(db, "usd_cny_date", t)
+        src = db.execute(
+            select(sources).where(sources.c.key == "official_chatgpt_pro")
+        ).one()
+        plans = official_plans(src.key, "Monthly price (USD) Pro 500 $500 Highest")
+        assert ingest(db, src, list(plans), t) == 1
+    collect(
+        "aiprice",
+        [
+            {
+                "product": "ChatGPT Pro 500",
+                "url": "https://aiprice.club/market/category/gpt-pro-500",
+                "lowest_cny": 1134,
+                "in_stock_offers": 1,
+                "price_type": "official",
+                "delivery": "direct",
+            }
+        ],
+    )
+    with engine.connect() as db:
+        src = db.execute(select(sources).where(sources.c.key == "aiprice")).one()
+        assert (src.trust_tier, src.price_type, src.health) == (
+            "T2",
+            "official",
+            "healthy",
+        )
+        assert db.execute(anchors(now())).scalars().all() == [350000]
+    [card] = enabled.get("/v1/deals", headers=enabled.admin).json()["items"]
+    detail = enabled.get("/v1/spu/603", headers=enabled.admin).json()
+    assert card == detail["deal"]
+    assert card["quote_label"] == "游客参考" and card["reference_only"] is True
+    assert card["daily_ratio"] is None and card["lowest_cents"] == 113400
+    [quote] = detail["quotes"]
+    assert quote["price_type"] == "guest_display" and quote["delivery"] == "unknown"
+    assert quote["degraded"] is True and not quote["risk_flags"]
+
+
+def test_quote_price_type_is_validated_and_can_only_downgrade(enabled):
+    from app.normalize.pipeline import normalize
+
+    row = {
+        "title": "ChatGPT Plus 月卡",
+        "product_key": "chatgpt-plus",
+        "price_cents": 2000,
+        "source_url": "https://vip.kkam.cn/",
+        "price_type": "official",
+    }
+    with engine.begin() as db:
+        src = db.execute(select(sources).where(sources.c.key == "kkam")).one()
+        assert normalize(db, src, row, now()) == 1
+        assert db.scalar(select(quotes.c.price_type)) == "guest_display"
+        with pytest.raises(ValueError, match="Invalid quote price type"):
+            normalize(db, src, dict(row, price_type="unknown"), now())
+        assert normalize(db, src, dict(row, price_type="reference"), now()) == 1
+        quote = db.execute(select(quotes)).one()
+        assert quote.price_type == "reference" and quote.source_url is None
+
+
 def test_aiprice_google_name_without_slug(enabled):
     # The registry display name is also the adapter fallback when no slug exists.
     payload = {

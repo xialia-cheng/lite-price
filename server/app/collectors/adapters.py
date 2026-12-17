@@ -490,6 +490,10 @@ def aiprice(payload, official=False):
                     product_key=key,
                     source_url=url,
                     source_timestamp=updated,
+                    # This feed aggregates storefront lows, not an official plan
+                    # or a verified delivery method, even if a row claims either.
+                    price_type="guest_display",
+                    delivery="unknown",
                     credential=sensitive or bool(row.get("credential")),
                     price_cents=rounded(Decimal(str(row["lowest_cny"])) * 100),
                 ),

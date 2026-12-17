@@ -416,9 +416,9 @@ def endpoints(*, invalid=None):
         "models_dev": ["https://models.dev/api.json"],
         **relay_endpoints(),
     }
-    # Candidate merchants require explicit operator opt-in and an independent
-    # signing key. A configuration omission is not a failed network probe.
-    for key in DOMESTIC_GUEST_HOSTS:
+    # A public default URL alone never activates a signed source. A missing
+    # per-shop key is a configuration choice, not a failed network probe.
+    for key in DIY_HOSTS:
         if not getattr(settings, key + "_sign_key").get_secret_value().strip():
             urls[key] = []
     # Suppress a duplicate legacy URL for a built-in site. Its old row is
@@ -586,15 +586,14 @@ def sync(db, source_key=None):
     for key, urls in registered.items():
         if source_key is not None and key != source_key:
             continue
-        host = (
-            urlsplit(urls[0]).netloc
-            if urls
-            else (
-                "aiprice.club"
-                if key == "aiprice"
-                else key.replace("_", "-") + ".invalid"
-            )
-        )
+        # Removing a key disables scheduling, not the identity on historical
+        # quotes. Use the registry's allow-listed origin, never an invalid URL.
+        if urls:
+            host = urlsplit(urls[0]).netloc
+        elif key == "aiprice":
+            host = "aiprice.club"
+        else:
+            host = DIY_HOSTS.get(key, key.replace("_", "-") + ".invalid")
         enabled = bool(urls) and settings.collector_enabled
         old = db.execute(select(sources).where(sources.c.key == key)).first()
         relay = relay_protocol(key)
@@ -648,6 +647,12 @@ def sync(db, source_key=None):
                 set_meta(db, "pending:" + key, 0)
         elif old and old.last_error == "invalid_source_url":
             values["last_error"] = None
+        if key in DIY_HOSTS and not urls and key not in invalid:
+            # Drop an old manual request, otherwise dispatch retries it every 15s.
+            if meta(db, "pending:" + key) == "1":
+                set_meta(db, "pending:" + key, 0)
+            if old and old.last_error == "diy_key_unavailable":
+                values["last_error"] = None
         # Catalog refresh is not authorization to promote a quarantined feed.
         if old and old.trust_tier in ("T3", "T4", "T5"):
             values["trust_tier"] = max(old.trust_tier, values["trust_tier"])

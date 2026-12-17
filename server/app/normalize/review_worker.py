@@ -239,7 +239,7 @@ def _run_batch(transport, attempted, deadline):
 def _tick(transport):
     # Bound both inference and cached-only page scans. Commit each batch before
     # starting the next, so a later provider failure cannot undo earlier work.
-    deadline = monotonic() + TICK_BUDGET_S
+    deadline = monotonic() + max(TICK_BUDGET_S, settings.ai_review_timeout_s)
     attempted = set()
     for _ in range(MAX_BATCHES):
         if monotonic() >= deadline or not settings.review_configured():

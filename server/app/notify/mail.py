@@ -4,6 +4,7 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 from html import escape
+from uuid import uuid4
 
 import httpx
 
@@ -92,7 +93,10 @@ class MailSender:
                     json.dumps({"development_mail": body}, ensure_ascii=False)
                 )
             elif cfg.mail_provider == "resend":
+                # Resend forwards custom email headers from the JSON body, not
+                # the HTTP transport. Each message needs its own thread ID.
                 payload = {
+                    "headers": {"X-Entity-Ref-ID": str(uuid4())},
                     "from": cfg.mail_from,
                     "to": [email],
                     "subject": subject,
@@ -124,6 +128,19 @@ class MailSender:
                     smtp.login(cfg.smtp_user, cfg.smtp_password.get_secret_value())
                     smtp.send_message(msg)
         except Exception as exc:  # noqa: BLE001 - boundary must not leak exception details
-            logger.error(
-                json.dumps({"event": "mail_failed", "error": type(exc).__name__})
-            )
+            failure = {
+                "event": "mail_failed",
+                "error": type(exc).__name__,
+                "provider": cfg.mail_provider,
+            }
+            if isinstance(exc, httpx.HTTPStatusError):
+                failure["status"] = exc.response.status_code
+            elif isinstance(exc, smtplib.SMTPResponseException):
+                if type(exc.smtp_code) is int:
+                    failure["smtp_code"] = exc.smtp_code
+            elif isinstance(exc, smtplib.SMTPRecipientsRefused):
+                # One recipient per message. Never serialize addresses or replies.
+                reply = exc.recipients.get(email)
+                if isinstance(reply, tuple) and reply and type(reply[0]) is int:
+                    failure["smtp_code"] = reply[0]
+            logger.error(json.dumps(failure))

@@ -212,7 +212,7 @@ def register_candidate(db, email):
 @router.post("/auth/register", response_description="成功")
 def register(body: m.Register, request: Request) -> m.Session:
     email = body.email.lower()
-    guard(request, digest("email", email), "register", 5, 3600)
+    guard(request, digest("email", email), "register", 5, 3600, ip_limit=30)
     submitted = digest("register", email + ":" + body.verification_code)
     # Do expensive password hashing outside SQLite's write lock, only on a match.
     with transaction(False) as db:

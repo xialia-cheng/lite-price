@@ -24,6 +24,7 @@ from app.catalog.registry import (
     VALIDATORS,
     endpoints,
     meta,
+    set_meta,
     sync,
 )
 from app.collectors import adapters, jobs
@@ -71,9 +72,8 @@ def feeds(client, monkeypatch):
         default = Settings.model_fields[field].default
         domain = GUEST_HOSTS.get(key, key.replace("_", "-") + ".example.org")
         url = default or f"https://{domain}/fixture"
-        if key in DOMESTIC_GUEST_HOSTS:
-            monkeypatch.setattr(settings, key + "_sign_key", SecretStr("offline"))
         if key in DIY_HOSTS:
+            monkeypatch.setattr(settings, key + "_sign_key", SecretStr("offline"))
             url = "https://" + DIY_HOSTS[key] + DIY_PATH
         if key == "kkam" or key.startswith("kbb"):
             url = f"https://{domain}/inside/getGoods"
@@ -337,6 +337,52 @@ def test_optional_diy_shops_are_not_scheduled_without_explicit_url(feeds, monkey
     )
 
 
+def test_missing_diy_keys_stay_silent_on_restart(feeds, monkeypatch):
+    for index, key in enumerate(DIY_HOSTS):
+        monkeypatch.setattr(
+            settings, key + "_sign_key", SecretStr(" " if index % 2 else "")
+        )
+    monkeypatch.setattr(jobs, "notify", lambda *_: pytest.fail("unexpected alert"))
+    with engine.begin() as db:
+        db.execute(
+            sources.update()
+            .where(sources.c.key.in_(DIY_HOSTS))
+            .values(health="down", last_error="diy_key_unavailable")
+        )
+        set_meta(db, "pending:cccsup", 1)
+        sync(db)
+        assert meta(db, "pending:cccsup") == "0"
+    scheduler = BlockingScheduler(timezone="Asia/Shanghai")
+    worker.register_jobs(scheduler)  # another sync, as on worker restart
+    assert not any(
+        task.args[0] in DIY_HOSTS
+        for task in scheduler.get_jobs()
+        if task.func == jobs.run
+    )
+    urls = endpoints()
+    transport = httpx.MockTransport(lambda _: pytest.fail("unexpected request"))
+    for key in DIY_HOSTS:
+        assert urls[key] == []
+        jobs.run(key, transport)
+    with engine.begin() as db:
+        rows = db.execute(select(sources).where(sources.c.key.in_(DIY_HOSTS))).all()
+        assert len(rows) == len(DIY_HOSTS)
+        assert all(r.base_url == "https://" + DIY_HOSTS[r.key] for r in rows)
+        assert all(
+            not r.enabled and r.health == "disabled" and not r.last_error for r in rows
+        )
+        assert not db.scalar(select(func.count()).select_from(collector_runs))
+        monkeypatch.setattr(settings, "cccsup_sign_key", SecretStr("offline"))
+        sync(db)
+        assert set(
+            db.scalars(
+                select(sources.c.key).where(
+                    sources.c.key.in_(DIY_HOSTS), sources.c.enabled == 1
+                )
+            )
+        ) == {"cccsup"}
+
+
 @pytest.mark.parametrize("key", list(DIY_HOSTS))
 def test_diy_get_ingests_once_per_day(feeds, monkeypatch, key):
     host = DIY_HOSTS[key]
@@ -419,7 +465,6 @@ def test_diy_get_ingests_once_per_day(feeds, monkeypatch, key):
 @pytest.mark.parametrize(
     ("key_value", "response", "expected"),
     [
-        ("", None, "diy_key_unavailable"),
         (
             "demo-key",
             httpx.Response(200, json={"code": 403, "msg": "not-for-logs"}),
@@ -445,13 +490,12 @@ def test_diy_failure_trips_circuit_and_alerts_without_secrets(
 
     def handler(request):
         calls.append(request)
-        assert response is not None
         return response
 
     transport = httpx.MockTransport(handler)
     jobs.run("cccsup", transport)
     jobs.run("cccsup", transport)
-    assert len(calls) == int(bool(key_value))
+    assert len(calls) == 1
     assert alerts == [("cccsup", f"{expected}，已熔断")]
     with engine.connect() as db:
         result = db.execute(select(collector_runs)).one()

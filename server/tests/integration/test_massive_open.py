@@ -11,6 +11,7 @@ import httpx
 import pytest
 from apscheduler.schedulers.blocking import BlockingScheduler
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 
 from app import worker
@@ -39,6 +40,9 @@ def test_obsolete_urls_degrade_individually_on_api_and_worker_start(
         "sub2api": "https://user:private-value@example.org",
     }
     monkeypatch.setattr(settings, "collector_enabled", True)
+    # Exercise URL quarantine with signed sources explicitly enabled.
+    for key in ("cccsup", "dayu"):
+        monkeypatch.setattr(settings, key + "_sign_key", SecretStr("offline"))
     with engine.begin() as db:
         sid = db.scalar(select(sources.c.id).where(sources.c.key == "cccsup"))
         db.execute(

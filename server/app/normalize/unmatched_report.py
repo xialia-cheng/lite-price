@@ -15,7 +15,7 @@ from app.normalize.title_risk import has_credential_title
 
 GROUPS = ("缺时长", "缺档位", "缺交付方式", "疑似新品牌/未建SPU", "其他")
 SAMPLE_LIMIT = 3
-_TERM = r"单月|月卡|月付|包月|季卡|季付|年卡|年付|周卡|日卡|[0-9]{1,3}(?:个?月|年|天|日)|monthly|quarterly|annual|yearly"
+_TERM = r"单月|月卡|月付|包月|季卡|季付|半年付?|年卡|年付|周卡|日卡|[0-9]{1,3}(?:个?月|年|天|日)|monthly|quarterly|annual|yearly"
 _LATIN_TIER = r"plus|pro|team|go|max|ultra|basic|premium|standard|svip|vip"
 _ZH_TIER = r"会员|黄金|钻石|白金|绿钻|黑胶|个人版|家庭版|专业版"
 _TIER = rf"{_LATIN_TIER}|{_ZH_TIER}"
