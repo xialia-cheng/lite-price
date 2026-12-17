@@ -3,7 +3,7 @@
   "currency": "USD",
   "period": "month",
   "price_cents": 1999,
-  "checked_on": "2026-12-15",
-  "source_url": "https://one.google.com/about/plans?gl=US&hl=en-US",
+  "checked_on": "2026-12-17",
+  "source_url": "https://gemini.google/us/subscriptions/?hl=en",
   "note": "Google AI Pro 标准月付，不计试用或促销。"
 }

@@ -16,7 +16,7 @@
 | [Anthropic Claude](https://claude.com/pricing) | 3 | `claude-pro` 20、`claude-max-5x` 100、`claude-ultra` 200 |
 | [GitHub Copilot](https://docs.github.com/en/copilot/get-started/plans) | 3 | `github-copilot-pro` 10、`github-copilot-pro-plus` 39、`github-copilot-max` 100 |
 | [Midjourney](https://docs.midjourney.com/hc/en-us/articles/27870484040333-Comparing-Midjourney-Plans) | 0（403） | `midjourney-basic` 10、`midjourney-standard` 30、`midjourney-pro` 60、`midjourney-mega` 120、`midjourney-basic-annual` 96、`midjourney-standard-annual` 288、`midjourney-pro-annual` 576、`midjourney-mega-annual` 1152 |
-| [Google One · Google AI Pro / Ultra 入门档](https://one.google.com/about/google-ai-plans/?gl=US&hl=en-US) | 2 | `gemini-pro` 19.99、`gemini-ultra` 99.99 |
+| [Google Gemini · Google AI Pro / Ultra 5x（12 月 17 日更新）](https://gemini.google/us/subscriptions/?hl=en) | 2 | `gemini-pro` 19.99、`gemini-ultra` 99.99 |
 | [Perplexity](https://www.perplexity.ai/hub) | 0（403） | `perplexity-pro` 20、`perplexity-pro-annual` 200 |
 | [微软中国 Microsoft 365](https://www.microsoft.com/zh-cn/microsoft-365/buy/compare-all-microsoft-365-products) | 4 | `microsoft-365` 39、`microsoft-365-annual` 398、`microsoft-365-family` 50、`microsoft-365-family-annual` 498 |
 | [腾讯视频 · 中国区 App Store 内购](https://apps.apple.com/cn/app/腾讯视频-雪中悍刀行-独播/id458318329) | 1 | `tencent-video-recurring` 25 |
@@ -27,6 +27,14 @@
 | [网易云音乐 · 中国区 App Store 内购](https://apps.apple.com/cn/app/网易云音乐-数亿音乐畅听/id590338362) | 1 | `netease-cloud-black-vip-recurring` 15 |
 | [百度网盘 · 中国区 App Store 内购](https://apps.apple.com/cn/app/百度网盘/id547166701) | 2 | `baidu-svip-recurring` 25、`baidu-svip` 40 |
 | [金山办公 WPS · 中国区 App Store 内购](https://apps.apple.com/cn/app/wps-office-智能ai办公助手/id599852710) | 2 | `wps-premium` 28、`wps-premium-recurring` 21 |
+
+## 2026-12-17 三个美区官方源复核
+
+使用采集器的公开请求头，不登录、不跟随重定向、不执行脚本。下列三份 HTTP 200 原始 HTML 经本地 `collect()` 回放得到 6 档；不是生产节点实测，也不是写入采集器的备用价格。
+
+- [Netflix US](https://help.netflix.com/en/node/24926)：仅匹配美元区列表的 Standard、Premium 月费，兼容冒号两侧空白差异；广告档、额外成员费不计。
+- [ChatGPT](https://chatgpt.com/pricing/)：[Go 帮助页](https://help.openai.com/en/articles/11989085-what-is-chatgpt-go)指向定价页，[Plus 帮助页](https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus)未同时列出 Go 月费。因此保留实时定价页，按档位解析，不绑定营销文案。
+- [Google Gemini 美区订阅页](https://gemini.google/us/subscriptions/?hl=en)：原 [Google One](https://one.google.com/about/google-ai-plans/?gl=US&hl=en-US) 首屏静态月价可能为空，且套餐计算器并非所有版本均有。改用明确美区路径，另传 `hl=en`，只读套餐对比表中紧邻 Pro、Ultra 5x 的月费。目录 `gemini-ultra` 已绑定 `gemini-ultra-5x`，不收 20x 和未分档起售价。
 
 ## 未采为当前官方原价的项目
 

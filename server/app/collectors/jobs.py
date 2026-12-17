@@ -353,7 +353,13 @@ def run(key, transport=None, manual=False):
         )
         if not retire:
             logger.warning(
-                json.dumps({"event": "collection_failed", "error": type(exc).__name__})
+                json.dumps(
+                    {
+                        "event": "collection_failed",
+                        "source": key,
+                        "error": type(exc).__name__,
+                    }
+                )
             )
         failures = src.consecutive_failures + 1
         blocked = (
