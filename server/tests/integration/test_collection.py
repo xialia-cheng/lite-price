@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -321,6 +321,11 @@ def test_pagination_and_credential_guards(enabled):
     assert c.get("/v1/spu/9999", headers=c.admin).status_code == 404
 
 
+def _freeze_aiprice_clock(monkeypatch, instant):
+    monkeypatch.setattr(jobs, "now", lambda: int(instant.timestamp()))
+    monkeypatch.setattr(adapters, "_aiprice_now", lambda: instant)
+
+
 def test_public_aiprice_snapshots(enabled, monkeypatch):
     from datetime import datetime
 
@@ -343,7 +348,7 @@ def test_public_aiprice_snapshots(enabled, monkeypatch):
         return httpx.Response(200, json=fixture(Path(req.url.path).stem))
 
     t = int(datetime.fromisoformat("2026-12-13T22:29:22+08:00").timestamp())
-    monkeypatch.setattr(jobs, "now", lambda: t + 20)
+    _freeze_aiprice_clock(monkeypatch, datetime.fromtimestamp(t + 20, UTC))
     monkeypatch.setattr("app.catalog.routes.now", lambda: t + 20)
     jobs.run("aiprice", httpx.MockTransport(request))
     assert seen == urls
@@ -525,7 +530,7 @@ def test_aiprice_independent_clocks_and_real_inventory(enabled, monkeypatch):
     official["updated_at"] = datetime.fromtimestamp(t + day, UTC).isoformat()
     snapshots = {"kawang-lowest": kawang, "official-price": official}
     for age, k_fresh, o_fresh in [(day, 2, 2), (2 * day, 0, 2), (8 * day, 0, 0)]:
-        monkeypatch.setattr(jobs, "now", lambda age=age: t + age)
+        _freeze_aiprice_clock(monkeypatch, datetime.fromtimestamp(t + age, UTC))
         run, seen = _aiprice_runs(enabled, monkeypatch, snapshots)
         assert seen == list(snapshots)
         top = run["freshness"]
@@ -566,7 +571,7 @@ def test_aiprice_no_matching_both_kinds(enabled, monkeypatch):
     def wrap(row):
         return {"updated_at": stamp, "items": [row]}
 
-    monkeypatch.setattr(jobs, "now", lambda: t)
+    _freeze_aiprice_clock(monkeypatch, datetime.fromtimestamp(t, UTC))
     snapshots = {
         "kawang-lowest": wrap({"title": "Unmapped Widget", "lowest_cny": 1}),
         # The official adapter discards ambiguous unqualified brand names.
@@ -626,3 +631,40 @@ def test_aiprice_two_feed_errors_do_not_fabricate_inventory(
     with engine.connect() as db:
         assert not db.execute(select(quotes.c.id)).first()
         assert not db.execute(select(official_prices.c.id)).first()
+
+
+@pytest.mark.parametrize(
+    "official_ahead", [False, True], ids=["same-second-past", "same-second-future"]
+)
+def test_aiprice_subsecond_publication(enabled, monkeypatch, official_ahead):
+    instant = datetime(2026, 12, 16, 0, 0, 0, 250_000, tzinfo=UTC)
+    second = int(instant.timestamp())
+    _freeze_aiprice_clock(monkeypatch, instant)
+    kawang = fixture("kawang-lowest")
+    official = fixture("official-price")
+    kawang["updated_at"] = (instant - timedelta(milliseconds=100)).isoformat()
+    offset = timedelta(milliseconds=500 if official_ahead else -50)
+    official["updated_at"] = (
+        (instant + offset).astimezone(timezone(timedelta(hours=8))).isoformat()
+    )
+    run, seen = _aiprice_runs(
+        enabled, monkeypatch, {"kawang-lowest": kawang, "official-price": official}
+    )
+    assert seen == ["kawang-lowest", "official-price"]
+    feeds = run["freshness"]["feeds"]
+    assert run["fetched_count"] == 7
+    assert (
+        feeds["kawang"]["published_at"] == feeds["official"]["published_at"] == second
+    )
+    with engine.connect() as db:
+        guest = db.execute(select(quotes.c.verified_at, quotes.c.ttl_expires_at)).all()
+        anchors = db.scalars(select(official_prices.c.checked_at)).all()
+        if official_ahead:
+            assert run["status"] == "failed"
+            assert feeds["kawang"]["state"] == "not_committed"
+            assert feeds["official"]["state"] == "error"
+            assert not guest and not anchors
+        else:
+            assert run["status"] != "failed"
+            assert set(guest) == {(second, second + 172_800)}
+            assert set(anchors) == {second}

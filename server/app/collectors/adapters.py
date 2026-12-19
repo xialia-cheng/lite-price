@@ -5,7 +5,7 @@ import random
 import time
 from collections import Counter
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from hashlib import md5
 from threading import Lock
@@ -433,7 +433,11 @@ def _aiprice_published(payload):
     stamp = datetime.fromisoformat(payload["updated_at"])
     if not stamp.tzinfo or stamp.timestamp() < 1:
         raise ValueError("Invalid snapshot publication time")
-    return int(stamp.timestamp())
+    return stamp
+
+
+def _aiprice_now():
+    return datetime.now(UTC)
 
 
 def _aiprice_feeds(adapter, urls, official_url, params, quality):
@@ -444,20 +448,40 @@ def _aiprice_feeds(adapter, urls, official_url, params, quality):
         raise ValueError("Ambiguous AIprice feed URLs")
     feeds = {kind: {"state": "not_attempted"} for kind, _ in specs}
     quality.update(feeds=feeds, fetched=0)
+    stamps = {}
+    batches = {}
+    try:
+        for kind, url in specs:
+            report = feeds[kind]
+            report["state"] = "error"
+            payload = adapter.read(url, params=params)
+            stamps[kind] = _aiprice_published(payload)
+            rows = items(payload)
+            if payload.get("count", len(rows)) != len(rows):
+                raise ValueError("Incomplete snapshot")
+            report["fetched"] = len(rows)
+            quality["fetched"] += len(rows)
+            batches[kind] = list(aiprice(rows, kind == "official"))
+            report["state"] = "not_committed"
+
+        # Use one wall-clock observation for both snapshots. Comparing seconds
+        # first would accept later publications within the same UTC second.
+        observed_at = _aiprice_now()
+        for kind, stamp in stamps.items():
+            if stamp > observed_at:
+                feeds[kind]["state"] = "error"
+                raise ValueError("Future snapshot publication time")
+    finally:
+        # Diagnostics keep their existing whole-second shape, even on failure.
+        for kind, stamp in stamps.items():
+            feeds[kind]["published_at"] = int(stamp.timestamp())
+
     records = []
-    for kind, url in specs:
-        report = feeds[kind]
-        report["state"] = "error"
-        payload = adapter.read(url, params=params)
-        stamp = _aiprice_published(payload)
-        report["published_at"] = stamp
-        rows = items(payload)
-        if payload.get("count", len(rows)) != len(rows):
-            raise ValueError("Incomplete snapshot")
-        report["fetched"] = len(rows)
-        quality["fetched"] += len(rows)
-        records.extend(aiprice(rows, kind == "official", published_at=stamp))
-        report["state"] = "not_committed"
+    for kind, batch in batches.items():
+        field = "checked_at" if kind == "official" else "source_timestamp"
+        for _, row in batch:
+            row[field] = feeds[kind]["published_at"]
+        records.extend(batch)
     return records
 
 
@@ -468,7 +492,7 @@ def aiprice(payload, official=False, *, published_at=None):
         if payload.get("count", len(rows)) != len(rows):
             raise ValueError("Incomplete snapshot")
         if "updated_at" in payload:
-            updated = _aiprice_published(payload)
+            updated = int(_aiprice_published(payload).timestamp())
     for row in rows:
         name = (
             row.get("plan" if official else "product")
