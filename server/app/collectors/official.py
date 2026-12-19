@@ -25,6 +25,63 @@ PREFIXED_DOLLAR = re.compile(
 _KRW = r"([1-9][0-9]{0,2}(?:,[0-9]{3}){1,3}|[1-9][0-9]{0,9})(?![0-9.,])"
 
 
+US_DIAGNOSTIC_SOURCES = {"official_chatgpt", "official_netflix_us"}
+
+
+@dataclass
+class USPageShape:
+    """Bounded structural evidence only; no remote text escapes the parser."""
+
+    reason: str = "plan_unmatched"
+    lang: str = "missing"
+    target_labels: int = 0
+    dollar_amounts: int = 0  # a literal dollar amount is not itself proof of USD
+    won_markers: int = 0
+    usd_section: bool = False
+    conflicting_plans: int = 0
+
+    def inspect(self, key, text, lang):
+        if lang:
+            self.lang = lang if lang in {"en", "en-us", "ko", "ko-kr"} else "other"
+        labels = r"⟦ (?:Standard|Premium)\s*:"
+        if key == "official_chatgpt":
+            labels = (
+                r"⟪ (?:ChatGPT )?(?:Go|Plus) ⟫" if "⟪" in text else r"\b(?:Go|Plus)\b"
+            )
+        self.target_labels = sum(1 for _ in re.finditer(labels, text))
+        self.dollar_amounts = sum(1 for _ in re.finditer(r"\$\s*[0-9]", text))
+        self.won_markers = sum(
+            1 for _ in re.finditer(r"₩|\bKRW\b|[0-9]\s*원", text, re.IGNORECASE)
+        )
+        self.usd_section = "Pricing (US Dollar)" in text
+        if key == "official_netflix_us" and not self.usd_section:
+            self.reason = "missing_us_pricing_section"
+        elif not self.dollar_amounts:
+            self.reason = "missing_dollar_amount"
+
+    def summary(self):
+        return (
+            f"reason={self.reason} lang={self.lang} target_labels={self.target_labels}"
+            f" dollar_amounts={self.dollar_amounts} won_markers={self.won_markers}"
+            f" usd_section={int(self.usd_section)} conflicting_plans={self.conflicting_plans}"
+        )
+
+
+def _foreign_us_evidence(key, text, evidence):
+    # Do not let an English page or a stray US heading turn another regional
+    # amount into USD. Retain conservative whole-page rejection on these sources.
+    return (
+        evidence.won_markers
+        or re.search(r"\b(?:CAD|AUD|NZD|SGD|HKD)\b", text, re.IGNORECASE)
+        or (
+            key == "official_netflix_us"
+            and re.search(
+                r"\bPricing\s*\(\s*(?!US Dollar\s*\))[^()]{1,40}\)", text, re.IGNORECASE
+            )
+        )
+    )
+
+
 @dataclass(frozen=True)
 class Site:
     attribution: str
@@ -484,19 +541,28 @@ def _prices(key, text):
         )
 
 
-def parse(key, html):
+def parse(key, html, *, evidence=None):
     site = OFFICIAL_SITES[key]
     page = _Text(mark_headings=key == "official_chatgpt")
     page.feed(html)
     page.close()
+    text = " ".join(normalize("NFKC", " ".join(page.parts)).split())
+    if key in US_DIAGNOSTIC_SOURCES:
+        if evidence is None:
+            evidence = USPageShape()
+        evidence.inspect(key, text, page.lang)
+        if _foreign_us_evidence(key, text, evidence):
+            evidence.reason = "regional_currency_mismatch"
+            return
     contract = _LOCALES.get(site.region)
     if (
         not contract
         or site.currency != contract[0]
         or (page.lang and page.lang not in contract[2])
     ):
+        if evidence is not None:
+            evidence.reason = "locale_contract_mismatch"
         return
-    text = " ".join(normalize("NFKC", " ".join(page.parts)).split())
     # A mixed-currency page cannot establish a regional anchor. Account for
     # an ISO prefix split from the dollar sign by inline HTML as well.
     if site.currency == "USD" and (
@@ -506,6 +572,8 @@ def parse(key, html):
             text,
         )
     ):
+        if evidence is not None:
+            evidence.reason = "regional_currency_mismatch"
         return
     if site.currency == "KRW" and re.search(r"[$¥€£]\s*[0-9]|\b(?:USD|CNY)\b", text):
         return
@@ -515,6 +583,12 @@ def parse(key, html):
     for product, amount in _prices(key, text):
         minor = to_minor(Decimal(amount.replace(",", "")), site.currency)
         prices.setdefault(product, set()).add(minor)
+    if evidence is not None:
+        evidence.conflicting_plans = sum(
+            len(amounts) > 1 for amounts in prices.values()
+        )
+        if evidence.conflicting_plans:
+            evidence.reason = "conflicting_plan_amounts"
     for product, amounts in prices.items():
         # Conflicting intro/standard amounts for one label cannot be disambiguated.
         if len(amounts) == 1 and 0 not in amounts:

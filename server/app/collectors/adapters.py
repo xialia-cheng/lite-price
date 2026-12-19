@@ -40,7 +40,7 @@ from app.catalog.registry import (
     relay_protocol,
     validate_card_url,
 )
-from app.collectors.official import OFFICIAL_SITES
+from app.collectors.official import OFFICIAL_SITES, US_DIAGNOSTIC_SOURCES, USPageShape
 from app.core.config import settings
 from app.normalize.card_terms import bare_copilot
 from app.pricing.kernel import relay, rounded
@@ -755,10 +755,13 @@ def collect(key, urls, client, official_url="", *, quality=None, probe=False):
         # The US Gemini page redirects without its canonical language parameter.
         params = {"hl": "en"} if key == "official_google" else None
         response = adapter.read(urls[0], text=True, params=params, storefront=True)
-        rows = list(catalogs.official_plans(key, response.text))
+        evidence = USPageShape() if key in US_DIAGNOSTIC_SOURCES else None
+        rows = list(catalogs.official_plans(key, response.text, evidence=evidence))
         if not rows:
             exc = PublicListingsUnavailable("no_matching_official_plans")
             exc.describe(response)
+            if evidence is not None:
+                exc.summary += " " + evidence.summary()
             raise exc
         return rows
     if key in HTML_CARD_HOSTS:
