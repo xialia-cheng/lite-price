@@ -37,13 +37,15 @@ uv run uvicorn app.main:app --no-access-log
 
 | 来源 | 配置与口径 |
 |---|---|
-| AI价网 | AIPRICE_LOWEST_URL 和 AIPRICE_OFFICIAL_URL 默认使用 [卡网最低价](https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/kawang-lowest.json) 与 [官方地区价](https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/official-price.json)。两项可单独覆盖，显式均留空时关闭。数据署名 AI价网 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，执行白名单筛选、整数分换算与统计。 |
+| AI价网 | AIPRICE_LOWEST_URL 和 AIPRICE_OFFICIAL_URL 默认使用 [卡网最低价](https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/kawang-lowest.json) 与 [官方地区价](https://raw.githubusercontent.com/AIprice-club/aiprice/main/data/official-price.json)。两项可单独覆盖，显式均留空时关闭。两份现行文件均署名 [AI价网](https://aiprice.club/)，声明 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)；本站做筛选、整数分换算与统计。启用或变更用途前按[上游许可说明](https://github.com/AIprice-club/aiprice#readme)核对用途；商业比价、店铺定价、引流等须另获书面授权。不能确认许可覆盖时不要启用；已有配置和旧样本不是授权证明。 |
 | LiteLLM | 仅读 [模型价格表](https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json)，不引入项目代码。 |
 | models.dev | [公开模型目录](https://models.dev/api.json)，MIT，核查时间见来源 last_ok_at。双源独立保存，差异见管理采集记录。美元每百万 token 价保留原币，缺少人民币依据时折扣与人民币参照为空。 |
 | New API | NEW_API_BASE 填受信任的公开 HTTPS 站点根地址，仅读 status 与 pricing。 |
 | Sub2API | SUB2API_PRICING_URL 填公开 JSON 完整地址，支持携带模型、分组和充值倍率的定价行。仅含绝对单价的站点不做倍率推断。 |
 
-中转示例默认关闭。禁止填入带凭证的 URL。采集测试使用 tests/fixtures 下的合成数据和 MockTransport。AI价网两个测试文件节选自 2026-12-13 的公开快照，来源 [AI价网](https://aiprice.club/)（CC BY 4.0），仅删减条目并调整 count。云端已核验 AI价网和 LiteLLM 文件。models.dev 及用户配置的中转站上线前须用获准的真实公开样本复核映射。未配置可用报价源时默认推荐列表为空。
+**AI价网采集诊断**：管理员的 `/v1/admin/collector-runs` 中，`freshness.feeds.kawang` 和 `freshness.feeds.official` 分列数据。只列已配置的分支；`published_at` 是各自源文件带时区的 `updated_at`（Unix 秒），不以拉取时间续期。缺失、无时区或未来的时间不可入库。`fetched/matched` 是本轮原始行数/接纳行数，不等于库存。卡网 `fresh/total` 是近 30 天内核验的库存中未过期/全部报价，48 小时边界即过期；官方地区价单列七天内有效的参考锚点/该源现存官方价格记录，不进入访客报价分母。两者都不是推荐条数。`state=upstream_stale` 表示文件时间已超各自窗口；`no_matching` 表示源文件新鲜但未接纳行；解析或请求失败标为 `error`，保留整轮原子写入：`not_committed/not_attempted` 不表示对方零匹配。失败时未知分项不报零。旧记录没有分项，不能从混合计数还原。
+
+中转示例默认关闭。禁止填入带凭证的 URL。采集测试使用 tests/fixtures 下的合成数据和 MockTransport。AI价网两个测试文件节选自 2026-12-13 的公开快照，来源 [AI价网](https://aiprice.club/)（保留当时文件头的 CC BY 4.0 声明，不代表现在的许可），仅删减条目并调整 count。云端已核验 AI价网和 LiteLLM 文件。models.dev 及用户配置的中转站上线前须用获准的真实公开样本复核映射。未配置可用报价源时默认推荐列表为空。
 
 学生库 checked_at 为 Unix 秒。0 表示尚无实查记录，已有日期仅沿用客户端样本。未核验条目统一为 unverified 且 stale=true，不能视作当前可领承诺。维护者复核后更新日期、状态和版本。过维护周期的条目重新提示待复核。
 

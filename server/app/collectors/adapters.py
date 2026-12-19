@@ -427,17 +427,48 @@ def items(payload):
     return payload
 
 
-def aiprice(payload, official=False):
+def _aiprice_published(payload):
+    if not isinstance(payload, dict) or not isinstance(payload.get("updated_at"), str):
+        raise TypeError("Missing snapshot publication time")
+    stamp = datetime.fromisoformat(payload["updated_at"])
+    if not stamp.tzinfo or stamp.timestamp() < 1:
+        raise ValueError("Invalid snapshot publication time")
+    return int(stamp.timestamp())
+
+
+def _aiprice_feeds(adapter, urls, official_url, params, quality):
+    # Preserve the all-or-nothing write. A sibling that was not committed or
+    # not attempted has unknown match/inventory counts, not zero fresh quotes.
+    specs = [("official" if url == official_url else "kawang", url) for url in urls]
+    if len({kind for kind, _ in specs}) != len(specs):
+        raise ValueError("Ambiguous AIprice feed URLs")
+    feeds = {kind: {"state": "not_attempted"} for kind, _ in specs}
+    quality.update(feeds=feeds, fetched=0)
+    records = []
+    for kind, url in specs:
+        report = feeds[kind]
+        report["state"] = "error"
+        payload = adapter.read(url, params=params)
+        stamp = _aiprice_published(payload)
+        report["published_at"] = stamp
+        rows = items(payload)
+        if payload.get("count", len(rows)) != len(rows):
+            raise ValueError("Incomplete snapshot")
+        report["fetched"] = len(rows)
+        quality["fetched"] += len(rows)
+        records.extend(aiprice(rows, kind == "official", published_at=stamp))
+        report["state"] = "not_committed"
+    return records
+
+
+def aiprice(payload, official=False, *, published_at=None):
     rows = items(payload)
-    updated = None
+    updated = published_at
     if isinstance(payload, dict):
         if payload.get("count", len(rows)) != len(rows):
             raise ValueError("Incomplete snapshot")
-        if payload.get("updated_at"):
-            stamp = datetime.fromisoformat(payload["updated_at"])
-            if not stamp.tzinfo:
-                raise ValueError("Missing time zone")
-            updated = int(stamp.timestamp())
+        if "updated_at" in payload:
+            updated = _aiprice_published(payload)
     for row in rows:
         name = (
             row.get("plan" if official else "product")
@@ -931,6 +962,10 @@ def collect(key, urls, client, official_url="", *, quality=None, probe=False):
                 adapter.read(urls[0], params=params, decimal_json=True)
             )
         )
+    if key == "aiprice":
+        return _aiprice_feeds(
+            adapter, urls, official_url, params, quality if quality is not None else {}
+        )
     payloads = [
         adapter.read(
             url,
@@ -941,12 +976,6 @@ def collect(key, urls, client, official_url="", *, quality=None, probe=False):
     ]
     if key == "openrouter":
         return list(catalogs.openrouter(payloads[0]))
-    if key == "aiprice":
-        return [
-            entry
-            for url, p in zip(urls, payloads)
-            for entry in aiprice(p, url == official_url)
-        ]
     if key in ("litellm", "models_dev"):
         return list(official_models(payloads[0], key == "models_dev"))
     raise ValueError("Unknown source")
