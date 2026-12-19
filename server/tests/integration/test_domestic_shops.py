@@ -88,7 +88,7 @@ def test_first_round_one_call_with_persistent_opt_out(enabled, mode):
     with engine.begin() as db:
         sync(db)
         src = db.execute(select(sources).where(sources.c.key == SHOP)).one()
-        if mode in {"429", "503"}:
+        if mode in {"timeout", "429", "503"}:
             assert src.enabled and src.last_error != "probe_unavailable"
         else:
             assert (src.enabled, src.health, src.last_error) == (

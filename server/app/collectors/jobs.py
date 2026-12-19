@@ -202,13 +202,17 @@ def enqueue(db, key):
     set_meta(db, "pending:" + key, 1)
 
 
-def notify(key, reason):
+def notify(key, reason, *, fingerprint=None, interval=86400):
     if not settings.admin_email:
         return
     with transaction() as db:
-        if now() - int(meta(db, "alert:" + key, 0)) < 86400:
+        t = now()
+        same = fingerprint is None or meta(db, "alert-set:" + key) == fingerprint
+        if same and t - int(meta(db, "alert:" + key, 0)) < interval:
             return
-        set_meta(db, "alert:" + key, now())
+        if fingerprint is not None:
+            set_meta(db, "alert-set:" + key, fingerprint)
+        set_meta(db, "alert:" + key, t)
     MailSender().alert(settings.admin_email, f"{key} · {reason}")
 
 
@@ -420,13 +424,23 @@ def run(key, transport=None, manual=False):
     except Exception as exc:  # noqa: BLE001 - boundary must not leak exception details
         # Reject bad candidates quietly, without alert storms or another
         # request after restart. A transient overload is not a bad endpoint.
-        retire = probing and (
-            isinstance(
-                exc, (ValueError, TypeError, RecursionError, httpx.TransportError)
+        status = (
+            exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        )
+        transient = isinstance(exc, httpx.TransportError) or (
+            status is not None and (status in (408, 429) or 500 <= status < 600)
+        )
+        # Neither outages nor an authentication challenge prove a dead site.
+        retire = (
+            probing
+            and not transient
+            and status != 401
+            and (
+                isinstance(exc, (ValueError, TypeError, RecursionError))
+                or isinstance(exc, httpx.HTTPStatusError)
+                and exc.response.status_code < 500
+                and exc.response.status_code != 429
             )
-            or isinstance(exc, httpx.HTTPStatusError)
-            and exc.response.status_code < 500
-            and exc.response.status_code != 429
         )
         if not retire:
             logger.warning(
@@ -435,6 +449,11 @@ def run(key, transport=None, manual=False):
                         "event": "collection_failed",
                         "source": key,
                         "error": type(exc).__name__,
+                        "disposition": "review_public_access"
+                        if status == 401
+                        else "retry_on_schedule"
+                        if transient
+                        else "check_source",
                     }
                 )
             )
@@ -497,7 +516,10 @@ def run(key, transport=None, manual=False):
             set_meta(db, "lease:" + key, 0)
             if not retire and (blocked or failures >= 3):
                 set_meta(db, "probe:" + key, now() + 86400)
-                reason = f"{summary}，已熔断" if blocked else "连续采集失败，已降频"
+                if status == 401 and not blocked:
+                    reason = "公开采集接口拒绝请求；已降频，请核查公开访问条件"
+                else:
+                    reason = f"{summary}，已熔断" if blocked else "连续采集失败，已降频"
     if reason:
         notify(key, reason)
 

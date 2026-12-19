@@ -195,7 +195,7 @@ def test_single_probe_then_bounded_search_with_real_evidence(
 
 @pytest.mark.parametrize(
     "failure",
-    [403, 404, 302, "timeout", "wrong", "empty", "unfiltered", "login", "non-cny"],
+    [403, 404, 302, "wrong", "empty", "unfiltered", "login", "non-cny"],
 )
 def test_probe_quarantine_is_silent_and_survives_restarts(
     client, sites, monkeypatch, failure
@@ -208,8 +208,6 @@ def test_probe_quarantine_is_silent_and_survives_restarts(
         calls.append(r)
         if isinstance(failure, int):
             return httpx.Response(failure, headers={"location": "https://example.org/"})
-        if failure == "timeout":
-            raise httpx.ReadTimeout("not-persisted", request=r)
         if failure == "wrong":
             return httpx.Response(200, text="<html>not-persisted</html>")
         rows = {
@@ -490,3 +488,50 @@ def test_json_domestic_retry_budget_and_acg_alias(sites, monkeypatch):
         and quality["skipped_keywords"] == len(adapters.XMANG_KEYWORDS) - 12
     )
     assert set(terms) <= set(adapters.XMANG_KEYWORDS)
+
+
+@pytest.mark.parametrize(
+    "status,disposition",
+    [
+        (503, "retry_on_schedule"),
+        (502, "retry_on_schedule"),
+        (401, "review_public_access"),
+        ("timeout", "retry_on_schedule"),
+    ],
+)
+def test_transient_failures_never_retire_site(
+    client, sites, monkeypatch, caplog, status, disposition
+):
+    clock = [1800000000]
+    monkeypatch.setattr(jobs, "now", lambda: clock[0])
+    monkeypatch.setattr(jobs, "notify", lambda *_: None)
+    attempts = []
+
+    def respond(req):
+        attempts.append(req.url.path)
+        if status == "timeout":
+            raise httpx.ReadTimeout("private-test-value", request=req)
+        return httpx.Response(status)
+
+    for _ in range(3):
+        jobs.run(ACG, httpx.MockTransport(respond))
+        clock[0] += 86400
+    assert len(attempts) == 3
+    assert disposition in caplog.text and "private-test-value" not in caplog.text
+    with engine.begin() as db:
+        registry.sync(db)
+        src = db.execute(select(sources).where(sources.c.key == ACG)).one()
+        assert src.enabled and src.health == "down" and src.consecutive_failures == 3
+        assert src.last_error != "probe_unavailable"
+    clock[0] -= 60
+    jobs.run(ACG, httpx.MockTransport(lambda _: pytest.fail("cooldown ignored")))
+    clock[0] += 60
+    jobs.run(
+        ACG,
+        httpx.MockTransport(
+            lambda r: httpx.Response(200, json=page(ACG, [product(ACG)]))
+        ),
+    )
+    with engine.connect() as db:
+        src = db.execute(select(sources).where(sources.c.key == ACG)).one()
+        assert src.enabled and src.health == "healthy" and src.consecutive_failures == 0
