@@ -77,3 +77,5 @@
 仍只请求已登记的公开页面，不改地区、不开代理、不读取脚本内金额，也不从其他地区或历史基准补价。[ChatGPT Go 帮助页](https://help.openai.com/en/articles/11989085-what-is-chatgpt-go)将价格查询指向[定价页](https://chatgpt.com/pricing/)；[Plus 帮助页](https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus)并不同时覆盖 Go 和 Plus。[Netflix 帮助页](https://help.netflix.com/en/node/24926)按国家显示内容；其他查询参数的页面快照不足以证明有稳定、独立的美区定价源。
 
 两源 HTTP 成功但无可入库报价时，在现有 `collector_runs.error_summary` 后附固定原因、受限语言类别、目标标签数、美元符号金额数、韩元标记数、Netflix 美元价格区标记、冲突套餐数。美元符号计数本身不证明币种为 USD；网页语言也不能证明价格地区。标签数是可见匹配次数，不是可入库报价数。仅持久化固定分类和计数，不保留网页、URL 查询、原价、会话或任意语言标签。语言/币种不符、缺标题或美元金额、金额冲突继续留空，不影响其他采集器。仅凭已部署版本出现上述诊断，不能宣称生产价已恢复。
+
+ChatGPT 的全球定价页即使标记为 `en-US`，裸 `$` 也不能证明币种。Go 和 Plus 的每笔月价必须与明确的 `US$` 或 `USD` 紧邻；否则留空，并在无可入库报价时记录 `missing_explicit_usd`。Netflix 仍以明确的 `Pricing (US Dollar)` 区域标题守门。

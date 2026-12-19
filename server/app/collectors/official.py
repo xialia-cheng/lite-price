@@ -27,6 +27,15 @@ _KRW = r"([1-9][0-9]{0,2}(?:,[0-9]{3}){1,3}|[1-9][0-9]{0,9})(?![0-9.,])"
 
 US_DIAGNOSTIC_SOURCES = {"official_chatgpt", "official_netflix_us"}
 
+# The global ChatGPT page can be English while showing non-US dollar prices.
+# Currency evidence must be adjacent to the specific monthly amount.
+_USD_PREFIX = r"(?<![\w$])(?:USD|US)\s*"
+_CHATGPT_MONTHLY = re.compile(
+    rf"(?:(?P<prefix>{_USD_PREFIX})|(?<![A-Za-z$]))\$\s*"
+    r"(?P<amount>[0-9]{1,5}(?:\.[0-9]{1,2})?)(?P<suffix>\s+USD\b)?\s*/\s*month\b"
+)
+_CHATGPT_USD_PREFIX = re.compile(_USD_PREFIX + r"(?=\$\s*[0-9])")
+
 
 @dataclass
 class USPageShape:
@@ -348,7 +357,7 @@ class _Text(HTMLParser):
             self.parts.append(data)
 
 
-def _prices(key, text):
+def _prices(key, text, *, evidence=None):
     # Capture only explicit amounts with a matching billing period. Never
     # multiply an annualized monthly equivalent or infer a missing tier.
     money = r"([0-9]{1,5}(?:[.][0-9]{1,2})?)"
@@ -372,6 +381,8 @@ def _prices(key, text):
             if "⟪" in text
             else r"\b(Go|Plus)\b((?:(?!\b(?:Free|Go|Plus|Pro|Team|Business|Enterprise)\b)[^⟦⟧]){1,128})"
         )
+        qualified = []
+        unqualified = set()
         for tier, card in re.findall(cards, text):
             if re.search(
                 r"\b(?:trial|introductory|first month|for \d+ months?|billed annually)\b",
@@ -379,10 +390,19 @@ def _prices(key, text):
                 re.IGNORECASE,
             ):
                 continue
-            for amount in re.findall(
-                r"(?<![A-Za-z])\$\s*" + money + r"\s*/\s*month\b", card
-            ):
-                yield "chatgpt-" + tier.lower(), amount
+            product = "chatgpt-" + tier.lower()
+            for price in _CHATGPT_MONTHLY.finditer(card):
+                if price["prefix"] or price["suffix"]:
+                    qualified.append((product, price["amount"]))
+                else:
+                    unqualified.add(product)
+        if evidence is not None and unqualified:
+            evidence.reason = "missing_explicit_usd"
+        # Do not pick an explicit amount when the same tier also carries an
+        # unqualified monthly amount. Different, clearly priced tiers survive.
+        for product, amount in qualified:
+            if product not in unqualified:
+                yield product, amount
     elif key == "official_chatgpt_pro":
         if re.search(r"Monthly price\s*\(\s*USD\s*\)", text):
             for tier in ("100", "200", "500"):
@@ -566,7 +586,9 @@ def parse(key, html, *, evidence=None):
     # A mixed-currency page cannot establish a regional anchor. Account for
     # an ISO prefix split from the dollar sign by inline HTML as well.
     if site.currency == "USD" and (
-        PREFIXED_DOLLAR.search(text)
+        PREFIXED_DOLLAR.search(
+            _CHATGPT_USD_PREFIX.sub("", text) if key == "official_chatgpt" else text
+        )
         or re.search(
             r"(?:[¥₩€£]|\b(?:CNY|KRW|CAD|AUD|GBP|EUR)\b)\s*[0-9]|[0-9]\s*원",
             text,
@@ -580,7 +602,7 @@ def parse(key, html, *, evidence=None):
     if site.currency == "CNY" and re.search(r"[$₩€£]\s*[0-9]|\b(?:USD|KRW)\b", text):
         return
     prices = {}
-    for product, amount in _prices(key, text):
+    for product, amount in _prices(key, text, evidence=evidence):
         minor = to_minor(Decimal(amount.replace(",", "")), site.currency)
         prices.setdefault(product, set()).add(minor)
     if evidence is not None:

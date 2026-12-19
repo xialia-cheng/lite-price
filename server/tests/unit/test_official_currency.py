@@ -55,7 +55,7 @@ def test_minor_unit_contract_and_rounding():
 def test_currency_conflict_and_no_cross_region_inference(monkeypatch):
     us = "official_chatgpt"
     kr = "official_apple_music_kr"
-    html = "<h3>Plus</h3>$20/month"
+    html = "<h3>Plus</h3>US$20/month"
     assert not list(official.parse(us, html + " ₩29,000/month"))
     assert not list(official.parse(kr, korean("29000") + " $20/month"))
     assert not list(official.parse(kr, korean("29000") + korean("28000")))
@@ -71,7 +71,6 @@ def test_currency_conflict_and_no_cross_region_inference(monkeypatch):
 @pytest.mark.parametrize(
     "prefix",
     [
-        "US",
         "CA",
         "HK",
         "A",
