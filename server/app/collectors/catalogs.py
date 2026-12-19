@@ -23,10 +23,10 @@ GAMES = {
 }
 
 
-def official_plans(key, html):
+def official_plans(key, html, *, evidence=None):
     """Explicit product identifiers only; no fuzzy match or hidden SPU creation."""
     products = {p["key"]: p for p in PRODUCTS if p["risk_level"] == "normal"}
-    for kind, row in official.parse(key, html):
+    for kind, row in official.parse(key, html, evidence=evidence):
         sku = row["product_key"]
         product = products.get(sku)
         expected_days = 365 if sku.endswith("-annual") else 30

@@ -12,7 +12,7 @@ from app.core.schema import official_prices, sources
 
 PAGES = {
     "official_chatgpt": (
-        "<h3>Go</h3>New description <b>$8</b> / month <h3>Plus</h3>Updated copy $20 / month",
+        "<h3>Go</h3>New description <b>US$8</b> / month <h3>Plus</h3>Updated copy $20 USD / month",
         {"chatgpt-go": 800, "chatgpt-plus": 2000},
     ),
     "official_chatgpt_pro": (
@@ -229,15 +229,18 @@ def test_ambiguous_labels_and_wrong_currency_fail_closed():
             "official_netflix_us",
             "Pricing (Canadian Dollar) <li>Premium: $27 / month</li>",
         ),
-        ("official_chatgpt", "<h3>Go</h3><h3>Pro</h3>$100 / month"),
-        ("official_chatgpt", "<h3>Go</h3><h3>Another tier</h3>$50 / month"),
-        ("official_chatgpt", "<h3>Go</h3>$4/month for 3 months"),
-        ("official_chatgpt", "<h3>Plus</h3>$12 / month, billed annually"),
-        ("official_chatgpt", "<html lang='en-AU'><h3>Go</h3>$14/month</html>"),
+        ("official_chatgpt", "<h3>Go</h3><h3>Pro</h3>US$100 / month"),
+        ("official_chatgpt", "<h3>Go</h3><h3>Another tier</h3>US$50 / month"),
+        ("official_chatgpt", "<h3>Go</h3>US$4/month for 3 months"),
+        ("official_chatgpt", "<h3>Plus</h3>US$12 / month, billed annually"),
+        ("official_chatgpt", "<html lang='en-AU'><h3>Go</h3>US$14/month</html>"),
         ("official_google", "<html lang='en-CA'>Google AI Pro $27.99/mo</html>"),
         ("official_google", "Google AI Ultra 5x $22.50/mo for 2 months"),
-        ("official_chatgpt", "<h3>Plus</h3><li>Benefit worth $50 / month</li>"),
-        ("official_chatgpt", "<h3>Go</h3>$8 / month $9 / month"),
+        ("official_chatgpt", "<h3>Plus</h3><li>Benefit worth US$50 / month</li>"),
+        ("official_chatgpt", "<h3>Go</h3>US$8 / month USD $9 / month"),
+        ("official_chatgpt", "<h3>Go</h3>Explain it to us $8/month"),
+        ("official_chatgpt", "<h3>Go</h3>US$8/month<h3>Plus</h3>CA$20/month"),
+        ("official_chatgpt", "<h3>Go</h3>$8 USD/month<h3>Plus</h3>$20 CAD/month"),
         (
             "official_google",
             "Google AI Ultra 20x $199.99/mo Google AI Ultra From $99.99/mo",
@@ -275,13 +278,18 @@ def test_changed_monthly_prices_come_from_visible_text():
         ),
         (
             "official_chatgpt",
-            "<h3>Go</h3><h3>Plus</h3>Go further $21/month",
+            "<h3>Go</h3><h3>Plus</h3>Go further US$21/month",
             {"chatgpt-plus": 2100},
         ),
         (
             "official_chatgpt",
-            "Go More tools $9 / month Plus More access $22 / month",
+            "Go More tools USD $9 / month Plus More access $22 USD / month",
             {"chatgpt-go": 900, "chatgpt-plus": 2200},
+        ),
+        (
+            "official_chatgpt",
+            '<html lang="en-US"><h3>Go</h3>US<b>$9</b>/month<h3>Plus</h3>$21/month</html>',
+            {"chatgpt-go": 900},
         ),
         (
             "official_google",
