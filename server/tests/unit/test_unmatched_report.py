@@ -212,8 +212,10 @@ def test_daily_failure_isolated_after_snapshot(client, monkeypatch, caplog):
         worker, "snapshot", lambda db, sid, t: set_meta(db, "snapshot-complete", "yes")
     )
     monkeypatch.setattr(worker, "persist_summary", fail)
-    monkeypatch.setattr(worker, "library", lambda t: {"perks": [{"stale": True}]})
-    monkeypatch.setattr(worker, "notify", lambda *args: notified.append(args))
+    monkeypatch.setattr(
+        worker, "library", lambda t: {"perks": [{"key": "example", "stale": True}]}
+    )
+    monkeypatch.setattr(worker, "notify", lambda *args, **kw: notified.append(args))
     worker.daily()
     assert committed == ["yes"]
     assert notified and "unmatched_report_failed" in caplog.text

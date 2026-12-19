@@ -6,7 +6,7 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert
 
-from app.catalog.registry import endpoints, hourly_source, library, sync
+from app.catalog.registry import endpoints, hourly_source, library, meta, set_meta, sync
 from app.collectors.jobs import dispatch, notify, run
 from app.core.config import settings
 from app.core.db import transaction
@@ -27,7 +27,7 @@ from app.core.schema import (
     spu,
 )
 from app.core.security import now
-from app.normalize.pipeline import snapshot
+from app.normalize.pipeline import digest, snapshot
 from app.normalize.review_worker import review_pending
 from app.normalize.shadow_worker import shadow_pending, stamp
 from app.normalize.unmatched_report import persist_summary
@@ -72,8 +72,19 @@ def daily():
         persist_summary()
     except Exception:  # noqa: BLE001 - optional report must not stop other daily work.
         logger.warning("unmatched_report_failed")
-    if any(p["stale"] for p in library(now())["perks"]):
-        notify("student-perks", "学生权益待复核")
+    stale = sorted({p["key"] for p in library(now())["perks"] if p["stale"]})
+    if stale:
+        notify(
+            "student-perks",
+            f"学生权益待复核（{len(stale)} 项）",
+            fingerprint=digest(stale),
+            interval=7 * 86400,
+        )
+    else:
+        # Reappearance after a healthy day is a change even with the same keys.
+        with transaction() as db:
+            if meta(db, "alert-set:student-perks"):
+                set_meta(db, "alert-set:student-perks", "")
 
 
 def heartbeat():

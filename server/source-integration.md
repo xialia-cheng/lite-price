@@ -97,3 +97,9 @@ CARD_HTML_SEARCHES='{"classic.example":{"template":"dujiao_classic","path":"/goo
   - **VPS 月付**：`vultr`（VC2 常规月付，含 1c1g 至 6c16g）、`linode`（nanode/standard 常规月付）、`aws_lightsail`（`us-east-1` 标准 Linux IPv4 套餐按 744h 月封顶计算）、`ovh_vps`（`ovhSubsidiary=US` 默认月续费价，独立 `delivery="OVHcloud 月付"` 分组避免与美系云厂商横向触发误杀）。
 - 目录 `spu_mapping.yaml` 扩至 435 个 SPU（保持既有 ID `1–605` 不变），为精确规格直绑的 `kkam` / `kbb_xmang` / 内置 62 个发卡站补齐显式绑定，模糊/短期/凭据类标题仍留 `unmatched` 或高风险隔离；Dujiao-Next/ACG 对“20/100/200/500美元套餐”标题额外施加 `price >= tier * 3` 人民币底线校验，严防美元数字直接当人民币入库。
 
+
+### 公开来源故障的人工处置
+
+以白名单的实际采集路径、策略/请求预算与解析结果为依据，不拿首页 200 代替报价恢复（Sub2API 的快照路径为 `/api/public/transit/v1/snapshot`）。超时、429、5xx 属于临时故障；保留同域限频、每日轮次及原有熔断，连续三个采集周期失败后低频复查。公开接口返回 401 时不提交凭据、不换身份重试；查官方公开访问条件并观察后续周期。单次 HTTP 状态、一次返回 JSON 或首页可达都不是永久退役／恢复的依据。确认撤下、仅限登录或授权不适用时，由管理员决定停用并保留历史外键。
+
+学生权益核验按公开材料分批进行（可每批 3–5 项）。集合有变化即通知，未变化最多每周提醒一次；提醒不改变权益的资格和有效期，日报照常持久化。
