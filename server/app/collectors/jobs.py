@@ -270,11 +270,6 @@ def run(key, transport=None, manual=False):
         if not records and not no_overlap and key != "aiprice":
             raise ValueError("Empty response")
         t = now()
-        if key == "aiprice":
-            for feed in collection_quality["feeds"].values():
-                if feed["published_at"] > t:
-                    feed["state"] = "error"
-                    raise ValueError("Future snapshot publication time")
         if key == "tokenprice" and not (
             t - TTL_SECONDS["official"] < collection_quality["published_at"] <= t
         ):
