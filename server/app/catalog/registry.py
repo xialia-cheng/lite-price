@@ -528,7 +528,7 @@ def sync(db, source_key=None):
             key: f"{site.attribution} · {site.region} 公开订阅价 · {site.url}"
             for key, site in OFFICIAL_SITES.items()
         },
-        "aiprice": "AI价网 · https://aiprice.club/ · CC BY 4.0（筛选与价格换算）",
+        "aiprice": "AI价网 · https://aiprice.club/ · CC BY-NC 4.0 · https://creativecommons.org/licenses/by-nc/4.0/ （筛选、价格换算与统计）",
         "litellm": "BerriAI/LiteLLM · 只读价格数据文件",
         "models_dev": "models.dev · MIT",
         "zivv": "Zivv · 公开模型单价（USD）",

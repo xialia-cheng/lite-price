@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -46,7 +47,14 @@ def collect(name, payload=None):
     def reply(request):
         if request.url.path == "/api/status":
             return httpx.Response(200, json={"data": {"price": 2}})
-        return httpx.Response(200, json=payload or fixture(name))
+        sample = payload or fixture(name)
+        if name == "aiprice":
+            # Synthetic current-source publication used by unrelated catalog tests.
+            sample = dict(sample) if isinstance(sample, dict) else {"items": sample}
+            sample.setdefault(
+                "updated_at", datetime.fromtimestamp(now(), UTC).isoformat()
+            )
+        return httpx.Response(200, json=sample)
 
     jobs.run(name, httpx.MockTransport(reply))
     with engine.connect() as db:
@@ -478,3 +486,143 @@ def test_aiprice_google_name_without_slug(enabled):
     collect("aiprice", payload)
     deals = enabled.get("/v1/deals", headers=enabled.admin).json()["items"]
     assert [(d["name"], d["lowest_cents"]) for d in deals] == [("Google AI Pro", 8890)]
+
+
+def _aiprice_runs(client, monkeypatch, snapshots):
+    """Run the actual worker, then read its persisted public admin shape."""
+    from app.core.config import Settings
+
+    keys = {
+        "kawang-lowest": "aiprice_lowest_url",
+        "official-price": "aiprice_official_url",
+    }
+    for name, field in keys.items():
+        monkeypatch.setattr(
+            settings,
+            field,
+            Settings.model_fields[field].default if name in snapshots else "",
+        )
+    seen = []
+
+    def reply(req):
+        name = Path(req.url.path).stem
+        seen.append(name)
+        payload = snapshots[name]
+        return httpx.Response(200, json=payload)
+
+    jobs.run("aiprice", httpx.MockTransport(reply))
+    return client.get("/v1/admin/collector-runs", headers=client.admin).json()["items"][
+        0
+    ], seen
+
+
+def test_aiprice_independent_clocks_and_real_inventory(enabled, monkeypatch):
+    day = 86400
+    kawang = fixture("kawang-lowest")
+    official = fixture("official-price")
+    t = int(datetime.fromisoformat(kawang["updated_at"]).timestamp())
+    # The two feeds need not publish together.
+    official["updated_at"] = datetime.fromtimestamp(t + day, UTC).isoformat()
+    snapshots = {"kawang-lowest": kawang, "official-price": official}
+    for age, k_fresh, o_fresh in [(day, 2, 2), (2 * day, 0, 2), (8 * day, 0, 0)]:
+        monkeypatch.setattr(jobs, "now", lambda age=age: t + age)
+        run, seen = _aiprice_runs(enabled, monkeypatch, snapshots)
+        assert seen == list(snapshots)
+        top = run["freshness"]
+        assert (run["fetched_count"], run["matched_count"]) == (7, 4)
+        assert (top["fresh"], top["total"]) == (k_fresh, 2)
+        for name, stamp, fetched, fresh in [
+            ("kawang", t, 5, k_fresh),
+            ("official", t + day, 2, o_fresh),
+        ]:
+            assert top["feeds"][name] == {
+                "state": "ok" if fresh else "upstream_stale",
+                "upstream_stale": not fresh,
+                "published_at": stamp,
+                "fetched": fetched,
+                "matched": 2,
+                "fresh": fresh,
+                "total": 2,
+            }
+        with engine.connect() as db:
+            assert set(
+                db.execute(select(quotes.c.verified_at, quotes.c.ttl_expires_at))
+            ) == {(t, t + 2 * day)}
+            assert set(db.scalars(select(official_prices.c.checked_at))) == {t + day}
+            attr = db.scalar(
+                select(sources.c.attribution).where(sources.c.key == "aiprice")
+            )
+            assert (
+                "https://aiprice.club/" in attr
+                and "https://creativecommons.org/licenses/by-nc/4.0/" in attr
+            )
+            assert "CC BY-NC 4.0" in attr
+
+
+def test_aiprice_no_matching_both_kinds(enabled, monkeypatch):
+    t = now()
+    stamp = datetime.fromtimestamp(t, UTC).isoformat()
+
+    def wrap(row):
+        return {"updated_at": stamp, "items": [row]}
+
+    monkeypatch.setattr(jobs, "now", lambda: t)
+    snapshots = {
+        "kawang-lowest": wrap({"title": "Unmapped Widget", "lowest_cny": 1}),
+        # The official adapter discards ambiguous unqualified brand names.
+        "official-price": wrap({"plan": "GitHub Copilot", "cheapest_cny": 1}),
+    }
+    run, _ = _aiprice_runs(enabled, monkeypatch, snapshots)
+    assert run["status"] == "partial"
+    assert run["fetched_count"] == 2 and run["matched_count"] == 0
+    for feed in run["freshness"]["feeds"].values():
+        assert feed == {
+            "state": "no_matching",
+            "upstream_stale": False,
+            "published_at": t,
+            "fetched": 1,
+            "matched": 0,
+            "fresh": 0,
+            "total": 0,
+        }
+
+
+@pytest.mark.parametrize(
+    "bad", [None, "not-a-date", "2026-12-16T04:13:04", "2099-12-16T04:13:04+08:00"]
+)
+def test_aiprice_invalid_publication_fails_closed(enabled, monkeypatch, bad):
+    payload = fixture("kawang-lowest")
+    if bad:
+        payload["updated_at"] = bad
+    else:
+        del payload["updated_at"]
+    run, seen = _aiprice_runs(enabled, monkeypatch, {"kawang-lowest": payload})
+    assert seen == ["kawang-lowest"] and run["status"] == "failed"
+    feeds = run["freshness"]["feeds"]
+    assert list(feeds) == ["kawang"] and feeds["kawang"]["state"] == "error"
+    assert all(k not in feeds["kawang"] for k in ("fresh", "total", "matched"))
+    with engine.connect() as db:
+        assert not db.execute(select(quotes.c.id)).first()
+
+
+@pytest.mark.parametrize("broken", ["kawang-lowest", "official-price"])
+def test_aiprice_two_feed_errors_do_not_fabricate_inventory(
+    enabled, monkeypatch, broken
+):
+    snapshots = {k: fixture(k) for k in ("kawang-lowest", "official-price")}
+    snapshots[broken]["count"] += 1
+    run, seen = _aiprice_runs(enabled, monkeypatch, snapshots)
+    assert run["status"] == "failed"
+    feeds = run["freshness"]["feeds"]
+    expected = (
+        ("error", "not_attempted")
+        if broken == "kawang-lowest"
+        else ("not_committed", "error")
+    )
+    assert (feeds["kawang"]["state"], feeds["official"]["state"]) == expected
+    assert len(seen) == (1 if broken == "kawang-lowest" else 2)
+    for feed in feeds.values():
+        assert all(k not in feed for k in ("matched", "fresh", "total"))
+    with engine.connect() as db:
+        assert not db.execute(select(quotes.c.id)).first()
+        assert not db.execute(select(official_prices.c.id)).first()

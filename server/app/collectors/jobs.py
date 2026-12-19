@@ -6,7 +6,7 @@ from collections import Counter
 from datetime import UTC, datetime
 
 import httpx
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
 
 from app import life_deals
 from app.catalog.domestic import DOMESTIC_GUEST_HOSTS, DOMESTIC_POST_HOSTS
@@ -38,6 +38,7 @@ from app.core.schema import (
 )
 from app.core.security import error, now
 from app.normalize.pipeline import ZONE, digest, ingest
+from app.normalize.policy import anchors
 from app.normalize.risk_tiers import FxEvidence
 from app.notify.mail import MailSender
 from app.pricing.fx import convert, latest, save_rate
@@ -149,6 +150,42 @@ def market_quotes(db, records, t):
         yield "quote", quote
 
 
+def _aiprice_inventory(
+    db, source_id, reports, t, matched, official_matched, fresh, total
+):
+    # Per-run matches count accepted input records (including
+    # duplicates); fresh/total count distinct persisted inventory.
+    feeds = {k: dict(v) for k, v in reports.items()}
+    if "kawang" in feeds:
+        feeds["kawang"].update(
+            matched=matched - official_matched, fresh=fresh, total=total
+        )
+    if "official" in feeds:
+        c = official_prices.c
+        inventory = (
+            select(func.count())
+            .select_from(official_prices)
+            .where(c.source_id == source_id)
+        )
+        eligible = anchors(t).where(c.source_id == source_id).subquery()
+        feeds["official"].update(
+            matched=official_matched,
+            fresh=db.scalar(select(func.count()).select_from(eligible)),
+            total=db.scalar(inventory),
+        )
+    for name, feed in feeds.items():
+        ttl = TTL_SECONDS["official" if name == "official" else "open_data"]
+        feed["upstream_stale"] = feed["published_at"] + ttl <= t
+        feed["state"] = (
+            "upstream_stale"
+            if feed["upstream_stale"]
+            else "no_matching"
+            if not feed["matched"]
+            else "ok"
+        )
+    return feeds
+
+
 def enqueue(db, key):
     s = db.execute(select(sources).where(sources.c.key == key)).first()
     if not s:
@@ -204,7 +241,7 @@ def run(key, transport=None, manual=False):
         or key in CARD_PATHS
         or key in HTML_CARD_HOSTS
         or key in life_deals.FEED_NAMES
-        or key in {"tokenprice", "cheapshark"}
+        or key in {"aiprice", "tokenprice", "cheapshark"}
         else None
     )
     probing = key in PROBE_SOURCES and src.last_ok_at is None
@@ -226,9 +263,14 @@ def run(key, transport=None, manual=False):
             key in life_deals.LIFE_URLS
             or (key == "cheapshark" and collection_quality.get("fetched", 0) > 0)
         )
-        if not records and not no_overlap:
+        if not records and not no_overlap and key != "aiprice":
             raise ValueError("Empty response")
         t = now()
+        if key == "aiprice":
+            for feed in collection_quality["feeds"].values():
+                if feed["published_at"] > t:
+                    feed["state"] = "error"
+                    raise ValueError("Future snapshot publication time")
         if key == "tokenprice" and not (
             t - TTL_SECONDS["official"] < collection_quality["published_at"] <= t
         ):
@@ -336,7 +378,17 @@ def run(key, transport=None, manual=False):
                 quality["freshness"].update(
                     collection_quality, fetched=fetched, matched=matched
                 )
-            if counts is not None:
+            if key == "aiprice":
+                quality["freshness"]["feeds"] = _aiprice_inventory(
+                    db,
+                    src.id,
+                    collection_quality["feeds"],
+                    t,
+                    matched,
+                    sum(kind == "official" for kind, _ in records),
+                    fresh,
+                    total,
+                )
                 quality["freshness"]["quote_counts"] = dict(counts)
             db.execute(
                 insert(collector_runs).values(
