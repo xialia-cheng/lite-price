@@ -553,6 +553,11 @@ def test_aiprice_independent_clocks_and_real_inventory(enabled, monkeypatch):
             assert set(
                 db.execute(select(quotes.c.verified_at, quotes.c.ttl_expires_at))
             ) == {(t, t + 2 * day)}
+            # Replaying identical bytes still reprocesses quote rows, but neither
+            # observation nor price freshness is renewed from the collection clock.
+            assert set(
+                db.execute(select(quotes.c.collected_at, quotes.c.updated_at))
+            ) == {(t + day, t + age)}
             assert set(db.scalars(select(official_prices.c.checked_at))) == {t + day}
             attr = db.scalar(
                 select(sources.c.attribution).where(sources.c.key == "aiprice")
@@ -562,6 +567,20 @@ def test_aiprice_independent_clocks_and_real_inventory(enabled, monkeypatch):
                 and "https://creativecommons.org/licenses/by-nc/4.0/" in attr
             )
             assert "CC BY-NC 4.0" in attr
+
+    # Identical prices with genuinely new upstream evidence recover only that leg.
+    new_stamp = t + 8 * day
+    kawang["updated_at"] = datetime.fromtimestamp(new_stamp, UTC).isoformat()
+    run, _ = _aiprice_runs(enabled, monkeypatch, snapshots)
+    top = run["freshness"]
+    assert (top["feeds"]["kawang"]["fresh"], top["feeds"]["official"]["fresh"]) == (
+        2,
+        0,
+    )
+    with engine.connect() as db:
+        assert set(
+            db.execute(select(quotes.c.verified_at, quotes.c.ttl_expires_at))
+        ) == {(new_stamp, new_stamp + 2 * day)}
 
 
 def test_aiprice_no_matching_both_kinds(enabled, monkeypatch):

@@ -51,6 +51,9 @@ from .membership import PublicListingsUnavailable
 logger = logging.getLogger(__name__)
 
 KKAM_SOURCES = {"kkam"}
+# These feeds intentionally rotate deal IDs/hosts; yesterday's absent offer is
+# neither observed today nor evidence of a failed refresh.
+ROTATING_SOURCES = {"cheapshark", "vast_ai"}
 PROBE_SOURCES = (
     frozenset(AI_CARD_HOSTS)
     | frozenset(DOMESTIC_GUEST_HOSTS)
@@ -275,6 +278,8 @@ def run(key, transport=None, manual=False):
         ):
             raise ValueError("Invalid TokenPrice publication time")
         fetched = (collection_quality or {}).get("fetched", len(records))
+        candidates = len(records)  # after catalog matching, before FX / normalization
+        round_ttls = {} if key in ROTATING_SOURCES else None
         with transaction() as db:
             records = list(market_quotes(db, records, t))
             fingerprint = digest(
@@ -315,11 +320,26 @@ def run(key, transport=None, manual=False):
                     latest_article = collection_quality["latest_publication"]
                     no_overlap = t - 7 * life_deals.DAY < latest_article <= t + 300
             else:
-                matched = ingest(db, src, records, t, unchanged, counts=counts)
+                matched = ingest(
+                    db, src, records, t, unchanged, counts=counts, round_ttls=round_ttls
+                )
             if not meta(db, "first:" + str(src.id)):
                 set_meta(db, "first:" + str(src.id), t)
             if key in life_deals.LIFE_URLS or key in OFFICIAL_SITES:
                 fresh, total = matched, fetched
+            elif round_ttls is not None:
+                total = len(round_ttls)
+                fresh = sum(expiry > t for expiry in round_ttls.values())
+                collection_quality = {
+                    **(collection_quality or {}),
+                    "basis": "current_round",
+                    "candidates": candidates,
+                }
+                # Do not silently turn dropped current offers (e.g. no valid
+                # dated FX) into a successful empty snapshot. CheapShark's
+                # legitimate zero catalog overlap remains a partial run.
+                if matched * 2 < candidates:
+                    reason = "本轮候选报价入库不足一半"
             else:
                 table = relay_quotes if src.schedule_tier == "B" else quotes
                 observed = (
@@ -336,8 +356,12 @@ def run(key, transport=None, manual=False):
                 ).all()
                 fresh = sum(x > t for x in times)
                 total = len(times)
-                if fresh * 2 < total:
-                    reason = "新鲜报价不足一半"
+            if (
+                fresh * 2 < total
+                and key not in life_deals.LIFE_URLS
+                and key not in OFFICIAL_SITES
+            ):
+                reason = "新鲜报价不足一半"
             deviations = []
             if (
                 key in ("litellm", "models_dev", "openrouter", "genai_prices", "sinan")
