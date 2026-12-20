@@ -192,7 +192,7 @@ def snapshot(db, sid, t, revoked=()):
     )
 
 
-def _stage(db, source, row, t, unchanged, pending, counts=None):
+def _stage(db, source, row, t, unchanged, pending, counts=None, *, round_ttls=None):
     # Technical redaction is not a business tag. Check negatives against the
     # in-memory input so a secret or contact prefix cannot hide a risk suffix;
     # only the clean copy can supply public identity or enter storage.
@@ -537,6 +537,9 @@ def _stage(db, source, row, t, unchanged, pending, counts=None):
         fx_meta=row.get("fx_meta"),
     )
     upsert(db, quotes, list(key), values)
+    if round_ttls is not None:
+        # Same identity and last-write semantics as the persisted quote.
+        round_ttls[(sid, source.id, key["merchant_key"], fingerprint)] = expires
     return sid
 
 
@@ -720,7 +723,7 @@ def normalize(db, source, row, t, unchanged=False):
     return sid
 
 
-def ingest(db, source, records, t, unchanged=False, *, counts=None):
+def ingest(db, source, records, t, unchanged=False, *, counts=None, round_ttls=None):
     if any(kind == "quote" for kind, _ in records):
         source = collection_source(db, source)
         _supersede(db, source, t, unchanged, (r for k, r in records if k == "quote"))
@@ -746,7 +749,9 @@ def ingest(db, source, records, t, unchanged=False, *, counts=None):
             db.execute(delete(table).where(table.c.source_id == source.id))
     for kind, row in records:
         if kind == "quote":
-            sid = _stage(db, source, row, t, unchanged, pending, counts)
+            sid = _stage(
+                db, source, row, t, unchanged, pending, counts, round_ttls=round_ttls
+            )
             if not sid:
                 continue
             touched[sid] = min(t, row.get("source_timestamp") or t)
