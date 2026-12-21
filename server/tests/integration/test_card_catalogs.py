@@ -6,7 +6,13 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.catalog.registry import CARD_PATHS, endpoints, meta, validate_card_url
+from app.catalog.registry import (
+    AI_CARD_URLS,
+    CARD_PATHS,
+    endpoints,
+    meta,
+    validate_card_url,
+)
 from app.collectors import adapters, card_catalogs, jobs
 from app.collectors.membership import PublicListingsUnavailable
 from app.core.config import Settings, settings
@@ -267,3 +273,76 @@ def test_public_only_and_explicit_bindings(key):
     ):
         with pytest.raises(PublicListingsUnavailable):
             list(card_catalogs.entries(key, payload))
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["dujiao_next_shop_txyxt_dpdns_org", "dujiao_next_payforgpt_com"],
+)
+def test_dujiao_candidate_refuses_unrelated_results(monkeypatch, key):
+    monkeypatch.setattr(adapters.Adapter, "last", {})
+    quality = {}
+    payload = page("dujiao_next")
+    # Product descriptions can match upstream search. An unrelated title
+    # cannot be used as a verified offer for the requested product.
+    payload["data"][0]["description"] = {"zh-CN": "详情中提到 GPT"}
+    sent = []
+
+    def reply(request):
+        sent.append(request)
+        assert dict(request.url.params) == {
+            "search": "GPT",
+            "page": "1",
+            "page_size": "20",
+        }
+        return httpx.Response(200, json=payload)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(reply)) as client,
+        pytest.raises(PublicListingsUnavailable) as exc,
+    ):
+        adapters.collect(key, [AI_CARD_URLS[key]], client, quality=quality)
+    assert len(sent) == 1 and exc.value.code == "unfiltered_card_page"
+    assert quality == {"unfiltered_keyword_index": 1}
+
+
+def test_kelie_distinguishes_fetched_candidates_and_spu_matches(client, monkeypatch):
+    key = "acg_faka_123456787kelie_top"
+    monkeypatch.setattr(settings, "collector_enabled", True)
+    monkeypatch.setattr(adapters.Adapter, "last", {})
+    payload = {
+        "code": 200,
+        "data": [
+            {
+                "id": i,
+                "name": name,
+                "status": 1,
+                "price": "140.00",
+                "stock_state": 4,
+            }
+            for i, name in enumerate(
+                [
+                    "ChatGPT Plus 月卡 直充",
+                    "GPT 入门资料",
+                    "GPT 配置指南",
+                    "GPT 付费说明",
+                    "GPT 操作演示",
+                ],
+                1,
+            )
+        ],
+    }
+
+    def reply(request):
+        assert request.url.params["keywords"] == "GPT"
+        return httpx.Response(200, json=payload)
+
+    jobs.run(key, httpx.MockTransport(reply))
+    with engine.connect() as db:
+        run = db.execute(select(collector_runs)).one()
+        assert (run.status, run.fetched_count, run.matched_count) == ("partial", 5, 1)
+        assert run.quality["freshness"]["normalization_candidates"] == 5
+        assert (
+            run.quality["freshness"]["fresh"],
+            run.quality["freshness"]["total"],
+        ) == (1, 1)

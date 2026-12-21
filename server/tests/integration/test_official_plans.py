@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from app.catalog.registry import endpoints, validate_url
-from app.collectors import jobs, official
+from app.collectors import adapters, jobs, official
 from app.core.config import settings
 from app.core.db import transaction
 from app.core.schema import official_prices, sources
@@ -348,3 +348,84 @@ def test_worker_to_official_prices(client, monkeypatch):
             cn.price_cny_cents,
         ) == ("T1", "app_store", "CN", "CNY", 4000)
         assert official.OFFICIAL_SITES["official_ios_baidu"].url in cn.attribution
+
+
+_YOUKU = "official_ios_youku"
+_YOUKU_CANONICAL = "/cn/app/youku-new-campaign/id336141475"
+
+
+def _fake_storefront_delay(monkeypatch):
+    ticks = []
+    init = adapters.Adapter.__init__
+
+    def fake_clock(self, client, **kwargs):
+        init(self, client, lambda: sum(ticks), ticks.append, **kwargs)
+
+    monkeypatch.setattr(adapters.Adapter, "__init__", fake_clock)
+    monkeypatch.setattr(adapters.Adapter, "last", {})
+    return ticks
+
+
+def test_youku_follows_one_cn_same_app_redirect(client, monkeypatch):
+    clock = _fake_storefront_delay(monkeypatch)
+    monkeypatch.setattr(settings, "collector_enabled", True)
+    calls = []
+    storefront = official.OFFICIAL_SITES[_YOUKU]
+
+    def reply(req):
+        calls.append((str(req.url), sum(clock)))
+        assert req.headers["Accept-Language"] == storefront.accept_language
+        assert not {"cookie", "authorization"} & set(req.headers)
+        if len(calls) == 1:
+            assert str(req.url) == storefront.url
+            return httpx.Response(
+                301, headers={"Location": _YOUKU_CANONICAL, "Set-Cookie": "demo=1"}
+            )
+        assert req.url.path == _YOUKU_CANONICAL
+        return httpx.Response(200, text=PAGES[_YOUKU][0])
+
+    jobs.run(_YOUKU, httpx.MockTransport(reply))
+    assert len(calls) == 2 and calls[1][1] - calls[0][1] >= 5
+    with transaction(False) as db:
+        prices = db.execute(
+            select(official_prices).join(sources).where(sources.c.key == _YOUKU)
+        ).all()
+    assert {row.product_key: row.price_minor for row in prices} == PAGES[_YOUKU][1]
+    assert all(row.currency == "CNY" and row.region == "CN" for row in prices)
+
+
+@pytest.mark.parametrize(
+    ("key", "status", "location", "requests"),
+    [
+        (_YOUKU, 301, "https://elsewhere.example/cn/app/id336141475", 1),
+        (_YOUKU, 301, "https://apps.apple.com:443/cn/app/id336141475", 1),
+        (_YOUKU, 301, "http://apps.apple.com/cn/app/id336141475", 1),
+        (_YOUKU, 301, "https://user@apps.apple.com/cn/app/id336141475", 1),
+        (_YOUKU, 301, "https://apps.apple.com/us/app/id336141475", 1),
+        (_YOUKU, 301, "/cn/app/id336141476", 1),
+        (_YOUKU, 301, _YOUKU_CANONICAL + "?track=1", 1),
+        (_YOUKU, 301, _YOUKU_CANONICAL + "#track", 1),
+        (_YOUKU, 301, "/cn/app/one%2Ftwo/id336141475", 1),
+        (_YOUKU, 302, _YOUKU_CANONICAL, 1),
+        (_YOUKU, 301, _YOUKU_CANONICAL, 2),  # second 301 is never followed
+        ("official_ios_kuwo", 301, _YOUKU_CANONICAL, 1),
+    ],
+)
+def test_other_redirects_rejected_without_following(
+    monkeypatch, key, status, location, requests
+):
+    _fake_storefront_delay(monkeypatch)
+    sent = []
+
+    def redirect(request):
+        sent.append(request.url)
+        return httpx.Response(status, headers={"Location": location})
+
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(redirect), follow_redirects=True
+        ) as client,
+        pytest.raises(httpx.HTTPStatusError),
+    ):
+        adapters.collect(key, [official.OFFICIAL_SITES[key].url], client)
+    assert len(sent) == requests

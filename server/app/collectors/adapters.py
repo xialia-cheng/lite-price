@@ -2,6 +2,7 @@
 
 import json
 import random
+import re
 import time
 from collections import Counter
 from contextlib import closing
@@ -10,7 +11,7 @@ from decimal import Decimal
 from hashlib import md5
 from threading import Lock
 from typing import ClassVar
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 import httpx
 
@@ -176,6 +177,27 @@ def card_terms(key):
     if key == "dujiao_next" or AI_CARD_HOSTS.get(key) in DOMESTIC_CANDIDATES:
         return XMANG_KEYWORDS
     return AI_CARD_KEYWORDS
+
+
+_YOUKU_OFFICIAL = "official_ios_youku"
+
+
+def _youku_storefront(url):
+    # Apple's marketing slug can change. Only the same HTTPS CN App Store
+    # listing, never a different product, storefront, or arbitrary redirect.
+    target = urlsplit(url)
+    if (
+        target.scheme != "https"
+        or target.netloc != "apps.apple.com"
+        or target.query
+        or target.fragment
+    ):
+        return False
+    match = re.fullmatch(r"/cn/app/(?:(?P<slug>[^/]+)/)?id336141475/?", target.path)
+    return bool(
+        match
+        and (not match["slug"] or re.fullmatch(r"[\w-]{1,160}", unquote(match["slug"])))
+    )
 
 
 class Adapter:
@@ -346,8 +368,10 @@ class Adapter:
         if storefront:
             # Match the complete pinned URL, not just the hostname. E.g.
             # apple.com has both US and Korean storefronts.
-            for site in OFFICIAL_SITES.values():
-                if url == site.url:
+            for key, site in OFFICIAL_SITES.items():
+                if url == site.url or (
+                    key == _YOUKU_OFFICIAL and _youku_storefront(url)
+                ):
                     headers["Accept-Language"] = site.accept_language
                     break
         if feed:
@@ -809,7 +833,24 @@ def collect(key, urls, client, official_url="", *, quality=None, probe=False):
             raise ValueError("Unexpected official subscription page")
         # The US Gemini page redirects without its canonical language parameter.
         params = {"hl": "en"} if key == "official_google" else None
-        response = adapter.read(urls[0], text=True, params=params, storefront=True)
+        try:
+            response = adapter.read(urls[0], text=True, params=params, storefront=True)
+        except httpx.HTTPStatusError as exc:
+            if key != _YOUKU_OFFICIAL or exc.response.status_code != 301:
+                raise
+            location = exc.response.headers.get("Location")
+            if not location:
+                raise
+            try:
+                redirected = urljoin(urls[0], location)
+                allowed = redirected != urls[0] and _youku_storefront(redirected)
+            except ValueError:
+                allowed = False
+            if not allowed:
+                raise
+            # One explicit hop. Reuse the normal Host rate limit, request budget,
+            # locale, no-credential request, and bounded body parser.
+            response = adapter.read(redirected, text=True, storefront=True)
         evidence = USPageShape() if key in US_DIAGNOSTIC_SOURCES else None
         rows = list(catalogs.official_plans(key, response.text, evidence=evidence))
         if not rows:
