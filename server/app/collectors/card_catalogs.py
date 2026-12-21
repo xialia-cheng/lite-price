@@ -548,12 +548,21 @@ def collect_ai(adapter, key, urls, keywords, quality):
                 quality["skipped_keywords"] = len(keywords) - index
             break
         payload = adapter.read(endpoint, card_keyword=term, decimal_json=True)
-        for entry in _ai_entries(key, payload, endpoint, term):
-            if unique.setdefault(entry["id"], entry) != entry:
-                raise PublicListingsUnavailable("ambiguous_card_listing")
+        try:
+            for entry in _ai_entries(key, payload, endpoint, term):
+                if unique.setdefault(entry["id"], entry) != entry:
+                    raise PublicListingsUnavailable("ambiguous_card_listing")
+        except PublicListingsUnavailable as exc:
+            if quality is not None and exc.code == "unfiltered_card_page":
+                # Record the round position, not seller text or response data.
+                quality["unfiltered_keyword_index"] = index + 1
+            raise
     if quality is not None:
         quality["fetched"] = len(unique)
     records = list(membership_rows(key, unique.values(), endpoint))
+    if quality is not None:
+        # Distinguish local listing rules from the downstream SPU matcher.
+        quality["normalization_candidates"] = len(records)
     if not records:
         raise PublicListingsUnavailable("no_matching_products")
     return records
