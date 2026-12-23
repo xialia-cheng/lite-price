@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <strong>说明</strong>：本项目目前处于小范围自用内测阶段，仅支持一次性内测邀请码注册，暂不对外公开开放注册或发放邀请码。
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Kotlin-7652a4?logo=kotlin&amp;logoColor=white" alt="Kotlin">
   <img src="https://img.shields.io/badge/Jetpack%20Compose-4d669a?logo=jetpackcompose&amp;logoColor=white" alt="Jetpack Compose">
   <img src="https://img.shields.io/badge/Android-8.0%2B-38765e?logo=android&amp;logoColor=white" alt="支持 Android 8.0 及以上版本">
