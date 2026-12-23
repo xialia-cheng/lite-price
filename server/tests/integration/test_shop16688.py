@@ -117,4 +117,4 @@ def test_shop16688_binds_canonical_product():
     row = {"title": "Claude Pro 月卡 直充", "product_key": "claude-pro"}
     product = match(KEY, row)
     assert product is not None
-    assert product["id"] == "claude-pro"
+    assert product["key"] == "claude-pro"
