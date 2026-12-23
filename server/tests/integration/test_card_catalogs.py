@@ -290,20 +290,67 @@ def test_dujiao_candidate_refuses_unrelated_results(monkeypatch, key):
 
     def reply(request):
         sent.append(request)
-        assert dict(request.url.params) == {
-            "search": "GPT",
-            "page": "1",
-            "page_size": "20",
-        }
+        assert request.url.params["page"] == "1"
+        assert request.url.params["page_size"] == "20"
         return httpx.Response(200, json=payload)
 
+    # Every keyword returns the same unrelated catalog: each batch is
+    # discarded and the round still fails, just without aborting early.
     with (
         httpx.Client(transport=httpx.MockTransport(reply)) as client,
         pytest.raises(PublicListingsUnavailable) as exc,
     ):
         adapters.collect(key, [AI_CARD_URLS[key]], client, quality=quality)
-    assert len(sent) == 1 and exc.value.code == "unfiltered_card_page"
-    assert quality == {"unfiltered_keyword_index": 1}
+    assert exc.value.code == "no_matching_products"
+    assert len(sent) == len(adapters.AI_CARD_KEYWORDS)
+    assert quality["unfiltered_keyword_indexes"] == list(
+        range(1, len(adapters.AI_CARD_KEYWORDS) + 1)
+    )
+
+
+def test_unfiltered_keyword_batch_is_isolated(monkeypatch):
+    # Upstream search also matches descriptions: the GPT batch mixes a
+    # matching title with an unrelated one and is discarded whole, while
+    # the verified Claude batch still lands.
+    monkeypatch.setattr(adapters.Adapter, "last", {})
+    quality = {}
+
+    def product(pid, title):
+        return {
+            "id": pid,
+            "title": {"zh-CN": title},
+            "slug": f"p{pid}",
+            "purchase_type": "guest",
+            "min_purchase_quantity": 1,
+            "price_amount": "100",
+            "stock_status": "in_stock",
+            "skus": [
+                {
+                    "id": 11,
+                    "price_amount": "100",
+                    "is_active": True,
+                    "spec_values": {"zh-CN": "月卡 直充"},
+                    "stock_status": "in_stock",
+                }
+            ],
+        }
+
+    def reply(request):
+        term = request.url.params["search"]
+        rows = {
+            "GPT": [product(1, "GPT Plus 月卡"), product(2, "爱奇艺黄金会员")],
+            "Claude": [product(3, "Claude Pro 月卡")],
+        }.get(term, [])
+        return httpx.Response(200, json={"status_code": 0, "data": rows})
+
+    key = "dujiao_next_payforgpt_com"
+    with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+        records = adapters.collect(
+            key, [AI_CARD_URLS[key]], client, quality=quality
+        )
+    assert quality["unfiltered_keyword_indexes"] == [1]
+    assert quality["fetched"] == 1
+    assert {row["raw_id"] for _, row in records} == {"3:11"}
 
 
 def test_kelie_distinguishes_fetched_candidates_and_spu_matches(client, monkeypatch):
