@@ -668,7 +668,7 @@ def membership_rows(key, entries, url):
     official = key == "quova"
     kkam = key in {"kkam", "kkam_tysqu"}
     get_goods = kkam or key == "kbb_xmang" or key in registry.DOMESTIC_POST_HOSTS
-    ai_card = key in registry.AI_CARD_HOSTS
+    ai_card = key in registry.AI_CARD_HOSTS or key in registry.SHOP16688_SHOPS
     extended = get_goods or key in CARD_PATHS or key in HTML_CARD_HOSTS or ai_card
     editions = EDITIONS if extended else BASE_EDITIONS
     for row in entries:

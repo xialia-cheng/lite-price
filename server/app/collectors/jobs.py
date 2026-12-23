@@ -19,6 +19,7 @@ from app.catalog.registry import (
     HTML_CARD_HOSTS,
     PRODUCTS,
     REFERENCE,
+    SHOP16688_SHOPS,
     VALIDATORS,
     endpoints,
     meta,
@@ -66,6 +67,9 @@ def round_key(key):
     domain = GUEST_HOSTS["kkam"] if key in KKAM_SOURCES else GUEST_HOSTS.get(key, key)
     if key in AI_CARD_HOSTS:
         domain = AI_CARD_HOSTS[key]
+    if key in SHOP16688_SHOPS:
+        # Hosted shops share one host; the daily budget is per shop.
+        domain = key
     if key in HTML_CARD_HOSTS:
         domain = HTML_CARD_HOSTS[key]
     if key in CARD_PATHS:

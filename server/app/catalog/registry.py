@@ -150,6 +150,21 @@ AI_CARD_PATHS = {
 AI_CARD_URLS = {
     key: f"https://{host}{AI_CARD_PATHS[key]}" for key, host in AI_CARD_HOSTS.items()
 }
+# 16688 is a hosted card-shop platform: many shops share one host, so the
+# shop code (not the host) identifies a source. One source per shop keeps
+# leases, daily limits and failures independent, as with self-hosted shops.
+SHOP16688_HOST = "www.16688.com.cn"
+SHOP16688_SHOPS = {
+    "shop16688_aizuidijia": "AIZUIDIJIA",
+    "shop16688_s229772": "S229772",
+    "shop16688_s531753": "S531753",
+    "shop16688_aidp": "AIDP",
+    "shop16688_mengze": "MENGZE",
+}
+SHOP16688_URLS = {
+    key: f"https://{SHOP16688_HOST}/shop/{shop_no}"
+    for key, shop_no in SHOP16688_SHOPS.items()
+}
 # HTML storefronts require positive evidence of anonymous server-side filtering.
 # No current HTML deployment qualifies. Preserve support for future vetted shops.
 HTML_CARD_HOSTS: dict[str, str] = {}
@@ -159,6 +174,7 @@ GUEST_SOURCES = (
     | frozenset(CARD_PATHS)
     | frozenset(HTML_CARD_HOSTS)
     | frozenset(AI_CARD_HOSTS)
+    | frozenset(SHOP16688_SHOPS)
 )
 
 
@@ -194,6 +210,10 @@ def html_search(key):
 def validate_card_url(key, url):
     """Require one operator-approved public HTTPS search URL; no credentials or overrides."""
     host = urlsplit(url).hostname or ""
+    if key in SHOP16688_URLS:
+        if url != SHOP16688_URLS[key]:
+            raise ValueError("Unexpected public 16688 shop URL")
+        return host
     if key in AI_CARD_URLS:
         if url != AI_CARD_URLS[key]:
             raise ValueError("Unexpected public AI search URL")
@@ -340,7 +360,7 @@ def validate_url(key, url):
         search = html_search(key)
         if not search or url != search[0]:
             raise ValueError("Unexpected HTML search URL")
-    elif key in CARD_PATHS or key in AI_CARD_HOSTS:
+    elif key in CARD_PATHS or key in AI_CARD_HOSTS or key in SHOP16688_SHOPS:
         validate_card_url(key, url)
     elif (
         u.hostname.rstrip(".") in HTML_CARD_KEYS
@@ -427,6 +447,7 @@ def endpoints(*, invalid=None):
         if urls[legacy] and urls[legacy][0] in AI_CARD_URLS.values():
             urls[legacy] = []
     urls.update({key: [url] for key, url in AI_CARD_URLS.items()})
+    urls.update({key: [url] for key, url in SHOP16688_URLS.items()})
     for key in HTML_CARD_HOSTS:
         try:
             search = html_search(key)
@@ -568,6 +589,10 @@ def sync(db, source_key=None):
         "acg_faka": "acg-faka · 会员游客展示价",
         **{key: f"{host} · 会员游客展示价" for key, host in GUEST_HOSTS.items()},
         **{key: f"{host} · 会员游客展示价" for key, host in AI_CARD_HOSTS.items()},
+        **{
+            key: f"16688 {shop_no} · 会员游客展示价"
+            for key, shop_no in SHOP16688_SHOPS.items()
+        },
         **{
             key: f"{host} · 公开网页游客展示价" for key, host in HTML_CARD_HOSTS.items()
         },
