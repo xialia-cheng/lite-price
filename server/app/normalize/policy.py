@@ -66,7 +66,7 @@ def anchors(t):
             p.price_cny_cents.is_not(None),
             or_(
                 p.currency == "CNY",
-                (p.currency == "USD") & (p.fx_date > cutoff) & (p.fx_date <= t),
+                (p.currency.in_(("USD", "KRW"))) & (p.fx_date > cutoff) & (p.fx_date <= t),
             ),
         )
     )

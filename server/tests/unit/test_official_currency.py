@@ -189,3 +189,49 @@ def test_aiprice_does_not_trust_lookalike_urls(host):
 def test_yuan_amount_after_latin_title_still_works():
     [(_, row)] = catalogs.subscription("ChatGPT Plus¥29/月", "https://example.org")
     assert (row["currency"], row["price_minor"]) == ("CNY", 2900)
+
+
+def test_chatgpt_and_netflix_pure_won_pages_are_kr_anchors():
+    rows = dict(
+        (row["product_key"], row)
+        for _, row in official.parse(
+            "official_chatgpt",
+            '<html lang="en-US"><h3>Go</h3>Expanded access ₩13,000 / month '
+            "<h3>Plus</h3>Advanced ₩29,000 / month</html>",
+        )
+    )
+    assert {
+        k: (r["region"], r["currency"], r["price_minor"]) for k, r in rows.items()
+    } == {
+        "chatgpt-go": ("KR", "KRW", 13000),
+        "chatgpt-plus": ("KR", "KRW", 29000),
+    }
+    rows = dict(
+        (row["product_key"], row)
+        for _, row in official.parse(
+            "official_netflix_us",
+            '<html lang="en-US">Pricing (Korean Won) '
+            "<li>Standard with ads : 7,000 KRW / month</li>"
+            "<li>Standard : 13,500 KRW / month</li>"
+            "<li>Premium : 17,000 KRW / month</li></html>",
+        )
+    )
+    assert {
+        k: (r["region"], r["currency"], r["price_minor"]) for k, r in rows.items()
+    } == {
+        "netflix-standard": ("KR", "KRW", 13500),
+        "netflix-premium": ("KR", "KRW", 17000),
+    }
+    # Mixed currency still fails closed; USD page unchanged.
+    assert not list(
+        official.parse(
+            "official_chatgpt", "<h3>Go</h3>₩13,000 / month <h3>Plus</h3>US$20/month"
+        )
+    )
+    assert not list(
+        official.parse(
+            "official_netflix_us",
+            "Pricing (Korean Won)<li>Standard : 13,500 KRW / month</li>"
+            "Pricing (US Dollar)<li>Premium: $26.99 / month</li>",
+        )
+    )

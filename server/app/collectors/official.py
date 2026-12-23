@@ -29,6 +29,10 @@ _KRW = r"([1-9][0-9]{0,2}(?:,[0-9]{3}){1,3}|[1-9][0-9]{0,9})(?![0-9.,])"
 
 
 US_DIAGNOSTIC_SOURCES = {"official_chatgpt", "official_netflix_us"}
+# These pages regionalize by egress: from Korea they serve won prices on an
+# English page. A pure-won page is a KR official anchor (labelled as such);
+# a mixed USD/KRW page still fails closed below.
+KRW_FALLBACK_SOURCES = US_DIAGNOSTIC_SOURCES
 
 # The global ChatGPT page can be English while showing non-US dollar prices.
 # Currency evidence must be adjacent to the specific monthly amount.
@@ -82,11 +86,17 @@ class USPageShape:
 def _foreign_us_evidence(key, text, evidence):
     # Do not let an English page or a stray US heading turn another regional
     # amount into USD. Retain conservative whole-page rejection on these sources.
+    pure_won = (
+        key in KRW_FALLBACK_SOURCES
+        and evidence.won_markers
+        and not evidence.dollar_amounts
+    )
     return (
-        evidence.won_markers
+        (evidence.won_markers and not pure_won)
         or re.search(r"\b(?:CAD|AUD|NZD|SGD|HKD)\b", text, re.IGNORECASE)
         or (
             key == "official_netflix_us"
+            and not pure_won
             and re.search(
                 r"\bPricing\s*\(\s*(?!US Dollar\s*\))[^()]{1,40}\)", text, re.IGNORECASE
             )
@@ -310,7 +320,7 @@ OFFICIAL_SITES = {
         "Spotify Premium US", "https://www.spotify.com/us/premium/", "US"
     ),
     "official_netflix_us": Site(
-        "Netflix US", "https://help.netflix.com/en/node/24926", "US"
+        "Netflix · Standard / Premium", "https://help.netflix.com/en/node/24926", "US"
     ),
     **{
         f"official_ios_{key}": Site(
@@ -360,7 +370,7 @@ class _Text(HTMLParser):
             self.parts.append(data)
 
 
-def _prices(key, text, *, evidence=None):
+def _prices(key, text, *, evidence=None, currency="USD"):
     # Capture only explicit amounts with a matching billing period. Never
     # multiply an annualized monthly equivalent or infer a missing tier.
     money = r"([0-9]{1,5}(?:[.][0-9]{1,2})?)"
@@ -394,6 +404,10 @@ def _prices(key, text, *, evidence=None):
             ):
                 continue
             product = "chatgpt-" + tier.lower()
+            if currency == "KRW":
+                for amount in re.findall(r"₩\s*" + _KRW + r"\s*/\s*month\b", card):
+                    qualified.append((product, amount))
+                continue
             for price in _CHATGPT_MONTHLY.finditer(card):
                 if price["prefix"] or price["suffix"]:
                     qualified.append((product, price["amount"]))
@@ -562,6 +576,15 @@ def _prices(key, text, *, evidence=None):
             r"⟦ Premium\s*:\s*(?<![A-Za-z])\$" + money + r"\s*/\s*month\b",
             "netflix-premium",
         )
+    elif key == "official_netflix_us" and "Pricing (Korean Won)" in text:
+        yield from rows(
+            r"⟦ Standard\s*:\s*" + _KRW + r"\s*KRW\s*/\s*month\b",
+            "netflix-standard",
+        )
+        yield from rows(
+            r"⟦ Premium\s*:\s*" + _KRW + r"\s*KRW\s*/\s*month\b",
+            "netflix-premium",
+        )
 
 
 def parse(key, html, *, evidence=None):
@@ -577,18 +600,31 @@ def parse(key, html, *, evidence=None):
         if _foreign_us_evidence(key, text, evidence):
             evidence.reason = "regional_currency_mismatch"
             return
-    contract = _LOCALES.get(site.region)
+    region, currency = site.region, site.currency
+    if (
+        key in KRW_FALLBACK_SOURCES
+        and evidence is not None
+        and evidence.won_markers
+        and not evidence.dollar_amounts
+    ):
+        # Pure-won regional page: KR anchor, original currency retained.
+        region, currency = "KR", "KRW"
+    contract = _LOCALES.get(region)
+    # The won page is served in English; language alone is not currency proof.
+    langs = contract[2] if contract else set()
+    if currency == "KRW" and key in KRW_FALLBACK_SOURCES:
+        langs = langs | {"en", "en-us"}
     if (
         not contract
-        or site.currency != contract[0]
-        or (page.lang and page.lang not in contract[2])
+        or currency != contract[0]
+        or (page.lang and page.lang not in langs)
     ):
         if evidence is not None:
             evidence.reason = "locale_contract_mismatch"
         return
     # A mixed-currency page cannot establish a regional anchor. Account for
     # an ISO prefix split from the dollar sign by inline HTML as well.
-    if site.currency == "USD" and (
+    if currency == "USD" and (
         PREFIXED_DOLLAR.search(
             _CHATGPT_USD_PREFIX.sub("", text) if key == "official_chatgpt" else text
         )
@@ -600,13 +636,13 @@ def parse(key, html, *, evidence=None):
         if evidence is not None:
             evidence.reason = "regional_currency_mismatch"
         return
-    if site.currency == "KRW" and re.search(r"[$¥€£]\s*[0-9]|\b(?:USD|CNY)\b", text):
+    if currency == "KRW" and re.search(r"[$¥€£]\s*[0-9]|\b(?:USD|CNY)\b", text):
         return
-    if site.currency == "CNY" and re.search(r"[$₩€£]\s*[0-9]|\b(?:USD|KRW)\b", text):
+    if currency == "CNY" and re.search(r"[$₩€£]\s*[0-9]|\b(?:USD|KRW)\b", text):
         return
     prices = {}
-    for product, amount in _prices(key, text, evidence=evidence):
-        minor = to_minor(Decimal(amount.replace(",", "")), site.currency)
+    for product, amount in _prices(key, text, evidence=evidence, currency=currency):
+        minor = to_minor(Decimal(amount.replace(",", "")), currency)
         prices.setdefault(product, set()).add(minor)
     if evidence is not None:
         evidence.conflicting_plans = sum(
@@ -622,8 +658,8 @@ def parse(key, html, *, evidence=None):
                 {
                     "product_key": product,
                     "channel": site.channel,
-                    "region": site.region,
-                    "currency": site.currency,
+                    "region": region,
+                    "currency": currency,
                     "price_minor": next(iter(amounts)),
                 },
             )

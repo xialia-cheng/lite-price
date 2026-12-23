@@ -546,7 +546,11 @@ def sync(db, source_key=None):
         sync_catalog(db)
     notes = {
         **{
-            key: f"{site.attribution} · {site.region} 公开订阅价 · {site.url}"
+            key: (
+                f"{site.attribution} · 韩区官方价（KRW 原币，换算仅供参考）/ US 公开订阅价 · {site.url}"
+                if key in ("official_chatgpt", "official_netflix_us")
+                else f"{site.attribution} · {site.region} 公开订阅价 · {site.url}"
+            )
             for key, site in OFFICIAL_SITES.items()
         },
         "aiprice": "AI价网 · https://aiprice.club/ · CC BY-NC 4.0 · https://creativecommons.org/licenses/by-nc/4.0/ （筛选、价格换算与统计）",
