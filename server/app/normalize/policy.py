@@ -66,7 +66,16 @@ def anchors(t):
             p.price_cny_cents.is_not(None),
             or_(
                 p.currency == "CNY",
-                (p.currency.in_(("USD", "KRW"))) & (p.fx_date > cutoff) & (p.fx_date <= t),
+                (p.currency == "USD") & (p.fx_date > cutoff) & (p.fx_date <= t),
+                # KR won anchors only where the user approved the regional
+                # official price as benchmark (ChatGPT/Netflix); other KRW
+                # references (e.g. Apple Music KR) stay non-anchor.
+                (p.currency == "KRW")
+                & p.product_key.in_(
+                    ("chatgpt-go", "chatgpt-plus", "netflix-standard", "netflix-premium")
+                )
+                & (p.fx_date > cutoff)
+                & (p.fx_date <= t),
             ),
         )
     )
