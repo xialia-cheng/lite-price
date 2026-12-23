@@ -109,3 +109,12 @@ def test_shop16688_registered_per_shop():
         assert urls[key] == [f"https://www.16688.com.cn/shop/{shop_no}"]
         # Hosted shops share a host; daily budget must stay per shop.
         assert jobs.round_key(key) == "last_round:" + key
+
+
+def test_shop16688_binds_canonical_product():
+    from app.normalize.pipeline import match
+
+    row = {"title": "Claude Pro 月卡 直充", "product_key": "claude-pro"}
+    product = match(KEY, row)
+    assert product is not None
+    assert product["id"] == "claude-pro"

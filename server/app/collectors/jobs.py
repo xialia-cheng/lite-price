@@ -249,6 +249,7 @@ def run(key, transport=None, manual=False):
         or key in DOMESTIC_POST_HOSTS
         or key in DIY_HOSTS
         or key in AI_CARD_HOSTS
+        or key in SHOP16688_SHOPS
         or key in CARD_PATHS
         or key in HTML_CARD_HOSTS
         or key in life_deals.FEED_NAMES
@@ -436,7 +437,7 @@ def run(key, transport=None, manual=False):
                 .where(sources.c.id == src.id)
                 .values(
                     health="healthy"
-                    if matched or no_overlap or key in AI_CARD_HOSTS
+                    if matched or no_overlap or key in AI_CARD_HOSTS or key in SHOP16688_SHOPS
                     else "degraded",
                     consecutive_failures=0,
                     last_ok_at=t,
