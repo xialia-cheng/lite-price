@@ -10,6 +10,8 @@ from app.catalog.registry import (
     DUJIAO_NEXT_HOSTS,
     IKUNLOVE_HOSTS,
     PUBLIC_PRODUCTS_HOSTS,
+    SHOP16688_SHOPS,
+    SHOP16688_URLS,
     html_search,
     validate_card_url,
 )
@@ -577,6 +579,121 @@ def collect_ai(adapter, key, urls, keywords, quality):
     records = list(membership_rows(key, unique.values(), endpoint))
     if quality is not None:
         # Distinguish local listing rules from the downstream SPU matcher.
+        quality["normalization_candidates"] = len(records)
+    if not records:
+        raise PublicListingsUnavailable("no_matching_products")
+    return records
+
+
+# 16688 hosted shops expose the whole catalog in one public POST (no
+# server-side keyword search), so relevance filtering happens locally with
+# the AI card terms plus the product names those shops actually use.
+SHOP16688_TERMS = (
+    "gpt",
+    "claude",
+    "gemini",
+    "grok",
+    "cursor",
+    "perplexity",
+    "midjourney",
+    "notion",
+    "codex",
+    "antigravity",
+    "sora",
+    "copilot",
+)
+
+
+def _shop16688_entries(payload):
+    if (
+        not isinstance(payload, dict)
+        or type(payload.get("code")) is not int
+        or payload["code"] != 1
+        or not isinstance(payload.get("data"), dict)
+        or not isinstance(payload["data"].get("list"), list)
+        or len(payload["data"]["list"]) > 5000
+    ):
+        raise PublicListingsUnavailable("invalid_card_page")
+    for row in payload["data"]["list"]:
+        if not isinstance(row, dict):
+            raise PublicListingsUnavailable("invalid_card_page")
+        goods_no = row.get("goods_no")
+        title = _label(row.get("name"))
+        if (
+            not isinstance(goods_no, str)
+            or not re.fullmatch(r"G[0-9]{1,18}", goods_no)
+            or not title
+        ):
+            continue
+        compact = normalize_title(title)
+        if not any(term in compact for term in SHOP16688_TERMS):
+            continue
+        # Same public-listing safety rules as the keyword card shops:
+        # credential/成品/接码 titles never enter as guest display prices.
+        tier_matches = re.findall(
+            r"(?<![0-9])(20|100|200|500)美[元刀](?:套餐|档位|官方充值|方案)", compact
+        )
+        tier_checked = (
+            re.sub(
+                r"(?<![0-9])(?:20|100|200|500)美[元刀](?:套餐|档位|官方充值|方案)",
+                "",
+                compact,
+            )
+            if len(tier_matches) == 1
+            else compact
+        )
+        if (
+            not safe_title(title)
+            or re.search(
+                r"公告|注意事项|教程|广告|登录|会员价|批发|起售|美元|usd|[$€]|欧元|日元|港币|"
+                r"邮箱|密码|接码|成品|合租|售号|租号|密钥|token|cookie|api[-_]?key|"
+                r"联络|联系方式|客服|微信|扣扣|私聊|加群",
+                tier_checked,
+            )
+            or not re.fullmatch(r"[0-9]{1,10}(?:[.][0-9]{1,8})?", str(row.get("price")))
+            or Decimal(str(row["price"])) <= 0
+            or (
+                len(tier_matches) == 1
+                and Decimal(str(row["price"])) < Decimal(tier_matches[0]) * 3
+            )
+        ):
+            continue
+        state = str(row.get("stock_available_status") or "")
+        quantity = str(row.get("stock_available_quantity") or "")
+        if state == "out" or quantity == "0" or re.search(r"售罄|缺货|无货|售空", compact):
+            stock = "out_of_stock"
+        elif state in ("high", "normal", "low"):
+            stock = "in_stock"
+        else:
+            stock = "unknown"
+        direct = bool(re.search("直充|直冲|代充", compact))
+        cdk = bool(re.search("卡密|兑换码|激活码|cdk", compact))
+        yield {
+            "id": goods_no,
+            "title": title,
+            "price": row["price"],
+            "stock": stock,
+            "url": "/goods/" + goods_no,
+            "delivery": "unknown" if direct == cdk else ("direct" if direct else "cdk"),
+            "duration_days": card_duration(compact),
+        }
+
+
+def collect_shop16688(adapter, key, urls, quality):
+    if list(urls) != [SHOP16688_URLS.get(key)]:
+        raise ValueError("Expected one approved 16688 shop URL")
+    endpoint = urls[0]
+    payload = adapter.read(
+        endpoint, shop16688=SHOP16688_SHOPS[key], decimal_json=True
+    )
+    unique = {}
+    for entry in _shop16688_entries(payload):
+        if unique.setdefault(entry["id"], entry) != entry:
+            raise PublicListingsUnavailable("ambiguous_card_listing")
+    if quality is not None:
+        quality["fetched"] = len(unique)
+    records = list(membership_rows(key, unique.values(), endpoint))
+    if quality is not None:
         quality["normalization_candidates"] = len(records)
     if not records:
         raise PublicListingsUnavailable("no_matching_products")

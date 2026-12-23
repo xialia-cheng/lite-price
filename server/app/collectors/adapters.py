@@ -35,6 +35,8 @@ from app.catalog.registry import (
     GUEST_SOURCES,
     HTML_CARD_HOSTS,
     HTML_CARD_KEYS,
+    SHOP16688_SHOPS,
+    SHOP16688_URLS,
     TRANSIT_PATH,
     VALIDATORS,
     html_search,
@@ -281,6 +283,7 @@ class Adapter:
         form=None,
         diy_keyword=None,
         card_keyword=None,
+        shop16688=None,
         text=False,
         decimal_json=False,
         storefront=False,
@@ -314,6 +317,25 @@ class Adapter:
             if not sign_key.strip():
                 raise PublicListingsUnavailable("diy_key_unavailable")
             params = _diy_query(diy_keyword)
+        json_body = None
+        if shop16688 is not None:
+            # 16688 hosted shops: one public catalog POST per shop, no
+            # account, signature or captcha. The shop code in the body must
+            # match the approved shop URL; never post anywhere else.
+            key16688 = next(
+                (k for k, no in SHOP16688_SHOPS.items() if no == shop16688), None
+            )
+            if (
+                not self.guest
+                or key16688 is None
+                or url != SHOP16688_URLS[key16688]
+                or params is not None
+                or form is not None
+                or card_keyword is not None
+            ):
+                raise ValueError("Expected a public 16688 shop catalog")
+            json_body = {"shop_no": shop16688}
+            url = "https://www.16688.com.cn/shopApi/goods/list"
         parsed = urlsplit(url)
         card = next(
             (
@@ -388,11 +410,15 @@ class Adapter:
                 self._wait_for_domain(domain)
                 if sign_key is not None:
                     headers["Sign"] = _diy_signature(sign_key, _diy_time())
+                if json_body is not None:
+                    headers["visitor_key"] = "liteprice-public-reader"
+                    headers["Referer"] = SHOP16688_URLS[key16688]
                 request = httpx.Request(
-                    "POST" if form is not None else "GET",
+                    "POST" if form is not None or json_body is not None else "GET",
                     url,
                     params=params,
                     data=form,
+                    json=json_body,
                     headers=headers,
                     extensions={"timeout": httpx.Timeout(30).as_dict()},
                 )
@@ -864,6 +890,8 @@ def collect(key, urls, client, official_url="", *, quality=None, probe=False):
         return card_catalogs.collect_html(
             adapter, key, urls, HTML_CARD_KEYWORDS, quality
         )
+    if key in SHOP16688_SHOPS:
+        return card_catalogs.collect_shop16688(adapter, key, urls, quality)
     if key in AI_CARD_HOSTS:
         terms = card_terms(key)
         return card_catalogs.collect_ai(
