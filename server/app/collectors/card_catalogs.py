@@ -548,15 +548,30 @@ def collect_ai(adapter, key, urls, keywords, quality):
                 quality["skipped_keywords"] = len(keywords) - index
             break
         payload = adapter.read(endpoint, card_keyword=term, decimal_json=True)
+        # Stage each keyword separately: upstream search also matches
+        # descriptions, so one keyword can return titles that do not
+        # contain it. Discard only that keyword's batch (including any
+        # matching rows staged before the unrelated one) and keep the
+        # verified keywords. If every keyword is unfiltered, no records
+        # remain and the round still fails below.
+        batch = {}
         try:
             for entry in _ai_entries(key, payload, endpoint, term):
-                if unique.setdefault(entry["id"], entry) != entry:
+                if batch.setdefault(entry["id"], entry) != entry:
                     raise PublicListingsUnavailable("ambiguous_card_listing")
         except PublicListingsUnavailable as exc:
-            if quality is not None and exc.code == "unfiltered_card_page":
-                # Record the round position, not seller text or response data.
+            if exc.code != "unfiltered_card_page":
+                raise
+            if quality is not None:
+                # Record round positions, not seller text or response data.
                 quality["unfiltered_keyword_index"] = index + 1
-            raise
+                quality.setdefault("unfiltered_keyword_indexes", []).append(
+                    index + 1
+                )
+            continue
+        for entry in batch.values():
+            if unique.setdefault(entry["id"], entry) != entry:
+                raise PublicListingsUnavailable("ambiguous_card_listing")
     if quality is not None:
         quality["fetched"] = len(unique)
     records = list(membership_rows(key, unique.values(), endpoint))
