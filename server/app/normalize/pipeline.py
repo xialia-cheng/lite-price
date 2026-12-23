@@ -62,6 +62,7 @@ def match(source, row):
         source in registry.DUJIAO_NEXT_HOSTS
         or source in registry.PUBLIC_PRODUCTS_HOSTS
         or source in registry.IKUNLOVE_HOSTS
+        or source in registry.SHOP16688_SHOPS
     ):
         source = "dujiao_next"
     title = norm(row["title"])
