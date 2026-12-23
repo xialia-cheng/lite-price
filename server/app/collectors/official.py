@@ -17,8 +17,11 @@ _LOCALES = {
     "KR": ("KRW", "ko-KR,ko;q=0.9", {"ko", "ko-kr"}),
 }
 # Also reject a currency prefix split from its symbol by inline HTML.
+# Foreign dollar prefixes only. US$/USD $ is USD evidence, and the English
+# article in "a $0 seat charge" is not an AUD prefix; A$/C$ need no space.
 PREFIXED_DOLLAR = re.compile(
-    r"[A-Za-z]\$|\b(?:US|CA|AU|HK|NZ|SG|A|C|CAD|AUD|HKD|NZD|SGD|CNY|KRW|EUR|GBP)\s+\$",
+    r"(?<![A-Za-z])(?:CA|AU|HK|NZ|SG|CAD|AUD|HKD|NZD|SGD|CNY|KRW|EUR|GBP)\s*\$"
+    r"|(?<![A-Za-z])[AC]\$",
     re.IGNORECASE,
 )
 # No decimals, leading zeros or misplaced thousands separators in won.
