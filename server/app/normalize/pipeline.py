@@ -758,7 +758,7 @@ def ingest(db, source, records, t, unchanged=False, *, counts=None, round_ttls=N
             touched[sid] = min(t, row.get("source_timestamp") or t)
         elif kind == "official":
             if (
-                row["currency"] in ("CNY", "USD")
+                row["currency"] in ("CNY", "USD", "KRW")
                 and row["channel"] in ("official", "app_store")
                 and kernel.trusted(source)
             ):
