@@ -205,6 +205,26 @@ def test_evidence(key, monkeypatch):
     assert not list(official.parse(key, f"<script>{html}</script>"))
 
 
+def test_usd_prefix_and_article_do_not_reject_us_pages():
+    # Live-page copy that previously rejected whole pages: Claude's
+    # Enterprise "US$20/seat" and Copilot's "a $0 seat charge".
+    claude = PAGES["official_claude"][0] + " Enterprise US$20/seat/month"
+    assert {
+        row[1]["product_key"]: row[1]["price_minor"]
+        for row in official.parse("official_claude", claude)
+    } == PAGES["official_claude"][1]
+    copilot = "with a $0 seat charge " + PAGES["official_copilot"][0]
+    assert {
+        row[1]["product_key"]: row[1]["price_minor"]
+        for row in official.parse("official_copilot", copilot)
+    } == PAGES["official_copilot"][1]
+    # Foreign prefixes still fail closed.
+    assert not list(
+        official.parse("official_copilot", copilot + " AUD $15")
+    )
+    assert not list(official.parse("official_copilot", copilot + " A$15"))
+
+
 def test_ambiguous_labels_and_wrong_currency_fail_closed():
     key = "official_ios_tencent"
     html = PAGES[key][0]
