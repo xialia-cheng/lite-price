@@ -2,6 +2,18 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.normalize.risk_tiers import Notice
+
+
+# Old clients (and their ETags) receive precisely the previous field set
+# while the whitelist is off. Unlike exclude_none, this does not omit any
+# existing, nullable field.
+def _incremental():
+    return Field(default=None, exclude_if=lambda value: value is None)
+
+
+Chip = Literal["official", "direct", "cdk", "verified_shop"]
+
 
 class Category(BaseModel):
     key: str
@@ -53,6 +65,14 @@ class Quote(Provenance):
     degraded: bool
     attribution: str | None
     my_label: str | None
+    tier: Literal["tier1", "tier2", "tier3"] | None = _incremental()
+    risk_level: Literal["green", "yellow", "orange", "red"] | None = _incremental()
+    risk_notices: list[Notice] | None = _incremental()
+    price_anomaly_pct: float | None = _incremental()
+    price_anchor_source: (
+        Literal["official_t1", "tier1_median_7d", "official_fx_krw"] | None
+    ) = _incremental()
+    front_chips: list[Chip] | None = _incremental()
 
 
 class Point(BaseModel):
@@ -90,6 +110,7 @@ class Deal(BaseModel):
     contains_observation: bool = False
     daily_ratio: float | None = None
     has_link_offer: bool = False
+    front_chips: list[Chip] | None = _incremental()
 
 
 class Detail(BaseModel):

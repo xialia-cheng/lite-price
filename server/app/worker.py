@@ -30,6 +30,7 @@ from app.core.security import now
 from app.normalize.pipeline import digest, snapshot
 from app.normalize.review_worker import review_pending
 from app.normalize.shadow_worker import shadow_pending, stamp
+from app.normalize.tier_history import cleanup_anomalies
 from app.normalize.unmatched_report import persist_summary
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,7 @@ def cleanup():
             (price_history, "recorded_at", 365),
         ]:
             db.execute(delete(table).where(table.c[col] < t - 86400 * days))
+        cleanup_anomalies(db)
 
 
 def daily():
